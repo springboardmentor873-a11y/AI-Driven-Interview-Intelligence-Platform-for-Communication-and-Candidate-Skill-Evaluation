@@ -161,17 +161,24 @@ export default function CandidateDashboard() {
           ) : (
             <div className="space-y-3">
               {sessions.slice(0, 3).map(s => (
-                <div key={s.id} className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex items-center justify-between">
+                <Link
+                  key={s.id}
+                  to={`/candidate/interviews/${s.id}`}
+                  className="p-3 bg-gray-50 hover:bg-gray-100 transition rounded-xl border border-gray-100 flex items-center justify-between group"
+                >
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">{s.title}</p>
+                    <p className="text-sm font-semibold text-gray-900 group-hover:text-brand-600 transition">{s.title}</p>
                     <p className="text-xs text-gray-400 capitalize">
                       {s.interview_type} • {s.difficulty} difficulty
                     </p>
                   </div>
-                  <span className={`badge text-xs capitalize ${s.status === 'completed' ? 'badge-green' : 'badge-yellow'}`}>
-                    {s.status.replace('_', ' ')}
-                  </span>
-                </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`badge text-xs capitalize ${s.status === 'completed' ? 'badge-green' : s.status === 'in_progress' ? 'badge-blue' : 'badge-yellow'}`}>
+                      {s.status.replace('_', ' ')}
+                    </span>
+                    <ArrowRight className="h-4 w-4 text-gray-400 group-hover:text-brand-600 group-hover:translate-x-0.5 transition" />
+                  </div>
+                </Link>
               ))}
             </div>
           )}

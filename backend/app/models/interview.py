@@ -53,6 +53,10 @@ class InterviewSession(Base):
     interview_type = Column(Enum(InterviewType), default=InterviewType.TECHNICAL)
     difficulty = Column(Enum(DifficultyLevel), default=DifficultyLevel.MID)
     
+    # Milestone 2: Interview questions and candidate responses
+    questions = Column(JSON, default=list)  # Active questions for this session
+    responses = Column(JSON, default=list)  # Candidate answers, recordings, metrics per question
+    
     # Milestone 3 & 4 Rubric Scores (0 - 100)
     communication_score = Column(Float, default=0.0)      # 30%
     confidence_score = Column(Float, default=0.0)         # 25%

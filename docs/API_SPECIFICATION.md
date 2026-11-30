@@ -45,11 +45,15 @@ The SmartHire AI backend exposes RESTful endpoints with interactive OpenAPI Swag
 
 | Method | Endpoint | Description | Role Required |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/interviews/generate-questions` | Generate dynamic questions based on domain, difficulty & resume skills | Any Authenticated |
 | `POST` | `/interviews/templates` | Create reusable interview template | Recruiter, Admin |
 | `GET` | `/interviews/templates` | List interview templates | Any Authenticated |
-| `POST` | `/interviews/sessions` | Schedule / instantiate mock interview session | Any Authenticated |
+| `POST` | `/interviews/sessions` | Schedule / instantiate mock interview session with dynamic questions | Any Authenticated |
 | `GET` | `/interviews/sessions` | List sessions (Candidate sees self; Recruiter/Admin sees all) | Any Authenticated |
-| `GET` | `/interviews/sessions/{id}` | Get session details & score rubrics | Owner, Recruiter, Admin |
+| `GET` | `/interviews/sessions/{id}` | Get session details, active questions & score rubrics | Owner, Recruiter, Admin |
+| `POST` | `/interviews/sessions/{id}/start` | Transition session state to IN_PROGRESS & start recording | Owner, Recruiter, Admin |
+| `POST` | `/interviews/sessions/{id}/answer` | Record candidate response, audio/video status & timing for a question | Owner, Recruiter, Admin |
+| `POST` | `/interviews/sessions/{id}/complete` | Complete session and compute composite scoring rubric | Owner, Recruiter, Admin |
 
 ---
 

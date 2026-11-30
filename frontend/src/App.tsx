@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import CandidateDashboard from './pages/candidate/CandidateDashboard';
 import ResumeManager from './pages/candidate/ResumeManager';
 import InterviewList from './pages/candidate/InterviewList';
+import InterviewRoom from './pages/candidate/InterviewRoom';
 
 // Recruiter
 import RecruiterDashboard from './pages/recruiter/RecruiterDashboard';
@@ -71,6 +72,16 @@ export default function App() {
             <ProtectedRoute allowedRoles={['candidate']}>
               <Layout>
                 <InterviewList />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/candidate/interviews/:sessionId"
+          element={
+            <ProtectedRoute allowedRoles={['candidate', 'recruiter', 'admin']}>
+              <Layout>
+                <InterviewRoom />
               </Layout>
             </ProtectedRoute>
           }

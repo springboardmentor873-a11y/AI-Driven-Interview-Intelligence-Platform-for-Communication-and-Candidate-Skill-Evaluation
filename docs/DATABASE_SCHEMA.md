@@ -66,6 +66,8 @@ erDiagram
         enum status "pending | in_progress | completed | cancelled"
         enum interview_type
         enum difficulty
+        json questions "Active questions for this session"
+        json responses "Candidate answers and telemetry per question"
         float communication_score
         float confidence_score
         float technical_score
@@ -154,6 +156,8 @@ Candidate mock interview sessions and scoring evaluation records.
 - `status` (ENUM: `pending`, `in_progress`, `completed`, `cancelled`)
 - `interview_type` (ENUM)
 - `difficulty` (ENUM)
+- `questions` (JSON, Default: `[]`) — Active AI-generated or template questions for this session
+- `responses` (JSON, Default: `[]`) — Candidate answers, duration, AV telemetry per question
 - `communication_score` (FLOAT, 30% weight)
 - `confidence_score` (FLOAT, 25% weight)
 - `technical_score` (FLOAT, 30% weight)

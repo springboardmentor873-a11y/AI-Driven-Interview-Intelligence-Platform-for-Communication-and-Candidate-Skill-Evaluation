@@ -1,16 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Video, Plus, Clock, Award, CheckCircle, Calendar, Play } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Video, Plus, Clock, Award, CheckCircle, Calendar, Play, Sparkles } from 'lucide-react';
 import api from '../../lib/api';
 import toast from 'react-hot-toast';
-import type { InterviewSession, InterviewTemplate } from '../../types';
+import type { InterviewSession, InterviewTemplate, InterviewType, DifficultyLevel } from '../../types';
 
 export default function InterviewList() {
+  const navigate = useNavigate();
   const [sessions, setSessions] = useState<InterviewSession[]>([]);
   const [templates, setTemplates] = useState<InterviewTemplate[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isCreating, setIsCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | undefined>();
+  const [interviewType, setInterviewType] = useState<InterviewType>('technical');
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('mid');
 
   const fetchData = async () => {
     try {
@@ -33,21 +38,24 @@ export default function InterviewList() {
 
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || isCreating) return;
 
+    setIsCreating(true);
     try {
       const { data } = await api.post('/interviews/sessions', {
         title: newTitle,
         template_id: selectedTemplateId || null,
-        interview_type: 'technical',
-        difficulty: 'mid'
+        interview_type: interviewType,
+        difficulty: difficulty
       });
-      toast.success('Mock interview created successfully!');
+      toast.success('Mock interview created with AI-generated questions!');
       setSessions([data, ...sessions]);
       setShowModal(false);
       setNewTitle('');
     } catch (err: any) {
       toast.error(err.response?.data?.detail || 'Failed to create session');
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -109,10 +117,10 @@ export default function InterviewList() {
               <div className="flex justify-end gap-2 pt-2 border-t">
                 <button
                   className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
-                  onClick={() => toast('Interview simulator workspace unlocks in Milestone 2!')}
+                  onClick={() => navigate(`/candidate/interviews/${s.id}`)}
                 >
                   <Play className="h-3.5 w-3.5" />
-                  Enter Interview Room
+                  {s.status === 'completed' ? 'View Assessment & Rubrics' : 'Enter Interview Room'}
                 </button>
               </div>
             </div>
@@ -138,6 +146,36 @@ export default function InterviewList() {
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Interview Type</label>
+                  <select
+                    className="input-field"
+                    value={interviewType}
+                    onChange={e => setInterviewType(e.target.value as InterviewType)}
+                  >
+                    <option value="technical">Technical</option>
+                    <option value="behavioral">Behavioral</option>
+                    <option value="hr">HR Round</option>
+                    <option value="aptitude">Aptitude & Logic</option>
+                    <option value="comprehensive">Comprehensive</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Target Difficulty</label>
+                  <select
+                    className="input-field"
+                    value={difficulty}
+                    onChange={e => setDifficulty(e.target.value as DifficultyLevel)}
+                  >
+                    <option value="entry">Entry Level</option>
+                    <option value="mid">Mid Level</option>
+                    <option value="senior">Senior Level</option>
+                    <option value="lead">Lead / Staff</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Interview Template (Optional)</label>
                 <select
@@ -157,13 +195,14 @@ export default function InterviewList() {
               <div className="flex justify-end gap-3 pt-3">
                 <button
                   type="button"
+                  disabled={isCreating}
                   onClick={() => setShowModal(false)}
                   className="btn-secondary"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary">
-                  Confirm & Schedule
+                <button type="submit" disabled={isCreating} className="btn-primary">
+                  {isCreating ? 'Creating...' : 'Confirm & Schedule'}
                 </button>
               </div>
             </form>

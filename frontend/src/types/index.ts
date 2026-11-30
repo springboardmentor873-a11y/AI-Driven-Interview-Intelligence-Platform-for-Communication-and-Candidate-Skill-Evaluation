@@ -55,6 +55,26 @@ export interface InterviewTemplate {
   created_at: string;
 }
 
+export interface InterviewQuestion {
+  id: number;
+  question: string;
+  category?: string;
+  difficulty?: string;
+  expected_keywords?: string[];
+  tips?: string;
+  time_limit_seconds?: number;
+  source?: string;
+}
+
+export interface QuestionResponse {
+  question_id: number;
+  answer_text?: string;
+  duration_seconds?: number;
+  audio_present?: boolean;
+  video_present?: boolean;
+  submitted_at?: string;
+}
+
 export interface InterviewSession {
   id: number;
   candidate_id: number;
@@ -63,6 +83,8 @@ export interface InterviewSession {
   status: SessionStatus;
   interview_type: InterviewType;
   difficulty: DifficultyLevel;
+  questions?: InterviewQuestion[];
+  responses?: QuestionResponse[];
   communication_score: number;
   confidence_score: number;
   technical_score: number;
