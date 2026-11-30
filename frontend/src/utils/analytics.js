@@ -201,7 +201,7 @@ export const FEED_KINDS = {
   interview: { label: "Interviews", dot: "bg-emerald-400" },
   resume: { label: "Resumes", dot: "bg-violet-400" },
   template: { label: "Templates", dot: "bg-pink-400" },
-  admin: { label: "Admin actions", dot: "bg-amber-400" },
+  admin: { label: "Admin actions and exports", dot: "bg-amber-400" },
 };
 
 export const AI_PURPOSES = {

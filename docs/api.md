@@ -406,3 +406,45 @@ off makes every AI feature use its rule-based fallback, the same as having no ke
 
 `POST .../test/` returns `{ok: true, latency_ms, model}`, or `{ok: false, reason}` where the reason is `no_key`,
 `disabled` or `failed` (with `error_kind` and `model`). Testing is logged in the audit log and in the AI usage.
+
+## Reports (downloads)
+
+All downloads are files (`Content-Disposition: attachment`) and are sent with `Cache-Control: no-store`. File names
+never contain a person's name. Each user may download 60 reports an hour (429 after that). A request that cannot be
+answered returns `{"detail": "..."}` with 400 (for example "This interview has no score yet") or 404.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/reports/sessions/<id>/pdf/` | The candidate who took it, or the recruiter who owns its template | PDF report of one finished, scored interview |
+| `GET /api/reports/candidate/summary/pdf/` | Candidates | PDF performance summary of the candidate's own interviews. `?type=` |
+| `GET /api/reports/recruiter/candidates/<id>/pdf/` | Recruiters | PDF report on one candidate, only interviews on the recruiter's templates. `?type=` |
+| `GET /api/reports/recruiter/candidates.csv` | Recruiters | CSV of the recruiter's candidates and their scores. `?type=`, `?q=` |
+
+Nobody else can use them: another candidate's or recruiter's interview, a practice interview without a template, and
+an unknown id all give the same 404, and admins do not get interview or candidate reports.
+
+**Interview report** (candidate version): who, when, how long, the overall score and rating, the four scores with the
+weight of each, every question with its topic, result and score, the speech and presence numbers (pace, filler words,
+eye contact, pauses, expression), and the written feedback (summary, strengths, areas to improve, suggestions, practice,
+what to learn next). The **recruiter version has no written feedback and no transcript**: the feedback is coaching
+meant for the candidate and may quote what they said. It has the scores and the measurements.
+
+**Performance summary and candidate report**: the numbers behind the analytics pages (average, latest, best,
+progress, trend, a chart over time, the four skills, strengths, weak areas, results by interview type, topic and
+(for recruiters) template, the place among other candidates, recent interviews, and how to read the scores). The
+candidate version has practice tips; the recruiter version is written about the candidate ("Their recent...") and has
+no tips.
+
+**CSV**: one row per candidate with name, email, interviews started and scored, average, best and latest score, latest
+rating, trend, the four skill averages and the date of the last interview, best average first. It starts with a
+byte-order mark so Excel reads accents correctly, up to 5000 candidates are included, and any text that a spreadsheet
+could read as a formula (starting with `=`, `+`, `-` or `@`) gets a leading apostrophe.
+
+**Audit.** When a recruiter downloads data about a candidate, the server records it for admins to see in the activity
+feed: `report.interview_pdf`, `report.candidate_pdf` (with the candidate's email) and `report.candidates_csv` (with the
+number of rows). A candidate downloading their own report is not recorded.
+
+**Fonts.** PDFs use the bundled DejaVu Sans font (`apps/reports/fonts`, licence included) because the server image has
+no system fonts. It covers Latin (with accents), Greek and Cyrillic and common symbols. Letters it cannot draw, such
+as Devanagari or Telugu, are printed as `?` instead of broken boxes. Text is escaped, so a name like `<b>x</b>` is
+printed as typed.

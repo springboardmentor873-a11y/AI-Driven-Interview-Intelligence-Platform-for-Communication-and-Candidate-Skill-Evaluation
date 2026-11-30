@@ -13,7 +13,7 @@ online. This page is filled in day by day.
 | Performance visualizations | Candidate charts done | `components/analytics` (Day 2) |
 | Recruiter analytics (candidate reports, comparison, monitoring) | Done | `/recruiter/analytics`, `/recruiter/candidates/:id` (Day 3) |
 | Admin analytics (platform-wide stats, activity, AI settings) | Done | `/admin/analytics` (Day 4) |
-| Downloadable reports and performance summaries | Planned | Day 5 |
+| Downloadable reports and performance summaries | Done | `apps/reports` (Day 5) |
 | Notifications (reminders, session alerts, email) | Planned | Day 6 |
 | Testing and validation, production setup, CI | Planned | Day 7 |
 | Cloud deployment on AWS, end-to-end demo | Planned | Day 8 |
@@ -240,3 +240,64 @@ dashboard) opens `/admin/analytics`, with three tabs:
   being turned away.
 - A bug found this way and fixed: after saving, the page reloaded the form and the "Saved" message vanished at once.
 - It has not been looked at in a real browser from here, so check the layout on a narrow window.
+
+## Day 5: downloadable reports
+
+### What people can download
+
+| Who | Where | File |
+|---|---|---|
+| Candidate | Results page of an interview: **Download report (PDF)** | Interview report: scores, every question, speech numbers and the written feedback |
+| Candidate | Performance analytics: **Download summary (PDF)** | Performance summary: trend chart, skills, strengths, weak areas with tips, results by type and topic, place among candidates |
+| Recruiter | A candidate's page: **Download report (PDF)** | Candidate report, only interviews on the recruiter's templates |
+| Recruiter | The same page, **PDF** beside each finished interview | Interview report with scores and measurements |
+| Recruiter | Candidates tab: **Export list (CSV)** | One row per candidate (follows the search and type filter) |
+
+The PDFs are made for paper: A4, dark text on white, the number printed next to every bar so it still reads in black
+and white, and "Page X of Y" on every page.
+
+### What changed behind it
+
+- **A new `apps/reports` app** (no database changes) with a small PDF toolkit (`pdf.py`), the two report builders
+  (`interview_report.py`, `performance_report.py`) and the CSV export. The reports are made from the same data and
+  analytics the pages already show, so the numbers always agree with the screen.
+- **A new dependency: `reportlab==5.1.2`** (`backend/requirements.txt`). Run `pip install -r requirements.txt`, or
+  rebuild the Docker image with `docker compose up --build`.
+- **The DejaVu Sans font is bundled** (about 1.4 MB, with its licence) because the backend image has no fonts.
+- The browser app has one `DownloadButton` that fetches the file with the signed-in token, saves it, and shows the
+  server's reason if it cannot (for example "This interview has no score yet"). Pure helpers for file names and error
+  messages are in `src/utils/download.js` and tested.
+- `CORS_EXPOSE_HEADERS` lets the browser read the file name the server sends.
+- The admin activity feed now says what recruiters downloaded (its filter is called "Admin actions and exports").
+
+### Who can see what (decisions)
+
+- **Recruiters never get the written feedback or what was said.** The feedback is coaching for the candidate and can
+  quote answers, so the recruiter's PDF has scores and measurements only, in line with the Day 3 rule.
+- **Admins get no interview or candidate reports.** They can see that downloads happened, in the activity feed.
+- **A recruiter's downloads about candidates are audited** (who, which candidate, when). A candidate's own are not.
+- A missing report and one that belongs to someone else look the same (404), so ids cannot be used to find out what
+  exists.
+- Downloads are limited to 60 an hour per user, and sent with `no-store` so they are not kept in shared caches.
+
+### Limits
+
+- **Letters the font lacks are printed as `?`.** DejaVu Sans does not have Indian scripts. Names and titles written in
+  Devanagari, Telugu and so on will show `?` in a PDF (the screen is not affected). Adding a Noto font per script
+  would fix this at the cost of file size.
+- A report needs a finished, scored interview. The button on the results page appears once the score is there. If
+  the written feedback has not been created yet, the PDF says so.
+- The CSV holds at most 5000 candidates.
+
+### Checked
+
+- 45 new backend tests (every role on every endpoint, what is and is not in each version of the report, text read
+  back out of the PDFs, markup and unsupported letters in names, unfinished and unscored interviews, scope and 404s,
+  audit entries, rate limit, CSV filters, spreadsheet-formula protection, accents, paging and the row cap).
+- The PDFs were also looked at as images, which found and fixed a word breaking inside a tile, a heading left alone
+  at the bottom of a page, and the feedback splitting across pages.
+- The real React app was run against the real Django server (browser-style requests from the allowed origin, so the
+  file name really has to cross CORS). 26 checks passed with no console errors: each button, the real files received
+  (PDF header, size, dated names, CSV byte-order mark and contents), the type and search filters being sent, the
+  failure message, no button when nothing is scored, and the audit entries seen by the admin.
+- It has not been looked at in a real browser from here. Please open a downloaded PDF once and check it looks right.

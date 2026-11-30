@@ -8,6 +8,7 @@ import AnswerAnalysis from "../components/AnswerAnalysis";
 import QuestionCard from "../components/QuestionCard";
 import FeedbackPanel from "../components/FeedbackPanel";
 import ScoreCard from "../components/ScoreCard";
+import DownloadButton from "../components/analytics/DownloadButton";
 import SpeechSummary from "../components/SpeechSummary";
 import useAudioLevel from "../hooks/useAudioLevel";
 import useMediaStream from "../hooks/useMediaStream";
@@ -348,6 +349,12 @@ export default function InterviewRoom() {
         </p>
       )}
       {!cancelled && <ScoreCard score={session.score} />}
+      {!cancelled && session.score?.overall != null && (
+        <div className="mt-4">
+          <DownloadButton path={`/api/reports/sessions/${session.id}/pdf/`} fallbackName="SmartHire-interview-report.pdf">Download report (PDF)</DownloadButton>
+          <p className="mt-1 text-xs text-white/40">It includes your written feedback once it has been created.</p>
+        </div>
+      )}
       {!cancelled && session.score && (
         <FeedbackPanel feedback={session.feedback} state={feedbackState} message={feedbackMessage} canWrite onWrite={runFeedback} />
       )}

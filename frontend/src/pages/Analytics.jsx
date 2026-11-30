@@ -8,6 +8,7 @@ import SkillsPanel from "../components/analytics/SkillsPanel";
 import TrendPanel from "../components/analytics/TrendPanel";
 import WeakAreas from "../components/analytics/WeakAreas";
 import { FilterPills, Metric, Notice, ProgressMetric, Skeleton } from "../components/analytics/common";
+import DownloadButton from "../components/analytics/DownloadButton";
 import Button from "../components/ui/Button";
 import client from "../api/client";
 import { RATING_STYLES, TYPE_LABELS, formatScore, ordinal, rankingText, scoreTone, shortDate } from "../utils/analytics";
@@ -118,7 +119,12 @@ export default function Analytics() {
       <Navbar />
       <main className="relative mx-auto max-w-6xl space-y-6 px-6 py-10">
         <header className="animate-fade-up">
-          <h1 className="text-3xl font-extrabold sm:text-4xl">Performance analytics</h1>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <h1 className="text-3xl font-extrabold sm:text-4xl">Performance analytics</h1>
+            {data?.has_data && (
+              <DownloadButton path="/api/reports/candidate/summary/pdf/" params={type ? { type } : {}} fallbackName="SmartHire-performance-summary.pdf">Download summary (PDF)</DownloadButton>
+            )}
+          </div>
           <p className="mt-2 max-w-2xl text-white/60">See how your interview scores change over time, which skills are strong, and what to practise next.</p>
           <div className="mt-5">
             <FilterPills options={FILTERS} value={type} onChange={setType} label="Interview type" />

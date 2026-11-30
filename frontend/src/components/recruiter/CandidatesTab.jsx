@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { FilterPills, Notice } from "../analytics/common";
+import DownloadButton from "../analytics/DownloadButton";
 import Button from "../ui/Button";
 import { useApi } from "../../hooks/useApi";
 import { COMPARE_MAX, COMPARE_MIN, DIRECTIONS, RATING_STYLES, TYPE_LABELS, formatScore, pageRange, scoreTone, shortDate } from "../../utils/analytics";
@@ -40,6 +41,9 @@ export default function CandidatesTab({ selected, onToggle, onClear, onCompare, 
             {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
         </label>
+        <span className="sm:ml-auto">
+          <DownloadButton path="/api/reports/recruiter/candidates.csv" params={{ ...(filters.type ? { type: filters.type } : {}), ...(filters.q ? { q: filters.q } : {}) }} fallbackName="SmartHire-candidates.csv" className="!px-5 !py-2 text-sm">Export list (CSV)</DownloadButton>
+        </span>
       </div>
       <FilterPills options={TYPES} value={filters.type} onChange={(type) => update({ type })} label="Interview type" />
       {filters.q && (

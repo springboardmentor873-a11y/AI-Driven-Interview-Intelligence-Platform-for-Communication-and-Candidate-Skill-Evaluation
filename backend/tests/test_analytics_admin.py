@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.utils import timezone
@@ -34,9 +34,10 @@ def resume(user, source="ai"):
     return Resume.objects.create(user=user, file="resumes/x.pdf", original_name="x.pdf", parse_source=source)
 
 
-def ai_call(minutes_ago=0, *, ok=True, purpose="feedback", model="gemini-2.5-flash", latency=800, error="", attempts=1, backup=False):
+def ai_call(minutes_ago=0, *, ok=True, purpose="feedback", model="gemini-2.5-flash", latency=800, error="", attempts=1, backup=False, base=None):
+    """A logged AI call this many minutes before `base` (now, unless a fixed time is given)."""
     call = AICall.objects.create(purpose=purpose, model=model, ok=ok, latency_ms=latency, error_kind=error, attempts=attempts, used_fallback=backup)
-    AICall.objects.filter(pk=call.pk).update(created_at=timezone.now() - timedelta(minutes=minutes_ago))
+    AICall.objects.filter(pk=call.pk).update(created_at=(base or timezone.now()) - timedelta(minutes=minutes_ago))
     return call
 
 
@@ -223,6 +224,19 @@ def test_admin_actions_read_clearly(client, admin):
     assert summaries["something.new"] == "admin@example.com: something.new"
 
 
+def test_report_downloads_by_recruiters_read_clearly(client, make_user):
+    rita = make_user("rita.r@example.com", role="recruiter")
+    audit.record(rita, "report.interview_pdf", "ana@example.com", {"session_id": 4})
+    audit.record(rita, "report.candidate_pdf", "ana@example.com")
+    audit.record(rita, "report.candidates_csv", "candidate list", {"rows": 12})
+    audit.record(rita, "report.candidates_csv", "candidate list", {"rows": 1})
+    summaries = [r["summary"] for r in client.get(BASE + "activity/", {"kind": "admin"}).json()["results"]]
+    assert "rita.r@example.com downloaded the interview report of ana@example.com" in summaries
+    assert "rita.r@example.com downloaded a candidate report on ana@example.com" in summaries
+    assert "rita.r@example.com exported a list of 12 candidates (CSV)" in summaries
+    assert "rita.r@example.com exported a list of 1 candidate (CSV)" in summaries
+
+
 def test_an_entry_still_names_the_admin_after_the_account_is_gone(client, make_user):
     gone = make_user("gone@example.com", role="admin")
     audit.record(gone, "user.deactivated", "a@example.com")
@@ -298,12 +312,14 @@ def test_ai_usage_breakdowns(client):
     assert data["errors"] == [{"kind": "timeout", "count": 1}]
 
 
-def test_ai_daily_series_and_recent_failures(client):
-    ai_call(10)
-    ai_call(20, ok=False, error="rejected", purpose="questions", model="bad-model", attempts=1)
-    ai_call(60 * 24 * 2, ok=False, error="timeout")
-    data = client.get(BASE + "ai/").json()
-    assert data["daily"][0]["date"] < data["daily"][-1]["date"]
+def test_ai_daily_series_and_recent_failures(db):
+    # A fixed time of day, so the test gives the same answer even when it runs just after midnight
+    noon = timezone.make_aware(datetime(2026, 11, 30, 12, 0))
+    ai_call(10, base=noon)
+    ai_call(20, ok=False, error="rejected", purpose="questions", model="bad-model", attempts=1, base=noon)
+    ai_call(60 * 24 * 2, ok=False, error="timeout", base=noon)
+    data = admin_stats.ai_usage(now=noon)
+    assert data["daily"][0]["date"] < data["daily"][-1]["date"] and data["daily"][-1]["date"] == "2026-11-30"
     assert (data["daily"][-1]["calls"], data["daily"][-1]["failures"]) == (2, 1)
     assert sum(d["calls"] for d in data["daily"]) == 3
     assert [f["error_kind"] for f in data["recent_failures"]] == ["rejected", "timeout"]

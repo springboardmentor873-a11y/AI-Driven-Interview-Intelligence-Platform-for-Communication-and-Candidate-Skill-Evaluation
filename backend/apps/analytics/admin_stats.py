@@ -248,6 +248,13 @@ def _admin_summary(entry):
         return f"{who} reactivated {entry.target}"
     if entry.action == "settings.ai_updated":
         return f"{who} changed the AI settings ({', '.join(sorted(details)) or 'no fields'})"
+    if entry.action == "report.interview_pdf":
+        return f"{who} downloaded the interview report of {entry.target}"
+    if entry.action == "report.candidate_pdf":
+        return f"{who} downloaded a candidate report on {entry.target}"
+    if entry.action == "report.candidates_csv":
+        rows = details.get("rows", 0)
+        return f"{who} exported a list of {rows} {'candidate' if rows == 1 else 'candidates'} (CSV)"
     if entry.action == "settings.ai_tested":
         return f"{who} tested the AI connection ({'it worked' if details.get('ok') else 'it did not work'})"
     return f"{who}: {entry.action}"

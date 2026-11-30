@@ -8,6 +8,7 @@ import SkillsPanel from "../components/analytics/SkillsPanel";
 import TrendPanel from "../components/analytics/TrendPanel";
 import WeakAreas from "../components/analytics/WeakAreas";
 import { FilterPills, Metric, Notice, ProgressMetric, Skeleton } from "../components/analytics/common";
+import DownloadButton from "../components/analytics/DownloadButton";
 import Button from "../components/ui/Button";
 import { useApi } from "../hooks/useApi";
 import { RATING_STYLES, STATUSES, TYPE_LABELS, formatDuration, formatScore, initials, ordinal, scoreTone, shortDate } from "../utils/analytics";
@@ -65,7 +66,8 @@ function Sessions({ sessions }) {
               <th className="py-2 pr-3 font-semibold">Status</th>
               <th className="py-2 pr-3 font-semibold">Date</th>
               <th className="py-2 pr-3 font-semibold">Took</th>
-              <th className="py-2 font-semibold">Score</th>
+              <th className="py-2 pr-3 font-semibold">Score</th>
+              <th className="py-2 font-semibold"><span className="sr-only">Report</span></th>
             </tr>
           </thead>
           <tbody>
@@ -81,16 +83,21 @@ function Sessions({ sessions }) {
                 </td>
                 <td className="py-3 pr-3 text-white/60">{shortDate(s.ended_at || s.created_at)}</td>
                 <td className="py-3 pr-3 text-white/60">{formatDuration(s.duration_seconds)}</td>
-                <td className={`py-3 font-bold tabular-nums ${scoreTone(s.overall).text}`}>
+                <td className={`py-3 pr-3 font-bold tabular-nums ${scoreTone(s.overall).text}`}>
                   {formatScore(s.overall)}
                   {s.rating && RATING_STYLES[s.rating] && <span className="ml-2 text-xs font-normal text-white/50">{RATING_STYLES[s.rating].label}</span>}
+                </td>
+                <td className="py-2">
+                  {s.status === "completed" && s.overall !== null && (
+                    <DownloadButton path={`/api/reports/sessions/${s.id}/pdf/`} fallbackName={`SmartHire-interview-${s.id}.pdf`} className="!px-3 !py-1 text-xs">PDF</DownloadButton>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-white/40">Only interviews on your templates are shown.</p>
+      <p className="mt-3 text-xs text-white/40">Only interviews on your templates are shown. The PDF of an interview has the scores and measurements, not the written feedback or what was said.</p>
     </Panel>
   );
 }
@@ -176,12 +183,17 @@ export default function CandidateReport() {
         {data && (
           <>
             <header className="animate-fade-up">
-              <div className="flex items-center gap-4">
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-btn-brand text-xl font-bold">{initials(data.candidate.name)}</span>
-                <div className="min-w-0">
-                  <h1 className="truncate text-3xl font-extrabold sm:text-4xl">{data.candidate.name}</h1>
-                  <p className="mt-1 text-sm text-white/60">{data.candidate.email} · joined {shortDate(data.candidate.joined)}</p>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
+                  <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-btn-brand text-xl font-bold">{initials(data.candidate.name)}</span>
+                  <div className="min-w-0">
+                    <h1 className="truncate text-3xl font-extrabold sm:text-4xl">{data.candidate.name}</h1>
+                    <p className="mt-1 text-sm text-white/60">{data.candidate.email} · joined {shortDate(data.candidate.joined)}</p>
+                  </div>
                 </div>
+                {data.has_data && (
+                  <DownloadButton path={`/api/reports/recruiter/candidates/${data.candidate.id}/pdf/`} params={type ? { type } : {}} fallbackName="SmartHire-candidate-report.pdf">Download report (PDF)</DownloadButton>
+                )}
               </div>
               <div className="mt-5">
                 <FilterPills options={FILTERS} value={type} onChange={setType} label="Interview type" />

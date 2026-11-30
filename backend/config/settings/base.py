@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "apps.scoring",
     "apps.analytics",
     "apps.system",
+    "apps.reports",
 ]
 
 MIDDLEWARE = [
@@ -93,6 +94,8 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CORS_ALLOWED_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+# so the browser app can read the file name of a download
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -106,6 +109,8 @@ REST_FRAMEWORK = {
         "ai_review": os.getenv("AI_REVIEW_RATE", "30/hour"),
         # an admin pressing "Test connection" in the AI settings (each one is a real AI call)
         "ai_settings_test": "10/hour",
+        # downloading PDF and CSV reports
+        "report_download": "60/hour",
     },
 }
 
