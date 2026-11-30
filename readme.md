@@ -31,27 +31,27 @@ Implemented the candidate-facing workflow for resume upload and analysis, person
 ### Resume Upload
 Upload a resume to begin personalization.
 
-![Resume upload](screenshots/resume-upload-empty.png)
+![Resume upload](images/resume-upload-empty.png)
 
 ### Resume Analysis
 Review the resume's extracted skills and profile analysis, then proceed to interview practice.
 
-![Resume analysis](screenshots/resume-analysis.png)
+![Resume analysis](images/resume-analysis.png)
 
 ### Interview Setup
 Choose the target job role, interview type, difficulty, and number of questions.
 
-![Interview setup](screenshots/interview-setup.png)
+![Interview setup](images/interview-setup.png)
 
 ### Mock Interview
 Answer questions, track progress, and save responses during the session.
 
-![Mock interview](screenshots/interview-session.png)
+![Mock interview](images/interview-session.png)
 
 ### Assessment Report
 Review the completed assessment and personalized feedback.
 
-![Assessment report](screenshots/assessment-report.png)
+![Assessment report](images/assessment-report.png)
 
 ## Tech Stack
 
