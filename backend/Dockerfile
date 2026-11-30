@@ -11,9 +11,12 @@ RUN pip install -r requirements.txt
 
 RUN useradd --system --no-create-home --uid 10001 appuser
 
+RUN mkdir -p /srv/uploads && chown -R appuser:appuser /srv/uploads
+
 COPY alembic.ini .
 COPY alembic ./alembic
 COPY app ./app
+RUN chown -R appuser:appuser /srv
 
 USER appuser
 EXPOSE 8000

@@ -67,34 +67,7 @@ async def get_candidate(candidate_id: uuid.UUID, db: DB) -> CandidateDetail:
         status=candidate["status"],
         created_at=candidate["created_at"],
         roles=candidate["roles"],
-        resumes=[
-            ResumeRead(
-                id=r.id,
-                user_id=r.user_id,
-                filename=r.filename,
-                file_size=r.file_size,
-                content_type=r.content_type,
-                status=r.status,
-                extracted_skills=r.extracted_skills,
-                created_at=r.created_at,
-            )
-            for r in candidate["resumes"]
-        ],
-        interviews=[
-            InterviewRead(
-                id=i.id,
-                user_id=i.user_id,
-                category=i.category,
-                difficulty=i.difficulty,
-                question_count=i.question_count,
-                duration_seconds=i.duration_seconds,
-                status=i.status,
-                score=i.score,
-                responses=i.responses,
-                notes=i.notes,
-                created_at=i.created_at,
-            )
-            for i in candidate["interviews"]
-        ],
+        resumes=[ResumeRead.model_validate(r) for r in candidate["resumes"]],
+        interviews=[InterviewRead.model_validate(i) for i in candidate["interviews"]],
     )
 

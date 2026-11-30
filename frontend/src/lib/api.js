@@ -85,13 +85,13 @@ api.interceptors.response.use(
       error?.response?.data?.detail ||
       error?.response?.data?.message ||
       (error?.response?.status === 404
-        ? "The requested API endpoint was not found on the server."
+        ? "The requested information could not be found."
         : error?.response?.status === 401
         ? "Invalid email or password."
         : error?.response?.status === 403
         ? "You do not have permission to access this resource."
         : !error?.response
-        ? "Unable to connect to the backend server. Please verify the API is running on port 8000."
+        ? "Unable to connect to the service. Please check your network connection and try again."
         : error.message || "Request failed. Please try again.");
 
     return Promise.reject(
@@ -117,11 +117,31 @@ export const authApi = {
 // Candidate endpoints
 export const candidateApi = {
   getStats: () => api.get("/candidate/stats"),
-  getInterviews: (limit = 50, offset = 0) =>
-    api.get(`/candidate/interviews?limit=${limit}&offset=${offset}`),
+  getInterviews: (limit = 50, offset = 0, status = "") =>
+    api.get(`/candidate/interviews?limit=${limit}&offset=${offset}${status ? `&status=${status}` : ""}`),
   getInterview: (id) => api.get(`/candidate/interviews/${id}`),
+  generateInterview: (data) => api.post("/candidate/interviews/generate", data),
+  saveAnswer: (interviewId, data) =>
+    api.post(`/candidate/interviews/${interviewId}/answers`, data),
+  submitInterview: (interviewId, data) =>
+    api.post(`/candidate/interviews/${interviewId}/submit`, data),
+  evaluateInterview: (interviewId) =>
+    api.post(`/candidate/interviews/${interviewId}/evaluate`),
+  getInterviewEvaluation: (interviewId) =>
+    api.get(`/candidate/interviews/${interviewId}/evaluation`),
   createInterview: (data) => api.post("/candidate/interviews", data),
   getResumes: () => api.get("/candidate/resumes"),
+  getResume: (id) => api.get(`/candidate/resumes/${id}`),
+  getResumeParsed: (id) => api.get(`/candidate/resumes/${id}/parsed`),
+  getResumeAnalysis: (id) => api.get(`/candidate/resumes/${id}/analysis`),
+  getResumeFileUrl: (id) => `${API_BASE_URL}/candidate/resumes/${id}/file`,
+  uploadResumeFile: (file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api.post("/candidate/resumes/upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
   uploadResume: (data) => api.post("/candidate/resumes", data),
   deleteResume: (id) => api.delete(`/candidate/resumes/${id}`),
 };

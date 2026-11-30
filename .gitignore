@@ -23,6 +23,10 @@ ENV/
 .coverage
 htmlcov/
 
+# Uploads
+uploads/
+backend/uploads/
+
 # Editors and operating systems
 .DS_Store
 .vscode/

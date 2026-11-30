@@ -460,12 +460,12 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
       <Modal
         isOpen={googleInfoOpen}
         onClose={() => setGoogleInfoOpen(false)}
-        title="Google Authentication Setup"
-        description="Google Sign-In requires an active Google Client ID configuration."
+        title="Google Sign-In Notice"
+        description="Google Sign-In service information"
       >
         <div className="text-xs text-slate-600 space-y-3">
           <p>
-            Google OAuth requires a valid <code className="text-slate-900 bg-slate-100 px-1 py-0.5 rounded font-mono">VITE_GOOGLE_CLIENT_ID</code> in <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">frontend/.env</code> and matching backend authorization.
+            Google Sign-In is not currently enabled for this installation. Please continue by signing in or registering with your email address and password.
           </p>
           <div className="flex justify-end pt-2">
             <button

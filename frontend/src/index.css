@@ -439,3 +439,32 @@ body {
     padding: 20px 16px;
   }
 }
+
+/* Print optimization */
+@media print {
+  aside,
+  header,
+  nav,
+  .app-sidebar,
+  .app-topbar,
+  .no-print,
+  .print\:hidden {
+    display: none !important;
+  }
+  .app-main {
+    margin-left: 0 !important;
+  }
+  .app-content {
+    padding: 0 !important;
+  }
+  body, html {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .panel {
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

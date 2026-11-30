@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { PageHeading, Badge, SectionTitle, EmptyState } from "../components/UI";
 import { candidateApi } from "../lib/api";
+import { formatStatus } from "../lib/status";
 
 export default function History() {
   const [interviews, setInterviews] = useState([]);
@@ -119,12 +120,12 @@ export default function History() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Session ID</th>
+                  <th>Job Role</th>
                   <th>Track</th>
                   <th>Difficulty</th>
                   <th>Questions</th>
                   <th>Duration</th>
-                  <th>Status</th>
+                  <th>Score / Status</th>
                   <th>Date</th>
                   <th className="text-right">Action</th>
                 </tr>
@@ -133,22 +134,28 @@ export default function History() {
                 {filteredInterviews.map((iv) => (
                   <tr key={iv.id}>
                     <td>
-                      <span className="font-mono text-xs font-semibold text-slate-800">
-                        {iv.id.slice(0, 8)}
+                      <span className="font-semibold text-slate-900">
+                        {iv.job_role || "Software Engineer"}
                       </span>
                     </td>
                     <td>
-                      <span className="font-semibold text-slate-900">
-                        {iv.category}
+                      <span className="text-slate-700">
+                        {iv.category} Track
                       </span>
                     </td>
                     <td>
                       <Badge variant="slate">{iv.difficulty}</Badge>
                     </td>
-                    <td>{iv.question_count} prompts</td>
+                    <td>{iv.question_count} questions</td>
                     <td>{formatDuration(iv.duration_seconds)}</td>
                     <td>
-                      <Badge variant="green">{iv.status || "Completed"}</Badge>
+                      {iv.status === "in_progress" ? (
+                        <Badge variant="amber">In Progress</Badge>
+                      ) : iv.score !== null ? (
+                        <span className="font-bold text-slate-900">{iv.score}%</span>
+                      ) : (
+                        <Badge variant="green">{formatStatus(iv.status)}</Badge>
+                      )}
                     </td>
                     <td className="text-xs text-slate-500">
                       {new Date(iv.created_at).toLocaleDateString()}
@@ -158,7 +165,7 @@ export default function History() {
                         to={`/app/report?id=${iv.id}`}
                         className="btn-secondary text-xs py-1 px-3"
                       >
-                        <span>View Report</span>
+                        <span>View Assessment</span>
                         <ChevronRight size={13} />
                       </Link>
                     </td>

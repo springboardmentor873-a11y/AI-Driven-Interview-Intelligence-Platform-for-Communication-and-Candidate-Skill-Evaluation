@@ -143,8 +143,9 @@ export function EmptyState({ icon: Icon, title, description, action }) {
   );
 }
 
-export function Modal({ isOpen, onClose, title, description, children }) {
-  if (!isOpen) return null;
+export function Modal({ isOpen, open, onClose, title, description, children, maxWidth = "max-w-md" }) {
+  const show = isOpen ?? open;
+  if (!show) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in">
@@ -153,8 +154,8 @@ export function Modal({ isOpen, onClose, title, description, children }) {
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative bg-white rounded-xl shadow-modal border border-slate-200 w-full max-w-md p-6 z-10">
-        <div className="flex items-start justify-between mb-4">
+      <div className={`relative bg-white rounded-xl shadow-modal border border-slate-200 w-full ${maxWidth} p-6 z-10 max-h-[90vh] flex flex-col`}>
+        <div className="flex items-start justify-between mb-4 flex-shrink-0">
           <div>
             <h3 className="text-lg font-bold text-slate-900 tracking-tight">
               {title}
@@ -172,7 +173,7 @@ export function Modal({ isOpen, onClose, title, description, children }) {
             <X size={18} />
           </button>
         </div>
-        <div>{children}</div>
+        <div className="overflow-y-auto flex-1 pr-1">{children}</div>
       </div>
     </div>
   );

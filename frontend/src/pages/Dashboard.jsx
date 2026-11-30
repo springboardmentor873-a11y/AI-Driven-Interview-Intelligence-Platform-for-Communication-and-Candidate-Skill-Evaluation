@@ -11,10 +11,13 @@ import {
   ChevronRight,
   ShieldAlert,
   Sparkles,
+  RefreshCw,
+  Layers,
 } from "lucide-react";
 import { PageHeading, StatCard, SectionTitle, Badge, EmptyState } from "../components/UI";
 import { useAuth } from "../context/AuthContext";
 import { candidateApi } from "../lib/api";
+import { formatStatus } from "../lib/status";
 
 export default function CandidateDashboard() {
   const { user } = useAuth();
@@ -22,18 +25,21 @@ export default function CandidateDashboard() {
   const [recentInterviews, setRecentInterviews] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchDashboardData = () => {
+    setLoading(true);
     Promise.all([
       candidateApi.getStats().catch(() => ({
         data: {
           interviews_completed: 0,
+          interviews_in_progress: 0,
           resumes_uploaded: 0,
           total_practice_time_seconds: 0,
           average_score: null,
           latest_interview: null,
+          latest_resume: null,
         },
       })),
-      candidateApi.getInterviews(5, 0).catch(() => ({ data: [] })),
+      candidateApi.getInterviews(6, 0).catch(() => ({ data: [] })),
     ])
       .then(([statsRes, interviewsRes]) => {
         setStats(statsRes.data);
@@ -42,12 +48,20 @@ export default function CandidateDashboard() {
       .finally(() => {
         setLoading(false);
       });
+  };
+
+  useEffect(() => {
+    fetchDashboardData();
   }, []);
 
   const interviewsCompleted = stats?.interviews_completed ?? 0;
+  const interviewsInProgress = stats?.interviews_in_progress ?? 0;
   const resumesUploaded = stats?.resumes_uploaded ?? 0;
   const totalPracticeTimeSeconds = stats?.total_practice_time_seconds ?? 0;
   const averageScore = stats?.average_score;
+  const latestResume = stats?.latest_resume;
+
+  const inProgressInterview = recentInterviews.find((i) => i.status === "in_progress");
 
   const formatDuration = (seconds) => {
     if (!seconds) return "0 min";
@@ -70,6 +84,32 @@ export default function CandidateDashboard() {
           </Link>
         }
       />
+
+      {/* Unfinished / In-Progress Interview Resume Banner */}
+      {inProgressInterview && (
+        <div className="panel mb-6 border-indigo-200 bg-indigo-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0">
+              <Clock size={18} />
+            </div>
+            <div>
+              <div className="font-bold text-xs text-indigo-900">
+                You have an interview in progress: {inProgressInterview.job_role} ({inProgressInterview.category})
+              </div>
+              <div className="text-[11px] text-indigo-700 mt-0.5">
+                Started {new Date(inProgressInterview.created_at).toLocaleDateString()} • {inProgressInterview.question_count} questions
+              </div>
+            </div>
+          </div>
+          <Link
+            to={`/app/interview?session_id=${inProgressInterview.id}`}
+            className="btn-brand text-xs whitespace-nowrap self-start sm:self-center"
+          >
+            <span>Resume Interview</span>
+            <ArrowRight size={13} />
+          </Link>
+        </div>
+      )}
 
       {/* First-Time Onboarding Experience for New Users */}
       {isNewCandidate && !loading && (
@@ -112,7 +152,7 @@ export default function CandidateDashboard() {
                   Upload Resume
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed mb-3">
-                  Upload your PDF resume to identify relevant interview skills.
+                  Upload your PDF or DOCX resume to extract technical skills and personalize interview questions.
                 </p>
               </div>
               <Link to="/app/resume" className="btn-secondary text-xs w-full justify-between">
@@ -131,7 +171,7 @@ export default function CandidateDashboard() {
                   First Mock Interview
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed mb-3">
-                  Select a category (Technical, Behavioural, HR) and practice responses.
+                  Select a category (Technical, Behavioral, HR) and practice AI-generated responses.
                 </p>
               </div>
               <Link to="/app/interview" className="btn-primary text-xs w-full justify-between">
@@ -150,8 +190,8 @@ export default function CandidateDashboard() {
           value={loading ? "..." : interviewsCompleted}
           helper={
             interviewsCompleted > 0
-              ? "Completed mock practice sessions"
-              : "No sessions recorded yet"
+              ? `${interviewsCompleted} completed assessments`
+              : "No sessions completed yet"
           }
           icon={PlayCircle}
           tone="purple"
@@ -166,7 +206,7 @@ export default function CandidateDashboard() {
         <StatCard
           label="Resumes Uploaded"
           value={loading ? "..." : resumesUploaded}
-          helper={resumesUploaded > 0 ? "Saved in profile" : "PDF resume pending"}
+          helper={resumesUploaded > 0 ? "Profile analyzed & ready" : "Upload to personalize questions"}
           icon={FileText}
           tone="slate"
         />
@@ -189,17 +229,50 @@ export default function CandidateDashboard() {
         />
       </div>
 
+      {/* Active Resume Status Card (if user has uploaded a resume) */}
+      {latestResume && (
+        <div className="panel p-5 mb-7 bg-white border border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center flex-shrink-0">
+                <FileText size={20} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-xs text-slate-900">
+                    Active Resume: {latestResume.filename}
+                  </span>
+                  <Badge variant={latestResume.status === "parsed" ? "green" : "slate"}>
+                    {formatStatus(latestResume.status)}
+                  </Badge>
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Uploaded {new Date(latestResume.created_at).toLocaleDateString()} • {latestResume.extracted_skills?.length || 0} skills detected
+                </div>
+              </div>
+            </div>
+            <Link
+              to="/app/resume"
+              className="btn-secondary text-xs whitespace-nowrap self-start sm:self-center"
+            >
+              <Sparkles size={13} className="text-indigo-600" />
+              <span>View Profile & AI Analysis</span>
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Recent Interviews or Empty State */}
       <div className="panel mb-7">
         <SectionTitle
           title="Recent Interview Sessions"
           subtitle={
-            interviewsCompleted > 0
+            recentInterviews.length > 0
               ? "Your latest mock interview recordings and summaries"
               : "Your assessment history will appear here once you complete a practice session"
           }
           action={
-            interviewsCompleted > 0 && (
+            recentInterviews.length > 0 && (
               <Link
                 to="/app/history"
                 className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
@@ -220,11 +293,11 @@ export default function CandidateDashboard() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Session Track</th>
+                  <th>Job Role & Track</th>
                   <th>Difficulty</th>
                   <th>Questions</th>
                   <th>Duration</th>
-                  <th>Score</th>
+                  <th>Status / Score</th>
                   <th>Date</th>
                   <th className="text-right">Action</th>
                 </tr>
@@ -234,10 +307,10 @@ export default function CandidateDashboard() {
                   <tr key={iv.id}>
                     <td>
                       <div className="font-semibold text-slate-900">
-                        {iv.category} Track
+                        {iv.job_role || "Software Engineer"}
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono">
-                        {iv.id.slice(0, 8)}
+                      <div className="text-[11px] text-slate-500">
+                        {iv.category} Track
                       </div>
                     </td>
                     <td>
@@ -246,22 +319,33 @@ export default function CandidateDashboard() {
                     <td>{iv.question_count} questions</td>
                     <td>{formatDuration(iv.duration_seconds)}</td>
                     <td>
-                      {iv.score !== null ? (
+                      {iv.status === "in_progress" ? (
+                        <Badge variant="amber">In Progress</Badge>
+                      ) : iv.score !== null ? (
                         <span className="font-bold text-slate-900">{iv.score}%</span>
                       ) : (
-                        <span className="text-slate-400 text-xs">Unscored</span>
+                        <span className="text-slate-400 text-xs">Completed</span>
                       )}
                     </td>
                     <td className="text-xs text-slate-500">
                       {new Date(iv.created_at).toLocaleDateString()}
                     </td>
                     <td className="text-right">
-                      <Link
-                        to={`/app/report?id=${iv.id}`}
-                        className="btn-secondary text-xs py-1 px-3"
-                      >
-                        View Report
-                      </Link>
+                      {iv.status === "in_progress" ? (
+                        <Link
+                          to={`/app/interview?session_id=${iv.id}`}
+                          className="btn-primary text-xs py-1 px-3"
+                        >
+                          Resume
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/app/report?id=${iv.id}`}
+                          className="btn-secondary text-xs py-1 px-3"
+                        >
+                          View Report
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -311,13 +395,13 @@ export default function CandidateDashboard() {
               Soft Skills
             </Badge>
             <h4 className="font-bold text-sm text-slate-900 mb-1">
-              Behavioural & Leadership
+              Behavioral & Leadership
             </h4>
             <p className="text-xs text-slate-500 leading-relaxed mb-3">
               Team collaboration, conflict resolution, technical ownership, and project deliverables.
             </p>
-            <Link to="/app/interview?track=Behavioural" className="text-xs font-semibold text-indigo-600 hover:underline">
-              Practice Behavioural &rarr;
+            <Link to="/app/interview?track=Behavioral" className="text-xs font-semibold text-indigo-600 hover:underline">
+              Practice Behavioral &rarr;
             </Link>
           </div>
 

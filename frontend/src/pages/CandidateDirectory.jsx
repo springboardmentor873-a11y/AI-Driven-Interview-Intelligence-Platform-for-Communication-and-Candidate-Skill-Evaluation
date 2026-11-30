@@ -153,7 +153,7 @@ export default function CandidateDirectory() {
 
         {loading ? (
           <div className="py-16 text-center text-xs text-slate-500">
-            Searching candidate database...
+            Searching candidates...
           </div>
         ) : candidates.length > 0 ? (
           <div className="data-table-container">

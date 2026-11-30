@@ -127,9 +127,9 @@ export default function Profile() {
               <span className="text-slate-500 font-medium">Authentication Provider</span>
               <span className="font-semibold text-slate-800 capitalize">
                 {user?.auth_provider === "google"
-                  ? "Google OAuth 2.0"
+                  ? "Google Account"
                   : user?.auth_provider === "google+local"
-                  ? "Google & Local Password"
+                  ? "Google & Password"
                   : "Email & Password"}
               </span>
             </div>

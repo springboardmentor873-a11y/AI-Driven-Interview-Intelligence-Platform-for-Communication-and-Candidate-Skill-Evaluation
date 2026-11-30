@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     # --- Google OAuth ---
     google_client_id: str = ""
 
+    # --- Google Gemini AI ---
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.5-flash-lite"
+
+    # --- Document & Resume Storage ---
+    resume_upload_dir: str = "uploads/resumes"
+    max_resume_file_size_mb: int = Field(10, ge=1, le=50)
+
     # --- JWT access tokens (algorithm is fixed to HS256 in code, never configurable) ---
     jwt_secret_key: SecretStr
     jwt_issuer: str = "smarthire-ai"

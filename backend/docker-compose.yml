@@ -23,6 +23,7 @@ services:
     volumes:
       - ./alembic:/srv/alembic
       - ./app:/srv/app
+      - ./uploads:/srv/uploads
     environment: &app_env
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -32,6 +33,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +45,7 @@ services:
     volumes:
       - ./alembic:/srv/alembic
       - ./app:/srv/app
+      - ./uploads:/srv/uploads
     environment: *app_env
     ports:
       - "127.0.0.1:8000:8000"

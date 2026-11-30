@@ -165,7 +165,7 @@ export default function Analytics() {
           {/* Transparent Metric Guidance */}
           <div className="p-4 bg-slate-100/70 border border-slate-200 rounded-xl text-xs text-slate-600 space-y-1 leading-relaxed">
             <strong className="text-slate-800 block">Performance Data Integrity</strong>
-            All statistics shown are derived strictly from your verified session history in the database. SmartHire AI does not fabricate artificial scores, streaks, or simulated progress metrics.
+            All statistics shown are derived strictly from your completed session history. SmartHire AI evaluates your actual responses to reflect your true progress and preparation.
           </div>
         </>
       ) : (

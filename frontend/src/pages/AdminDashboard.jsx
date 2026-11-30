@@ -298,7 +298,7 @@ export default function AdminDashboard() {
         <StatCard
           label="Total Users"
           value={statsLoading ? "..." : stats?.total_users ?? 0}
-          helper="PostgreSQL accounts"
+          helper="Registered platform accounts"
           icon={Users}
           tone="slate"
         />
@@ -631,8 +631,8 @@ export default function AdminDashboard() {
             </div>
 
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-slate-600 leading-relaxed">
-              Users can hold multiple roles simultaneously. Administrative actions are
-              strictly audited and guarded on the backend API.
+              Users can hold multiple roles simultaneously. Administrative privileges are
+              strictly verified and logged for security.
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
