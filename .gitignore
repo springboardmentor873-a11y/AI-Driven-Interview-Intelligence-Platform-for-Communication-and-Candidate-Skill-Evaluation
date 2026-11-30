@@ -1,2 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+backend/venv/
+backend/.venv/
+venv/
+.venv/
+env/
+ENV/
 
-uploads/resumes/
+# Environment Variables & Secrets
+.env
+backend/.env
+*.env
+
+# SQLite & Local Databases
+*.db
+*.sqlite3
+backend/*.db
+backend/*.sqlite3
+
+# Uploads & Temporary files
+uploads/resumes/*
+!uploads/resumes/.gitkeep
+backend/uploads/resumes/*
+!backend/uploads/resumes/.gitkeep
+
+# IDE & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

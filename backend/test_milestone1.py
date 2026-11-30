@@ -223,8 +223,21 @@ def run_all_tests():
 
     # 10. Resume Upload & Management Workflow
     print("\n[TEST 10] Resume Upload, Download, and Delete Workflow...")
-    # Create a mock PDF file in memory
-    mock_pdf_bytes = b"%PDF-1.4 Mock resume content for Rohan Sharma..."
+    from pypdf import PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    stream_lines = ["BT", "/F1 11 Tf", "50 740 Td", "14 TL", "(Rohan Sharma - Full Stack Developer) '", "(Python React FastAPI PostgreSQL Docker) '", "ET"]
+    stream_content = "\n".join(stream_lines).encode("latin-1")
+    font_dict = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_dict})})
+    stream_obj = DecodedStreamObject()
+    stream_obj.set_data(stream_content)
+    page[NameObject("/Contents")] = writer._add_object(stream_obj)
+    pdf_out = io.BytesIO()
+    writer.write(pdf_out)
+    mock_pdf_bytes = pdf_out.getvalue()
     files = {
         "file": ("rohan_sharma_resume.pdf", io.BytesIO(mock_pdf_bytes), "application/pdf")
     }
@@ -236,7 +249,7 @@ def run_all_tests():
     resume_meta = res_upload.json()
     resume_id = resume_meta["id"]
     assert resume_meta["original_filename"] == "rohan_sharma_resume.pdf"
-    assert resume_meta["upload_status"] == "uploaded"
+    assert resume_meta["upload_status"] in ["uploaded", "parsed"]
     print(f"  -> Resume uploaded successfully with ID: {resume_id}")
 
     # List Candidate Resumes

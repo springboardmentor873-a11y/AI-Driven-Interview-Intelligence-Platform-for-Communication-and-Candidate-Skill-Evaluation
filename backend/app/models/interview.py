@@ -37,9 +37,18 @@ class InterviewSession(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(200), nullable=True)  # e.g., "Senior Backend Engineer - Technical Interview"
     role_title = Column(String(100), default="Full Stack Engineer", nullable=False)
+    interview_type = Column(String(50), default="mixed", nullable=False)  # technical, hr, behavioral, skill_based, mixed
     difficulty = Column(String(30), default="Medium", nullable=False)
+    duration_minutes = Column(Integer, default=30, nullable=False)
     status = Column(String(30), default="in_progress", nullable=False, index=True)  # in_progress, completed, abandoned
+
+    # Source resume and dynamic questions
+    resume_id = Column(String(36), ForeignKey("resumes.id", ondelete="SET NULL"), nullable=True)
+    required_skills = Column(Text, nullable=True)  # JSON string of role required skills
+    generated_questions = Column(Text, nullable=True)  # JSON string of generated questions with expected answer rubrics
+    ai_provider = Column(String(50), default="smart_engine", nullable=False)  # 'smart_engine', 'gemini', 'openai'
 
     # Composite AI Scoring
     overall_score = Column(Float, default=0.0, nullable=False)
@@ -56,6 +65,8 @@ class InterviewSession(Base):
     recommendations = Column(Text, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    scheduled_at = Column(DateTime(timezone=True), nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships

@@ -264,6 +264,65 @@ def init_db() -> bool:
         )
         logger.info(f"Connecting to database: {engine.url.render_as_string(hide_password=True)}")
         Base.metadata.create_all(bind=engine)
+
+        # Ensure new Milestone 2 columns exist in resumes table if it was created in Milestone 1
+        with engine.connect() as conn:
+            try:
+                existing_cols = []
+                if engine.dialect.name == "sqlite":
+                    cols_info = conn.execute(text("PRAGMA table_info(resumes)")).fetchall()
+                    existing_cols = [c[1] for c in cols_info]
+                else:
+                    cols_info = conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='resumes'")).fetchall()
+                    existing_cols = [c[0] for c in cols_info]
+
+                if existing_cols:
+                    new_columns = [
+                        ("is_primary", "BOOLEAN DEFAULT 1"),
+                        ("parsed_text", "TEXT"),
+                        ("extracted_skills", "TEXT"),
+                        ("experience_years", "FLOAT DEFAULT 0.0"),
+                        ("education", "TEXT"),
+                        ("projects", "TEXT"),
+                        ("certifications", "TEXT"),
+                        ("achievements", "TEXT"),
+                        ("ats_score", "FLOAT DEFAULT 0.0"),
+                        ("detected_role", "VARCHAR(150)"),
+                        ("extracted_at", "DATETIME"),
+                    ]
+                    for col_name, col_type in new_columns:
+                        if col_name not in existing_cols:
+                            conn.execute(text(f"ALTER TABLE resumes ADD COLUMN {col_name} {col_type}"))
+                            conn.commit()
+
+                # Migration for interview_sessions table (Milestone 2 Interview Engine)
+                session_cols = []
+                if engine.dialect.name == "sqlite":
+                    cols_info = conn.execute(text("PRAGMA table_info(interview_sessions)")).fetchall()
+                    session_cols = [c[1] for c in cols_info]
+                else:
+                    cols_info = conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='interview_sessions'")).fetchall()
+                    session_cols = [c[0] for c in cols_info]
+
+                if session_cols:
+                    new_session_columns = [
+                        ("title", "VARCHAR(200)"),
+                        ("interview_type", "VARCHAR(50) DEFAULT 'mixed'"),
+                        ("duration_minutes", "INTEGER DEFAULT 30"),
+                        ("required_skills", "TEXT"),
+                        ("resume_id", "VARCHAR(36)"),
+                        ("generated_questions", "TEXT"),
+                        ("ai_provider", "VARCHAR(50) DEFAULT 'smart_engine'"),
+                        ("scheduled_at", "DATETIME"),
+                        ("started_at", "DATETIME"),
+                    ]
+                    for col_name, col_type in new_session_columns:
+                        if col_name not in session_cols:
+                            conn.execute(text(f"ALTER TABLE interview_sessions ADD COLUMN {col_name} {col_type}"))
+                            conn.commit()
+            except Exception as e:
+                logger.debug(f"Column check notice: {e}")
+
         logger.info("All database tables verified / created successfully.")
 
         # Seed initial demo data

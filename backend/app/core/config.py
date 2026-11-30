@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 5
     ALLOWED_EXTENSIONS: Union[str, List[str]] = ".pdf,.docx"
 
+    # AI Engine Configuration
+    AI_PROVIDER: str = "auto"  # 'auto', 'gemini', 'openai', 'smart_engine'
+    GEMINI_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: Optional[str] = None
+    AI_MODEL: Optional[str] = None  # e.g., 'gemini-1.5-flash', 'gpt-4o-mini'
+
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
