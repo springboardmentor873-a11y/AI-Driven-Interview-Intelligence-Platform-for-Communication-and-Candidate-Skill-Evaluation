@@ -213,6 +213,7 @@ export const extractResumeSkills = async () => {
       headers: {
         Authorization: `Bearer ${token}`,
       },
+      timeout: 60000,
     }
   );
 

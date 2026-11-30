@@ -144,12 +144,14 @@ function InterviewResult() {
     setEvaluationError("");
 
     try {
+
       const payload = {
         session_id: sessionId,
         questions: interview.questions.map((question, index) => ({
           question_number: question.question_number ?? index + 1,
           question: question.question,
           category: question.category,
+          skill: question.skill || question.category || "General",
           difficulty: (
             question.difficulty || interview.difficulty || "medium"
           ).toLowerCase() as "easy" | "medium" | "hard",
@@ -160,6 +162,7 @@ function InterviewResult() {
           answer: (answers[index] || "").trim(),
         })),
       };
+      ;
 
       const response = await evaluateInterviewAnswers(payload);
 
@@ -532,6 +535,68 @@ function InterviewResult() {
               </div>
             </div>
 
+
+            {/* Skill Assessment */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6">
+              <div className="flex items-center gap-2 mb-2">
+                <BrainCircuit className="text-teal-700" size={22} />
+                <h2 className="text-lg font-bold text-[#172554]">
+                  Skill Assessment
+                </h2>
+              </div>
+
+              <p className="text-sm text-slate-500 mb-6">
+                Your performance across individual skills evaluated during
+                this interview.
+              </p>
+
+              {evaluation.skill_wise_scores &&
+                Object.keys(evaluation.skill_wise_scores).length > 0 ? (
+                <div className="space-y-6">
+                  {Object.entries(evaluation.skill_wise_scores).map(
+                    ([skill, details]) => (
+                      <div
+                        key={skill}
+                        className="border border-slate-100 rounded-xl p-5"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                          <div>
+                            <h3 className="font-bold text-slate-800">
+                              {skill}
+                            </h3>
+
+                            <p className="text-xs text-slate-500 mt-1">
+                              {details.total_questions} question(s) evaluated
+                            </p>
+                          </div>
+
+                          <div className="text-left sm:text-right">
+                            <p className={`text-2xl font-bold ${getScoreColor(details.score)}`}>
+                              {details.score}/100
+                            </p>
+
+                            <span className={`text-xs font-semibold ${getScoreColor(details.score)}`}>
+                              {details.rating}
+                            </span>
+                          </div>
+                        </div>
+
+                        {renderScoreBar(details.score)}
+                      </div>
+                    )
+                  )}
+                </div>
+              ) : (
+                <div className="bg-slate-50 rounded-xl p-5 text-center">
+                  <p className="text-sm text-slate-600">
+                    Skill-wise assessment is not available for this interview.
+                    Complete a new interview to generate individual skill scores.
+                  </p>
+                </div>
+              )}
+            </div>
+
+
             {/* Overall Strengths */}
             <div className="bg-white border border-slate-200 rounded-2xl p-6">
               <div className="flex items-center gap-2 mb-4">
@@ -630,9 +695,15 @@ function InterviewResult() {
                         {question.question}
                       </h3>
 
-                      <p className="text-xs text-slate-500 mt-2">
-                        {question.category}
-                      </p>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <span className="text-xs text-slate-500">
+                          {question.category}
+                        </span>
+
+                        <span className="text-xs font-medium text-teal-700 bg-teal-50 px-2 py-1 rounded-md">
+                          Skill: {question.skill || question.category || "General"}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="shrink-0">

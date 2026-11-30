@@ -53,8 +53,8 @@ function MyResume() {
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          err.message ||
-          "Unable to fetch resume details."
+        err.message ||
+        "Unable to fetch resume details."
       );
     } finally {
       setLoading(false);
@@ -75,8 +75,8 @@ function MyResume() {
 
       setSkillsError(
         err.response?.data?.detail ||
-          err.message ||
-          "Unable to fetch extracted skills."
+        err.message ||
+        "Unable to fetch extracted skills."
       );
     } finally {
       setSkillsLoading(false);
@@ -131,6 +131,36 @@ function MyResume() {
     setSkillsSuccess("");
   };
 
+  // Retry AI Skill Extraction without uploading resume again
+  const handleRetrySkillExtraction = async () => {
+    setSkillsLoading(true);
+    setSkillsError("");
+    setSkillsSuccess("");
+
+    try {
+      await extractResumeSkills();
+
+      const updatedSkills = await getMyResumeSkills();
+
+      setResumeSkills(updatedSkills);
+      setSkillsSuccess(
+        "Your resume has been analyzed successfully!"
+      );
+    } catch (err: any) {
+      setResumeSkills(null);
+
+      setSkillsError(
+        err.code === "ECONNABORTED"
+          ? "AI extraction is taking too long. Please try again."
+          : err.response?.data?.detail ||
+          err.message ||
+          "AI skill extraction failed. Please try again."
+      );
+    } finally {
+      setSkillsLoading(false);
+    }
+  };
+
   // Upload / Replace resume and automatically extract skills
   const handleUpload = async () => {
     if (!selectedFile) {
@@ -178,8 +208,8 @@ function MyResume() {
 
         setSkillsError(
           skillErr.response?.data?.detail ||
-            skillErr.message ||
-            "Resume uploaded, but AI skill extraction failed. Please try again."
+          skillErr.message ||
+          "Resume uploaded, but AI skill extraction failed. Please try again."
         );
       } finally {
         setSkillsLoading(false);
@@ -187,8 +217,8 @@ function MyResume() {
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-          err.message ||
-          "Resume upload failed. Please try again."
+        err.message ||
+        "Resume upload failed. Please try again."
       );
     } finally {
       setUploading(false);
@@ -198,35 +228,35 @@ function MyResume() {
   // Skill categories
   const skillCategories = resumeSkills
     ? [
-        {
-          title: "Programming Languages",
-          skills: resumeSkills.skills.programming_languages,
-        },
-        {
-          title: "Frameworks & Libraries",
-          skills: resumeSkills.skills.frameworks_and_libraries,
-        },
-        {
-          title: "Databases",
-          skills: resumeSkills.skills.databases,
-        },
-        {
-          title: "Tools & Platforms",
-          skills: resumeSkills.skills.tools_and_platforms,
-        },
-        {
-          title: "Core Concepts",
-          skills: resumeSkills.skills.core_concepts,
-        },
-        {
-          title: "Soft Skills",
-          skills: resumeSkills.skills.soft_skills,
-        },
-        {
-          title: "Other Skills",
-          skills: resumeSkills.skills.other_skills,
-        },
-      ]
+      {
+        title: "Programming Languages",
+        skills: resumeSkills.skills.programming_languages,
+      },
+      {
+        title: "Frameworks & Libraries",
+        skills: resumeSkills.skills.frameworks_and_libraries,
+      },
+      {
+        title: "Databases",
+        skills: resumeSkills.skills.databases,
+      },
+      {
+        title: "Tools & Platforms",
+        skills: resumeSkills.skills.tools_and_platforms,
+      },
+      {
+        title: "Core Concepts",
+        skills: resumeSkills.skills.core_concepts,
+      },
+      {
+        title: "Soft Skills",
+        skills: resumeSkills.skills.soft_skills,
+      },
+      {
+        title: "Other Skills",
+        skills: resumeSkills.skills.other_skills,
+      },
+    ]
     : [];
 
   const totalSkills = skillCategories.reduce(
@@ -568,6 +598,16 @@ function MyResume() {
               <p className="text-xs text-slate-400 mt-2">
                 You can replace your resume to start a fresh analysis.
               </p>
+
+              <button
+                type="button"
+                onClick={handleRetrySkillExtraction}
+                disabled={skillsLoading || uploading || !uploadedResume}
+                className="inline-flex items-center gap-2 mt-5 px-6 py-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-sm font-medium transition"
+              >
+                <Sparkles size={17} />
+                Retry Skill Extraction
+              </button>
             </div>
           ) : resumeSkills ? (
             <>

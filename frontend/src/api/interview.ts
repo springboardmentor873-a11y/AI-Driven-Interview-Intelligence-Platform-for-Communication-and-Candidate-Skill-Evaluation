@@ -18,6 +18,7 @@ export interface InterviewQuestion {
   question_number: number;
   question: string;
   category: string;
+  skill?: string;
   difficulty: InterviewDifficulty;
   expected_answer_points: string[];
 }
@@ -29,6 +30,7 @@ export interface GenerateInterviewQuestionsResponse {
   difficulty: InterviewDifficulty;
   question_type: InterviewQuestionType;
   total_questions: number;
+  ai_provider?: string;
   questions: InterviewQuestion[];
 }
 
@@ -63,6 +65,7 @@ export interface EvaluateInterviewAnswer {
   question_number: number;
   question: string;
   category: string;
+  skill: string;
   difficulty: InterviewDifficulty;
   expected_answer_points: string[];
   answer: string;
@@ -75,6 +78,7 @@ export interface EvaluateInterviewAnswersRequest {
 
 export interface QuestionEvaluation {
   question_number: number;
+  skill: string;
   score: number;
   verdict: string;
   strengths: string[];
@@ -83,19 +87,33 @@ export interface QuestionEvaluation {
   improved_answer: string;
 }
 
-export interface InterviewEvaluationResponse {
-  message: string;
-  candidate_id: number;
+export interface SkillWiseScore {
+  score: number;
   total_questions: number;
+  rating: string;
+}
+
+export interface InterviewEvaluationResponse {
+  message?: string;
+  candidate_id?: number;
+  session_id?: number;
+  total_questions?: number;
+  ai_provider?: string;
+
   overall_score: number;
   rating: string;
+
   category_scores: {
     communication: number;
     technical_relevance: number;
     professionalism: number;
     confidence: number | null;
   };
+
   question_evaluations: QuestionEvaluation[];
+
+  skill_wise_scores: Record<string, SkillWiseScore>;
+
   overall_strengths: string[];
   areas_to_improve: string[];
   recommendations: string[];
@@ -143,6 +161,7 @@ export interface InterviewSessionAnswer {
 
 export interface InterviewSessionUpdateRequest {
   answers?: InterviewSessionAnswer[];
+  evaluation?: InterviewEvaluationResponse;
   status?: InterviewSessionStatus;
 }
 
@@ -231,4 +250,53 @@ export const updateInterviewSession = async (
   );
 
   return response.data;
+};
+
+
+export interface RecruiterInterviewSessionResponse
+  extends InterviewSessionResponse {
+  candidate_name: string;
+  candidate_email: string;
+}
+
+export const getAllCandidateSessions = async (): Promise<
+  RecruiterInterviewSessionResponse[]
+> => {
+  const token = localStorage.getItem("access_token");
+
+  if (!token) {
+    throw new Error("Please login first");
+  }
+
+  const response = await API.get(
+    "/api/interview-sessions/recruiter/all-sessions",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  return response.data;
+};
+
+// Get Single Candidate Interview Report (Recruiter)
+export const getCandidateInterviewReport = async (
+  sessionId: number
+): Promise<RecruiterInterviewSessionResponse> => {
+  const sessions = await getAllCandidateSessions();
+
+  const session = sessions.find(
+    (item) => item.id === sessionId
+  );
+
+  if (!session) {
+    throw new Error("Interview report not found.");
+  }
+
+  if (session.status !== "completed" || !session.evaluation) {
+    throw new Error("Interview report is not available yet.");
+  }
+
+  return session;
 };

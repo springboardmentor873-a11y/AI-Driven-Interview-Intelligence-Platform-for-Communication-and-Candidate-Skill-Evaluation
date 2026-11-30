@@ -202,3 +202,43 @@ class InterviewSessionResponse(BaseModel):
     updated_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RecruiterInterviewSessionResponse(InterviewSessionResponse):
+    candidate_name: str
+    candidate_email: EmailStr
+
+
+
+# Application Schemas
+
+class ApplicationCreate(BaseModel):
+    cover_letter: str | None = Field(default=None, max_length=5000)
+
+
+class ApplicationStatusUpdate(BaseModel):
+    status: Literal["pending", "shortlisted", "rejected"]
+
+
+class ApplicationResponse(BaseModel):
+    id: int
+    job_id: int
+    candidate_id: int
+    cover_letter: str | None
+    status: str
+    applied_at: datetime
+    updated_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RecruiterApplicationResponse(ApplicationResponse):
+    candidate_name: str
+    candidate_email: EmailStr
+    job_title: str
+
+
+class CandidateApplicationResponse(ApplicationResponse):
+    job_title: str
+    company_location: str
+    employment_type: str

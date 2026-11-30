@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import InterviewSession
+from app.models import InterviewSession, User
 from app.schemas import (
     InterviewSessionCreate,
     InterviewSessionUpdate,
-    InterviewSessionResponse
+    InterviewSessionResponse,
+    RecruiterInterviewSessionResponse
 )
 from app.dependencies import require_roles
 
@@ -66,6 +67,42 @@ def get_my_sessions(
     )
 
     return sessions
+
+
+# Recruiter: Get All Candidate Interview Sessions
+@router.get(
+    "/recruiter/all-sessions",
+    response_model=list[RecruiterInterviewSessionResponse]
+)
+def get_all_candidate_sessions(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles("recruiter"))
+):
+    sessions = (
+        db.query(InterviewSession, User.full_name, User.email)
+        .join(
+            User,
+            InterviewSession.candidate_id == User.id
+        )
+        .order_by(InterviewSession.started_at.desc())
+        .all()
+    )
+
+    result = []
+
+    for session, candidate_name, candidate_email in sessions:
+        session_data = {
+            column.name: getattr(session, column.name)
+            for column in InterviewSession.__table__.columns
+        }
+
+        session_data["candidate_name"] = candidate_name
+        session_data["candidate_email"] = candidate_email
+
+        result.append(session_data)
+
+    return result
+
 
 
 # 3. Get Single Interview Session

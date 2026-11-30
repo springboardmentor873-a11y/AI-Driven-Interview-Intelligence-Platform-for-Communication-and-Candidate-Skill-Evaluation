@@ -13,7 +13,8 @@ from app.models import (
     PasswordReset,
     ResumeSkill,
     Job,
-    InterviewSession
+    InterviewSession,
+    Application
 )
 
 # Import routers
@@ -23,6 +24,7 @@ from app.routes.resume_ai_routes import router as resume_ai_router
 from app.routes.interview_ai_routes import router as interview_ai_router
 from app.routes.jobs_routes import router as jobs_router
 from app.routes.interview_sessions_routes import router as interview_sessions_router
+from app.routes.applications_routes import router as applications_router
 
 
 app = FastAPI(
@@ -44,12 +46,13 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
 )
-
 
 # Register API Routers
 app.include_router(auth_router)
@@ -58,6 +61,7 @@ app.include_router(resume_ai_router)
 app.include_router(interview_ai_router)
 app.include_router(jobs_router)
 app.include_router(interview_sessions_router)
+app.include_router(applications_router)
 
 
 @app.get("/models-check")
@@ -98,3 +102,4 @@ def database_check():
             "message": "Database connection failed",
             "status": "disconnected"
         }
+

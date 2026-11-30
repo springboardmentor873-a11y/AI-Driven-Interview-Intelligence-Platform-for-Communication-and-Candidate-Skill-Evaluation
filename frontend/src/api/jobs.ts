@@ -104,3 +104,99 @@ export const deleteJob = async (
 
   return response.data;
 };
+
+
+// Application Types
+
+export type ApplicationStatus =
+  | "pending"
+  | "shortlisted"
+  | "rejected";
+
+export interface ApplicationCreateData {
+  cover_letter?: string | null;
+}
+
+export interface CandidateApplication {
+  id: number;
+  job_id: number;
+  candidate_id: number;
+  cover_letter: string | null;
+  status: ApplicationStatus;
+  applied_at: string;
+  updated_at: string | null;
+  job_title: string;
+  company_location: string;
+  employment_type: string;
+}
+
+// Apply for a Job API
+export const applyForJob = async (
+  jobId: number,
+  applicationData: ApplicationCreateData
+) => {
+  const response = await API.post(
+    `/api/applications/${jobId}`,
+    applicationData,
+    {
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return response.data;
+};
+
+// Get Candidate's Applications API
+export const getMyApplications = async (): Promise<
+  CandidateApplication[]
+> => {
+  const response = await API.get(
+    "/api/applications/my-applications",
+    {
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return response.data;
+};
+
+
+// Recruiter Application Types
+export interface RecruiterApplication {
+  id: number;
+  job_id: number;
+  candidate_id: number;
+  cover_letter: string | null;
+  status: ApplicationStatus;
+  applied_at: string;
+  updated_at: string | null;
+  candidate_name: string;
+  candidate_email: string;
+  job_title: string;
+}
+
+// Get Applications Received by Recruiter
+export const getRecruiterApplications = async (): Promise<
+  RecruiterApplication[]
+> => {
+  const response = await API.get(
+    "/api/applications/recruiter",
+    { headers: getAuthHeaders() }
+  );
+
+  return response.data;
+};
+
+// Update Application Status
+export const updateApplicationStatus = async (
+  applicationId: number,
+  status: ApplicationStatus
+) => {
+  const response = await API.patch(
+    `/api/applications/${applicationId}/status`,
+    { status },
+    { headers: getAuthHeaders() }
+  );
+
+  return response.data;
+};

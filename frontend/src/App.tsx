@@ -28,6 +28,12 @@ import InterviewRoom from "./pages/InterviewRoom";
 import InterviewResult from "./pages/InterviewResult";
 import PostJob from "./pages/PostJob";
 import InterviewHistory from "./pages/InterviewHistory";
+import SkillAssessment from "./pages/SkillAssessment";
+import RecruiterInterviewReport from "./pages/RecruiterInterviewReport";
+import RecruiterCandidates from "./pages/RecruiterCandidates";
+import RecruiterJobs from "./pages/RecruiterJobs";
+import CandidateApplications from "./pages/CandidateApplications";
+import RecruiterApplications from "./pages/RecruiterApplications";
 
 function App() {
   return (
@@ -129,6 +135,33 @@ function App() {
           }
         />
 
+        <Route
+          path="/candidate/skill-assessment"
+          element={
+            <ProtectedRoute allowedRoles={["candidate"]}>
+              <SkillAssessment />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+  path="/candidate/applications"
+  element={
+    <ProtectedRoute allowedRoles={["candidate"]}>
+      <CandidateApplications />
+    </ProtectedRoute>
+  }
+/>
+
+<Route
+  path="/recruiter/applications"
+  element={
+    <ProtectedRoute allowedRoles={["recruiter"]}>
+      <RecruiterApplications />
+    </ProtectedRoute>
+  }
+/>
+
         {/* Recruiter Dashboard */}
         <Route
           path="/recruiter/dashboard"
@@ -139,12 +172,42 @@ function App() {
           }
         />
 
+        {/* Recruiter Interview Report */}
+        <Route
+          path="/recruiter/interview-report/:sessionId"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter"]}>
+              <RecruiterInterviewReport />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Recruiter Candidates */}
+        <Route
+          path="/recruiter/candidates"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter"]}>
+              <RecruiterCandidates />
+            </ProtectedRoute>
+          }
+        />
+
         {/* Recruiter - Post a Job */}
         <Route
           path="/recruiter/jobs/post"
           element={
             <ProtectedRoute allowedRoles={["recruiter"]}>
               <PostJob />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Recruiter - My Jobs */}
+        <Route
+          path="/recruiter/jobs"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter"]}>
+              <RecruiterJobs />
             </ProtectedRoute>
           }
         />

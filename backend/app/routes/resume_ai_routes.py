@@ -1,8 +1,8 @@
 
+from groq import Groq
 import traceback
 import json
 import os
-import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -43,6 +43,47 @@ def get_resume_text(resume_path: Path):
         )
 
     return extracted_text, len(reader.pages)
+
+
+def extract_skills_with_groq(prompt: str, api_key: str):
+    """
+    Extract resume skills using Groq as a backup AI provider.
+    """
+
+    print("Trying Groq as backup AI provider...")
+
+    groq_client = Groq(api_key=api_key)
+
+    completion = groq_client.chat.completions.create(
+        model="openai/gpt-oss-20b",
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are an expert AI resume analyzer. "
+                    "Extract only skills explicitly mentioned or "
+                    "clearly demonstrated in the resume. "
+                    "Never invent skills. Return valid JSON only."
+                )
+            },
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ],
+        temperature=0.1,
+        response_format={"type": "json_object"},
+        max_completion_tokens=2048
+    )
+
+    response_text = completion.choices[0].message.content
+
+    if not response_text:
+        raise ValueError("Empty response received from Groq")
+
+    print("Resume analysis successful using Groq")
+
+    return response_text
 
 
 @router.get("/extract-text")
@@ -89,6 +130,8 @@ def extract_resume_text(
         raise
 
     except Exception:
+        traceback.print_exc()
+
         raise HTTPException(
             status_code=500,
             detail="Unable to extract text from the resume"
@@ -106,12 +149,13 @@ def extract_resume_skills(
             detail="Only candidates can extract resume skills"
         )
 
-    api_key = os.getenv("GEMINI_API_KEY")
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
+    groq_api_key = os.getenv("GROQ_API_KEY")
 
-    if not api_key:
+    if not gemini_api_key and not groq_api_key:
         raise HTTPException(
             status_code=500,
-            detail="Gemini API key is not configured"
+            detail="No AI provider API key is configured"
         )
 
     resume = db.query(Resume).filter(
@@ -172,64 +216,137 @@ Resume content:
 {extracted_text}
 """
 
-        client = genai.Client(api_key=api_key)
+        response_text = None
+        provider_used = None
+        last_error = None
 
-        response = None
+        # ==========================================
+        # 1. PRIMARY PROVIDER: GEMINI
+        # ==========================================
 
-        # Retry Gemini API up to 3 times for temporary 503 errors
-        for attempt in range(3):
+        if gemini_api_key:
+            client = genai.Client(api_key=gemini_api_key)
+
+            models_to_try = [
+                "gemini-3.8-flash",
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite"
+            ]
+
+            for model_name in models_to_try:
+                try:
+                    print(f"Trying Gemini model: {model_name}")
+
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config={
+                            "temperature": 0.1,
+                            "response_mime_type": "application/json"
+                        }
+                    )
+
+                    if response and response.text:
+                        response_text = response.text
+                        provider_used = f"Gemini ({model_name})"
+
+                        print(
+                            f"Resume analysis successful using {model_name}"
+                        )
+
+                        break
+
+                    raise ValueError(
+                        "Empty response received from Gemini"
+                    )
+
+                except Exception as e:
+                    last_error = e
+
+                    print(
+                        f"Gemini model {model_name} failed: {str(e)}"
+                    )
+
+                    # Try the next Gemini model.
+                    continue
+
+        # ==========================================
+        # 2. VALIDATE GEMINI JSON
+        # If invalid, Groq will be tried.
+        # ==========================================
+
+        skills_data = None
+
+        if response_text:
             try:
-                print(f"Gemini API attempt: {attempt + 1}/3")
+                skills_data = json.loads(response_text)
 
-                response = client.models.generate_content(
-                    model="gemini-3.8-flash",
-                    contents=prompt,
-                    config={
-                        "temperature": 0.1,
-                        "response_mime_type": "application/json"
-                    }
+                if not isinstance(skills_data, dict):
+                    raise ValueError(
+                        "Invalid skills response format"
+                    )
+
+            except (json.JSONDecodeError, ValueError) as e:
+                print(
+                    f"Gemini returned invalid JSON: {str(e)}"
                 )
 
-                break
+                response_text = None
+                provider_used = None
+                skills_data = None
+
+        # ==========================================
+        # 3. BACKUP PROVIDER: GROQ
+        # ==========================================
+
+        if skills_data is None and groq_api_key:
+            try:
+                print(
+                    "Gemini unavailable. Switching to Groq..."
+                )
+
+                response_text = extract_skills_with_groq(
+                    prompt,
+                    groq_api_key
+                )
+
+                skills_data = json.loads(response_text)
+                provider_used = "Groq"
+
+                if not isinstance(skills_data, dict):
+                    raise ValueError(
+                        "Invalid skills response format from Groq"
+                    )
 
             except Exception as e:
-                error_message = str(e)
+                last_error = e
+                skills_data = None
 
-                if "503" in error_message or "UNAVAILABLE" in error_message:
+                print(
+                    f"Groq skill extraction failed: {str(e)}"
+                )
 
-                    if attempt < 2:
-                        print(
-                            "Gemini is busy. Retrying after 2 seconds..."
-                        )
-                        time.sleep(2)
+        # ==========================================
+        # 4. BOTH PROVIDERS FAILED
+        # ==========================================
 
-                    else:
-                        print(
-                            "Gemini API failed after 3 attempts."
-                        )
-
-                        raise HTTPException(
-                            status_code=503,
-                            detail=(
-                                "Gemini AI is temporarily busy. "
-                                "Please try again later."
-                            )
-                        )
-
-                else:
-                    raise
-
-        if response is None or not response.text:
-            raise ValueError(
-                "Empty response received from Gemini"
+        if skills_data is None:
+            print(
+                "All AI providers failed:",
+                repr(last_error)
             )
 
-        skills_data = json.loads(response.text)
-
-        if not isinstance(skills_data, dict):
-            raise ValueError(
-                "Invalid skills response format"
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "AI resume analysis is temporarily unavailable. "
+                    "Please try again later."
+                )
             )
+
+        # ==========================================
+        # 5. VALIDATE SKILL CATEGORIES
+        # ==========================================
 
         required_categories = [
             "programming_languages",
@@ -250,7 +367,10 @@ Resume content:
                     f"Invalid skills format for category: {category}"
                 )
 
-        # Save or update skills in PostgreSQL
+        # ==========================================
+        # 6. SAVE OR UPDATE SKILLS IN POSTGRESQL
+        # ==========================================
+
         existing_skills = db.query(ResumeSkill).filter(
             ResumeSkill.resume_id == resume.id
         ).first()
@@ -269,10 +389,15 @@ Resume content:
 
         db.commit()
 
+        print(
+            f"Resume skills saved successfully using {provider_used}"
+        )
+
         return {
             "message": "Resume skills extracted successfully",
             "resume_id": resume.id,
             "file_name": resume.file_name,
+            "ai_provider": provider_used,
             "skills": skills_data
         }
 
@@ -285,7 +410,7 @@ Resume content:
 
         raise HTTPException(
             status_code=502,
-            detail="Gemini returned an invalid JSON response"
+            detail="AI provider returned an invalid JSON response"
         )
 
     except Exception as e:
@@ -301,7 +426,7 @@ Resume content:
 
         raise HTTPException(
             status_code=502,
-            detail="Unable to analyze resume using Gemini AI"
+            detail="Unable to analyze resume using AI providers"
         )
 
 

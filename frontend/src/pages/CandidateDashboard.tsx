@@ -15,6 +15,7 @@ import {
   X,
   ChevronDown,
   ClipboardList,
+  BriefcaseBusiness
 } from "lucide-react";
 
 import { Link, useNavigate } from "react-router-dom";
@@ -157,14 +158,21 @@ function CandidateDashboard() {
             Interview History
           </Link>
 
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+          <Link
+            to="/candidate/skill-assessment"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 transition"
           >
             <BrainCircuit size={20} />
             Skill Assessment
-          </a>
+          </Link>
+
+          <Link
+            to="/candidate/applications"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 transition"
+          >
+            <BriefcaseBusiness size={20} />
+            My Applications
+          </Link>
 
           <Link
             to="/profile"
@@ -262,17 +270,23 @@ function CandidateDashboard() {
               Interview History
             </Link>
 
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                closeSidebar();
-              }}
-              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+            <Link
+              to="/candidate/skill-assessment"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 transition"
             >
               <BrainCircuit size={20} />
               Skill Assessment
-            </a>
+            </Link>
+
+            <Link
+              to="/candidate/applications"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 transition"
+            >
+              <BriefcaseBusiness size={20} />
+              My Applications
+            </Link>
 
             <Link
               to="/profile"
@@ -538,9 +552,36 @@ function CandidateDashboard() {
                 Evaluate your skills through AI-powered assessments.
               </p>
 
-              <span className="inline-block mt-4 text-xs font-semibold text-teal-700 bg-teal-50 px-3 py-1 rounded-full">
-                Coming Soon
-              </span>
+              <Link
+                to="/candidate/skill-assessment"
+                className="inline-flex items-center gap-2 mt-4 text-sm font-semibold text-teal-700 hover:text-teal-900"
+              >
+                View Skill Assessment
+                <ArrowRight size={16} />
+              </Link>
+            </div>
+
+            {/* My Applications Card */}
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+              <div className="w-12 h-12 bg-orange-50 rounded-lg flex items-center justify-center">
+                <BriefcaseBusiness className="text-orange-700" size={24} />
+              </div>
+
+              <h3 className="text-lg font-semibold text-[#172554] mt-4">
+                My Applications
+              </h3>
+
+              <p className="text-sm text-gray-500 mt-2">
+                Track your job applications and check their current status.
+              </p>
+
+              <Link
+                to="/candidate/applications"
+                className="inline-flex items-center gap-2 mt-4 text-sm font-semibold text-teal-700 hover:text-teal-900"
+              >
+                View Applications
+                <ArrowRight size={16} />
+              </Link>
             </div>
 
           </div>
