@@ -22,7 +22,11 @@ AI_DETERMINISTIC_FALLBACK = os.getenv(
     "True" if DEBUG else "False",
 ).lower() in {"true", "1", "yes"}
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
 
 
 # Application definition

@@ -86,6 +86,21 @@ class AccountAuthenticationTests(TestCase):
         self.assertTrue(user.check_password("StrongPass123!"))
         self.assertNotIn("role", response.data)
 
+    def test_registration_applies_configured_password_validators(self):
+        response = self.client.post(
+            "/api/auth/register/",
+            {
+                "username": "new-candidate",
+                "email": "candidate@example.com",
+                "password": "password",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("password", response.data)
+        self.assertFalse(User.objects.filter(username="new-candidate").exists())
+
     def test_login_returns_jwt_and_profile_requires_that_token(self):
         User.objects.create_user(
             username="candidate",

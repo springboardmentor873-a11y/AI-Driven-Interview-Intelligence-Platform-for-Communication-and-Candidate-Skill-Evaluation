@@ -77,6 +77,7 @@ database credentials and a development secret key:
 ```dotenv
 SECRET_KEY=replace-with-a-long-random-secret
 DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
 DB_NAME=smarthire_db
 DB_USER=your_postgres_user
 DB_PASSWORD=your_postgres_password
@@ -93,6 +94,9 @@ placeholders only. If `.env` already exists, preserve its database and Django
 values and add `GEMINI_API_KEY`, `GEMINI_MODEL`, and the optional settings
 below—do not replace the file. Do not commit `.env` or real credentials. The
 existing `.gitignore` excludes environment files.
+Set `ALLOWED_HOSTS` to a comma-separated list of the hostnames serving the
+backend in each environment; use your deployment's actual domain names in
+production.
 
 ### Model availability, quotas, and cost
 

@@ -1,8 +1,8 @@
 from pathlib import Path
 
+from django.db import IntegrityError, transaction
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
-from django.db import transaction
 from django.utils import timezone
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
@@ -437,8 +437,20 @@ class QuestionListCreateView(generics.ListCreateAPIView):
         ).order_by("order")
 
     def perform_create(self, serializer):
-        interview = self.get_interview()
-        serializer.save(interview=interview)
+        with transaction.atomic():
+            interview = Interview.objects.select_for_update().get(
+                pk=self.kwargs["pk"],
+                candidate=self.request.user,
+            )
+            if (
+                interview.status != Interview.Status.CREATED
+                or interview.generation_source
+            ):
+                raise ValidationError(
+                    "Questions can only be added to an ungenerated interview "
+                    "that has not been started."
+                )
+            serializer.save(interview=interview)
 
 
 class AnswerCreateView(generics.CreateAPIView):
@@ -458,13 +470,15 @@ class AnswerCreateView(generics.CreateAPIView):
         question = self.get_question()
         interview = question.interview
 
-        if hasattr(question, "answer"):
+        if Answer.objects.filter(question=question).exists():
             raise ValidationError(
                 "An answer has already been submitted "
                 "for this question."
             )
-        if interview.status == Interview.Status.COMPLETED:
-            raise ValidationError("This interview has already been completed.")
+        if interview.status != Interview.Status.IN_PROGRESS:
+            raise ValidationError(
+                "Answers can only be submitted to an in-progress interview."
+            )
 
         if interview.time_limit_seconds and interview.started_at:
             elapsed = (timezone.now() - interview.started_at).total_seconds()
@@ -500,43 +514,81 @@ class AnswerCreateView(generics.CreateAPIView):
         evaluation = evaluation_result.data
         evaluation_source = evaluation_result.source
 
-        with transaction.atomic():
-            answer = serializer.save(
-                question=question,
-                evaluation=evaluation,
-                evaluation_source=evaluation_source,
-            )
-
-            answered_count = Answer.objects.filter(
-                question__interview=interview
-            ).count()
-            interview.current_question = answered_count
-            total_questions = Question.objects.filter(
-                interview=interview
-            ).count()
-            update_fields = ["current_question"]
-            if interview.started_at is None:
-                interview.started_at = timezone.now()
-                update_fields.append("started_at")
-            if answered_count >= total_questions:
-                interview.status = Interview.Status.COMPLETED
-                interview.completed_at = timezone.now()
-                update_fields.extend(["status", "completed_at"])
-            else:
-                interview.status = Interview.Status.IN_PROGRESS
-                update_fields.append("status")
-
-            elapsed_seconds = _elapsed_seconds(
-                request.data.get("elapsed_seconds")
-            )
-            if elapsed_seconds is not None:
-                interview.elapsed_seconds = max(
-                    interview.elapsed_seconds,
-                    int(elapsed_seconds),
+        answer = None
+        interview_expired = False
+        try:
+            with transaction.atomic():
+                interview = Interview.objects.select_for_update().get(
+                    pk=interview.pk,
+                    candidate=request.user,
                 )
-                update_fields.append("elapsed_seconds")
+                if interview.status != Interview.Status.IN_PROGRESS:
+                    raise ValidationError(
+                        "Answers can only be submitted to an "
+                        "in-progress interview."
+                    )
+                if Answer.objects.filter(question=question).exists():
+                    raise ValidationError(
+                        "An answer has already been submitted "
+                        "for this question."
+                    )
 
-            interview.save(update_fields=update_fields)
+                if interview.time_limit_seconds and interview.started_at:
+                    elapsed = (
+                        timezone.now() - interview.started_at
+                    ).total_seconds()
+                    if elapsed > interview.time_limit_seconds + 30:
+                        interview.status = Interview.Status.COMPLETED
+                        interview.completed_at = timezone.now()
+                        interview.save(
+                            update_fields=["status", "completed_at"]
+                        )
+                        interview_expired = True
+
+                if not interview_expired:
+                    answer = serializer.save(
+                        question=question,
+                        evaluation=evaluation,
+                        evaluation_source=evaluation_source,
+                    )
+
+                    answered_count = Answer.objects.filter(
+                        question__interview=interview
+                    ).count()
+                    interview.current_question = answered_count
+                    total_questions = Question.objects.filter(
+                        interview=interview
+                    ).count()
+                    update_fields = ["current_question"]
+                    if interview.started_at is None:
+                        interview.started_at = timezone.now()
+                        update_fields.append("started_at")
+                    if answered_count >= total_questions:
+                        interview.status = Interview.Status.COMPLETED
+                        interview.completed_at = timezone.now()
+                        update_fields.extend(["status", "completed_at"])
+                    elapsed_seconds = _elapsed_seconds(
+                        request.data.get("elapsed_seconds")
+                    )
+                    if elapsed_seconds is not None:
+                        interview.elapsed_seconds = max(
+                            interview.elapsed_seconds,
+                            int(elapsed_seconds),
+                        )
+                        update_fields.append("elapsed_seconds")
+
+                    interview.save(update_fields=update_fields)
+        except IntegrityError as exc:
+            if Answer.objects.filter(question=question).exists():
+                raise ValidationError(
+                    "An answer has already been submitted for this question."
+                ) from exc
+            raise
+
+        if interview_expired:
+            raise ValidationError(
+                "The time limit for this interview session has expired."
+            )
 
         return Response(AnswerSerializer(answer).data, status=201)
 

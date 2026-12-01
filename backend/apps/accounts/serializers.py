@@ -1,4 +1,6 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -31,6 +33,22 @@ class RegisterSerializer(serializers.ModelSerializer):
             password=password,
             **validated_data,
         )
+
+    def validate(self, attrs):
+        user = User(
+            **{
+                key: value
+                for key, value in attrs.items()
+                if key != "password"
+            }
+        )
+        try:
+            validate_password(attrs["password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"password": list(exc.messages)}
+            ) from exc
+        return attrs
 
 
 class UserProfileSerializer(serializers.ModelSerializer):

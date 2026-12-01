@@ -5,11 +5,9 @@ const API_BASE_URL = (
 ).replace(/\/+$/, "");
 
 const RECORDING_MIME_TYPES = [
-  "video/mp4",
   "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
   "video/webm;codecs=vp8,opus",
   "video/webm;codecs=vp9,opus",
-  "video/webm",
 ];
 
 function chooseRecordingMimeType() {
@@ -706,7 +704,20 @@ function App() {
         video: true,
         audio: true,
       });
+      const audioTrack = stream
+        .getAudioTracks()
+        .find((track) => track.readyState === "live");
+      if (!audioTrack) {
+        stream.getTracks().forEach((track) => track.stop());
+        setMicrophoneEnabled(false);
+        setMediaRecordingEnabled(false);
+        setMediaError(
+          "No active microphone was found. Check your microphone and permissions, then try again.",
+        );
+        return;
+      }
       mediaStreamRef.current = stream;
+      setMicrophoneEnabled(audioTrack.enabled);
       recordingInterviewIdRef.current = selectedInterview?.id || null;
       if (videoPreviewRef.current) {
         videoPreviewRef.current.srcObject = stream;

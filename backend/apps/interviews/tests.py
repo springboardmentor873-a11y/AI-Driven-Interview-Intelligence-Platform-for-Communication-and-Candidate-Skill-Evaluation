@@ -23,6 +23,7 @@ from apps.ai_services import (
     generate_interview_questions,
     redact_candidate_text,
 )
+from .models import Answer, Interview
 
 User = get_user_model()
 RECORDING_FIXTURE = (
@@ -630,6 +631,49 @@ class CandidateInterviewAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_manual_questions_only_allowed_before_generation_and_start(self):
+        self.client.force_authenticate(self.candidate)
+        manual_interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+        )
+        question_data = {
+            "question_text": "Explain a database index.",
+            "topic": "Databases",
+            "order": 1,
+        }
+        allowed = self.client.post(
+            f"/api/interviews/{manual_interview.pk}/questions/",
+            question_data,
+            format="json",
+        )
+        self.assertEqual(allowed.status_code, 201)
+
+        generated_interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            generation_source="fallback",
+        )
+        generated_interview.questions.create(
+            question_text="Generated question",
+            order=1,
+        )
+        generated = self.client.post(
+            f"/api/interviews/{generated_interview.pk}/questions/",
+            question_data,
+            format="json",
+        )
+        self.assertEqual(generated.status_code, 400)
+
+        completed_interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        completed = self.client.post(
+            f"/api/interviews/{completed_interview.pk}/questions/",
+            question_data,
+            format="json",
+        )
+        self.assertEqual(completed.status_code, 400)
+
     def test_generated_interview_can_be_started_and_completed(self):
         resume = self.candidate.resumes.create(
             file="resumes/test-resume.pdf"
@@ -969,6 +1013,64 @@ class CandidateInterviewAccessTests(TestCase):
         answer = question.answer
         self.assertIsNotNone(answer.evaluation)
         self.assertEqual(answer.evaluation_source, "fallback")
+
+    def test_answers_require_an_in_progress_interview(self):
+        self.client.force_authenticate(self.candidate)
+        for status in (
+            Interview.Status.CREATED,
+            Interview.Status.PAUSED,
+            Interview.Status.ABANDONED,
+            Interview.Status.COMPLETED,
+        ):
+            with self.subTest(status=status):
+                interview = self.candidate.interviews.create(
+                    interview_type="TECHNICAL",
+                    status=status,
+                    total_questions=1,
+                )
+                question = interview.questions.create(
+                    question_text="Explain an API.",
+                    order=1,
+                )
+                with patch(
+                    "apps.interviews.views.evaluate_interview_answer"
+                ) as evaluate:
+                    response = self.client.post(
+                        f"/api/interviews/questions/{question.pk}/answer/",
+                        {"answer_text": "An API exposes an interface."},
+                        format="json",
+                    )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(interview.status, status)
+                self.assertFalse(
+                    Answer.objects.filter(question=question).exists()
+                )
+                evaluate.assert_not_called()
+
+    def test_duplicate_answer_submission_returns_validation_error(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status=Interview.Status.IN_PROGRESS,
+            total_questions=1,
+        )
+        question = interview.questions.create(
+            question_text="Explain an API.",
+            order=1,
+        )
+        Answer.objects.create(
+            question=question,
+            answer_text="An API exposes an interface.",
+        )
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.post(
+            f"/api/interviews/questions/{question.pk}/answer/",
+            {"answer_text": "A second answer."},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
 
     def test_interview_can_be_paused_resumed_and_abandoned(self):
         interview = self.candidate.interviews.create(

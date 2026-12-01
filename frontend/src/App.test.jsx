@@ -257,7 +257,8 @@ class MockMediaRecorder {
     return true;
   }
 
-  constructor(_stream, options = {}) {
+  constructor(stream, options = {}) {
+    this.stream = stream;
     this.mimeType = options.mimeType || "video/webm";
     this.state = "inactive";
     this.listeners = {};
@@ -303,10 +304,12 @@ async function signIn(user) {
   });
 }
 
-function setMediaDevices({ rejectWith } = {}) {
+function setMediaDevices({ rejectWith, includeAudio = true } = {}) {
   const tracks = [
     { kind: "video", enabled: true, readyState: "live", stop: vi.fn() },
-    { kind: "audio", enabled: true, readyState: "live", stop: vi.fn() },
+    ...(includeAudio
+      ? [{ kind: "audio", enabled: true, readyState: "live", stop: vi.fn() }]
+      : []),
   ];
   const stream = {
     getTracks: () => tracks,
@@ -411,10 +414,12 @@ describe("candidate milestone two workflow", () => {
     apiState.recordingUploadFailures = 1;
     setMediaDevices();
     vi.spyOn(MockMediaRecorder, "isTypeSupported").mockImplementation(
-      (type) => type === "video/mp4",
+      (type) =>
+        type === "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
     );
     vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockImplementation(
-      (type) => (type === "video/mp4" ? "maybe" : ""),
+      (type) =>
+        type === "video/mp4;codecs=avc1.42E01E,mp4a.40.2" ? "maybe" : "",
     );
     await signIn(user);
 
@@ -452,7 +457,10 @@ describe("candidate milestone two workflow", () => {
     expect(document.querySelector(".media-preview video").muted).toBe(true);
 
     const recorder = MockMediaRecorder.instances[0];
-    expect(recorder.mimeType).toBe("video/mp4");
+    expect(recorder.mimeType).toBe(
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    );
+    expect(recorder.stream.getAudioTracks()).toHaveLength(1);
     recorder.emitData("first-chunk");
     for (let index = 0; index < 3; index += 1) {
       await user.type(
@@ -485,7 +493,9 @@ describe("candidate milestone two workflow", () => {
     ).toBeInTheDocument();
 
     const pendingFile = apiState.recordingFile;
-    expect(pendingFile.type).toBe("video/mp4");
+    expect(pendingFile.type).toBe(
+      "video/mp4;codecs=avc1.42e01e,mp4a.40.2",
+    );
     expect(pendingFile.name).toBe("interview-71.mp4");
     expect(pendingFile.size).toBe("first-chunk".length + "final-chunk".length);
 
@@ -543,6 +553,33 @@ describe("candidate milestone two workflow", () => {
     await user.click(screen.getByRole("button", { name: "Submit answer" }));
     expect(await screen.findByText("Question 2 of 3")).toBeInTheDocument();
     expect(apiState.answerPayloads[0].ai_consent).toBe(false);
+  });
+
+  it("does not start a recording when the browser supplies no microphone track", async () => {
+    const user = userEvent.setup();
+    apiState.resume = makeResume({
+      id: 21,
+      extracted_skills: ["Python"],
+      skills_extracted_at: "2026-11-20T12:00:00Z",
+    });
+    apiState.resumes = [apiState.resume];
+    const { tracks } = setMediaDevices({ includeAudio: false });
+    await signIn(user);
+
+    await user.selectOptions(screen.getByLabelText("Resume"), "21");
+    await user.click(
+      screen.getByRole("button", { name: "Generate interview" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Start interview" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No active microphone was found.",
+    );
+    expect(screen.queryByText("Recording")).not.toBeInTheDocument();
+    expect(MockMediaRecorder.instances).toHaveLength(0);
+    expect(tracks[0].stop).toHaveBeenCalled();
   });
 
   it("shows login and resume upload errors", async () => {
