@@ -11,6 +11,7 @@ from ..database import get_db
 from ..deps import get_current_user, require_roles
 from ..models import Resume, Role, User
 from ..schemas import ResumeOut
+from ..services.resume_parser import analyze_resume
 
 router = APIRouter(prefix="/api/resumes", tags=["resumes"])
 
@@ -69,6 +70,19 @@ def my_resumes(db: Session = Depends(get_db), user: User = Depends(require_roles
 def candidate_resumes(user_id: int, db: Session = Depends(get_db),
                       _: User = Depends(require_roles(Role.recruiter, Role.admin))):
     return db.scalars(select(Resume).where(Resume.user_id == user_id).order_by(Resume.uploaded_at.desc())).all()
+
+
+@router.post("/{resume_id}/analyze", response_model=ResumeOut)
+def analyze(resume_id: int, db: Session = Depends(get_db),
+            user: User = Depends(require_roles(Role.candidate))):
+    r = _own(db, resume_id, user)
+    if not (r.extracted_text or "").strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            "No readable text found in this PDF (it may be a scanned image). Upload a text-based PDF.")
+    r.parsed_data = analyze_resume(r.extracted_text)
+    db.commit()
+    db.refresh(r)
+    return r
 
 
 @router.get("/{resume_id}/download")

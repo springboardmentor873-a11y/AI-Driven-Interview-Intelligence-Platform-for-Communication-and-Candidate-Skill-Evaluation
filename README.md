@@ -5,7 +5,7 @@ Stack: React (Vite, Tailwind, Axios) · FastAPI · PostgreSQL / SQLite · JWT + 
 
 ## Status
 - [x] Milestone 1 (Week 1-2): setup, database schema, auth + roles, resume management
-- [ ] Milestone 2 (Week 3-4): skill extraction, AI interview generation, interview room
+- [x] Milestone 2 (Week 3-4): skill extraction, AI interview generation, interview room + recording
 - [ ] Milestone 3 (Week 5-6): speech analysis, emotion + eye tracking, scoring
 - [ ] Milestone 4 (Week 7-8): analytics, reports, notifications, deployment
 
@@ -27,4 +27,6 @@ Postgres instead of SQLite: `docker compose up -d`, then use the Postgres `DATAB
 Tests: `cd backend && pytest -q`
 
 ## Docs
-docs/01-scope-and-workflows.md · 02-database-schema.md · 03-wireframes.md · 04-api-reference.md · DEMO.md
+docs/01-scope-and-workflows.md · 02-database-schema.md · 03-wireframes.md · 04-api-reference.md · 05-ai-engine.md · DEMO.md
+
+Optional: add `OPENAI_API_KEY` to `backend/.env` to use OpenAI for resume analysis and question generation (see docs/05-ai-engine.md). Without it everything works offline.

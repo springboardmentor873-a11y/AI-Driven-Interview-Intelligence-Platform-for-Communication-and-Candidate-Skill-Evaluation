@@ -3,22 +3,22 @@ import { useAuth } from "../AuthContext";
 
 const CARDS = {
   candidate: [
-    { label: "Resumes", note: "Upload and manage your PDF resumes", to: "/resumes" },
-    { label: "Start a mock interview", note: "Coming in Milestone 2" },
-    { label: "Interview history", note: "Coming in Milestone 3" },
+    { label: "Resumes", note: "Upload a PDF and see the skills we detect", to: "/resumes" },
+    { label: "Start a mock interview", note: "HR, technical, behavioral or aptitude", to: "/interviews/new" },
+    { label: "My interviews", note: "Past sessions and recordings", to: "/interviews" },
     { label: "Performance analytics", note: "Coming in Milestone 4" },
   ],
   recruiter: [
     { label: "Candidates", note: "Browse candidates and their resumes", to: "/recruiter/candidates" },
-    { label: "Interview templates", note: "Coming in Milestone 2" },
-    { label: "Candidate reports and comparison", note: "Coming in Milestone 4" },
-    { label: "Monitor sessions", note: "Coming in Milestone 3" },
+    { label: "Interview templates", note: "Create reusable interview setups", to: "/templates" },
+    { label: "Interview sessions", note: "Review candidate sessions and recordings", to: "/interviews" },
+    { label: "Reports and comparison", note: "Coming in Milestone 4" },
   ],
   admin: [
     { label: "User management", note: "Enable or disable accounts", to: "/admin/users" },
     { label: "Candidates", note: "Browse candidates and their resumes", to: "/recruiter/candidates" },
-    { label: "Platform settings and AI configuration", note: "Coming in Milestone 4" },
-    { label: "System activity and analytics", note: "Coming in Milestone 4" },
+    { label: "Templates and sessions", note: "Manage interview templates", to: "/templates" },
+    { label: "Platform settings and analytics", note: "Coming in Milestone 4" },
   ],
 };
 

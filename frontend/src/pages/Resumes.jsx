@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api, { errorMessage } from "../api";
+import Analysis from "../components/Analysis";
 
 export const downloadResume = async (r) => {
   const res = await api.get(`/api/resumes/${r.id}/download`, { responseType: "blob" });
@@ -15,6 +16,8 @@ export default function Resumes() {
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState({});
+  const [analyzing, setAnalyzing] = useState(null);
   const input = useRef();
 
   const load = () => api.get("/api/resumes").then((r) => setItems(r.data)).catch((e) => setError(errorMessage(e)));
@@ -23,6 +26,13 @@ export default function Resumes() {
   const run = async (fn) => {
     setError("");
     try { await fn(); await load(); } catch (e) { setError(errorMessage(e)); }
+  };
+
+  const analyze = async (r) => {
+    setAnalyzing(r.id); setError("");
+    try { await api.post(`/api/resumes/${r.id}/analyze`); await load(); setOpen((o) => ({ ...o, [r.id]: true })); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { setAnalyzing(null); }
   };
 
   const upload = (e) => {
@@ -51,7 +61,8 @@ export default function Resumes() {
       ) : (
         <ul className="mt-6 space-y-3">
           {items.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-4">
+             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="font-medium">
                   {r.filename}
@@ -61,11 +72,21 @@ export default function Resumes() {
                   {r.page_count} page{r.page_count === 1 ? "" : "s"} · {fmtSize(r.size_bytes)} · {new Date(r.uploaded_at).toLocaleDateString()}
                 </p>
               </div>
-              <div className="flex gap-4 text-sm font-medium">
+              <div className="flex flex-wrap gap-4 text-sm font-medium">
+                {r.parsed_data && (
+                  <button className="text-accent" onClick={() => setOpen((o) => ({ ...o, [r.id]: !o[r.id] }))}>
+                    {open[r.id] ? "Hide analysis" : "View analysis"}
+                  </button>
+                )}
+                <button className="text-accent" disabled={analyzing === r.id} onClick={() => analyze(r)}>
+                  {analyzing === r.id ? "Analysing…" : r.parsed_data ? "Re-analyse" : "Analyse skills"}
+                </button>
                 {!r.is_active && <button className="text-accent" onClick={() => run(() => api.patch(`/api/resumes/${r.id}/active`))}>Make primary</button>}
                 <button className="text-accent" onClick={() => run(() => downloadResume(r))}>Download</button>
                 <button className="text-red-600" onClick={() => window.confirm("Delete this resume?") && run(() => api.delete(`/api/resumes/${r.id}`))}>Delete</button>
               </div>
+             </div>
+             {open[r.id] && r.parsed_data && <Analysis data={r.parsed_data} />}
             </li>
           ))}
         </ul>

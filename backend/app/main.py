@@ -7,7 +7,7 @@ from .config import settings
 from .database import Base, engine, SessionLocal
 from . import models  # noqa: F401  (registers all tables)
 from .models import User, Role
-from .routers import auth, users, resumes
+from .routers import auth, users, resumes, templates, interviews
 from .security import hash_password
 
 
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="SmartHire AI API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="SmartHire AI API", version="0.3.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")],
@@ -32,6 +32,8 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(resumes.router)
+app.include_router(templates.router)
+app.include_router(interviews.router)
 
 
 @app.get("/api/health")

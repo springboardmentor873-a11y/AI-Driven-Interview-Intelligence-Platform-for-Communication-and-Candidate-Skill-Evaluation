@@ -4,7 +4,10 @@ import { useAuth } from "./AuthContext";
 const NAV = [
   { to: "/dashboard", label: "Dashboard", roles: ["candidate", "recruiter", "admin"] },
   { to: "/resumes", label: "My resumes", roles: ["candidate"] },
+  { to: "/interviews", label: "Interviews", roles: ["candidate"] },
   { to: "/recruiter/candidates", label: "Candidates", roles: ["recruiter", "admin"] },
+  { to: "/templates", label: "Templates", roles: ["recruiter", "admin"] },
+  { to: "/interviews", label: "Sessions", roles: ["recruiter", "admin"] },
   { to: "/admin/users", label: "Users", roles: ["admin"] },
   { to: "/profile", label: "Profile", roles: ["candidate", "recruiter", "admin"] },
 ];
@@ -20,7 +23,7 @@ export default function Layout() {
           <span className="font-semibold">SmartHire AI</span>
           <nav className="flex gap-1">
             {NAV.filter((n) => n.roles.includes(user.role)).map((n) => (
-              <NavLink key={n.to} to={n.to} className={link}>{n.label}</NavLink>
+              <NavLink key={n.to + n.label} to={n.to} end={n.to === "/interviews"} className={link}>{n.label}</NavLink>
             ))}
           </nav>
         </div>

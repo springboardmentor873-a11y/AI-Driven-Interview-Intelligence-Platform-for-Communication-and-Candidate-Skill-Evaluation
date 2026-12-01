@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 .env
 *.db
+.pytest_cache/
+backend/uploads/

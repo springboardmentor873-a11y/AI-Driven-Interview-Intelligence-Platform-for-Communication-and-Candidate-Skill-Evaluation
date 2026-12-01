@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 5
     MAX_RESUMES_PER_USER: int = 5
 
+    MAX_RECORDING_MB: int = 150
+
+    # Optional: with a key, resume analysis and question generation use OpenAI.
+    # Without it the built-in rule-based engine is used (works offline).
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
+
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/google/callback"
