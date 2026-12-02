@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import InterviewSession, InterviewQuestion
+from .models import InterviewSession, InterviewQuestion, InterviewEvaluation
 
 
 class InterviewQuestionInline(admin.TabularInline):
@@ -31,3 +31,20 @@ class InterviewQuestionAdmin(admin.ModelAdmin):
     list_display = ('id', 'session', 'order', 'question_type', 'difficulty', 'status', 'time_taken_seconds')
     list_filter = ('question_type', 'difficulty', 'status')
     search_fields = ('question_text', 'session__candidate__username')
+
+
+@admin.register(InterviewEvaluation)
+class InterviewEvaluationAdmin(admin.ModelAdmin):
+    list_display = (
+        'id',
+        'session',
+        'overall_score',
+        'performance_rating',
+        'communication_score',
+        'confidence_score',
+        'technical_relevance_score',
+        'professionalism_score',
+        'evaluated_at',
+    )
+    list_filter = ('performance_rating', 'evaluated_at')
+    search_fields = ('session__candidate__username', 'session__target_role')

@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -136,3 +137,44 @@ class AuthAndRBACркаTests(TestCase):
         # Trying to use blacklisted refresh token must fail with 400 or 401
         retry_res = self.client.post('/api/auth/token/refresh/', {'refresh': refresh_token}, format='json')
         self.assertIn(retry_res.status_code, [status.HTTP_400_BAD_REQUEST, status.HTTP_401_UNAUTHORIZED])
+
+    def test_12_change_password(self):
+        user = User.objects.create_user('pwd_u', 'pwd@test.com', 'OldPass123', role='candidate')
+        self.client.force_authenticate(user=user)
+
+        wrong_res = self.client.post('/api/auth/change-password/', {
+            'old_password': 'WrongPassword',
+            'new_password': 'NewPass1234',
+        }, format='json')
+        self.assertEqual(wrong_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        ok_res = self.client.post('/api/auth/change-password/', {
+            'old_password': 'OldPass123',
+            'new_password': 'NewPass1234',
+        }, format='json')
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+
+        login_res = self.client.post('/api/auth/login/', {'username': 'pwd_u', 'password': 'NewPass1234'}, format='json')
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+
+    @patch('users.views._verify_google_oauth_token')
+    def test_13_google_oauth2_login_and_config(self, mock_verify):
+        cfg_res = self.client.get('/api/auth/oauth/google/config/')
+        self.assertEqual(cfg_res.status_code, status.HTTP_200_OK)
+        self.assertIn('google_enabled', cfg_res.data)
+
+        mock_verify.return_value = {
+            'email': 'oauth.cand@example.com',
+            'email_verified': 'true',
+            'given_name': 'OAuth',
+            'family_name': 'Candidate',
+        }
+        res = self.client.post('/api/auth/oauth/google/', {
+            'id_token': 'fake-google-id-token',
+            'role': 'candidate',
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('access', res.data)
+        self.assertIn('refresh', res.data)
+        self.assertEqual(res.data['user']['email'], 'oauth.cand@example.com')
+        self.assertTrue(User.objects.filter(email='oauth.cand@example.com').exists())

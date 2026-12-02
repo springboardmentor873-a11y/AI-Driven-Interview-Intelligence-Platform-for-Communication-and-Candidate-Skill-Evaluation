@@ -38,6 +38,22 @@ class RegisterSerializer(serializers.ModelSerializer):
         return User.objects.create_user(**validated_data)
 
 
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(required=True, write_only=True)
+    new_password = serializers.CharField(required=True, write_only=True, min_length=6)
+
+
+class GoogleOAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField(required=False, allow_blank=True)
+    access_token = serializers.CharField(required=False, allow_blank=True)
+    role = serializers.ChoiceField(choices=[('candidate', 'Candidate'), ('recruiter', 'Recruiter')], default='candidate')
+
+    def validate(self, attrs):
+        if not attrs.get('id_token') and not attrs.get('access_token'):
+            raise serializers.ValidationError('Either id_token or access_token is required for OAuth2 login.')
+        return attrs
+
+
 class UserSerializer(serializers.ModelSerializer):
     candidate_profile = CandidateProfileSerializer(required=False)
     recruiter_profile = RecruiterProfileSerializer(required=False)

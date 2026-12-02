@@ -14,9 +14,29 @@ export default function InterviewSetup() {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const initialResumeId = searchParams.get('resume_id') || '';
+  const initialRoleParam = searchParams.get('role') || '';
 
-  const [targetRole, setTargetRole] = useState('Full Stack Developer');
-  const [customRole, setCustomRole] = useState('');
+  const standardRoles = [
+    'Full Stack Developer',
+    'Frontend Engineer (React)',
+    'Backend Engineer (Python/Django)',
+    'Software Engineer',
+    'Data Scientist / ML Engineer',
+    'DevOps / Cloud Engineer',
+    'Product Manager',
+    'Custom Role',
+  ];
+
+  const initialMatched = standardRoles.includes(initialRoleParam)
+    ? initialRoleParam
+    : initialRoleParam
+    ? 'Custom Role'
+    : 'Full Stack Developer';
+
+  const [targetRole, setTargetRole] = useState(initialMatched);
+  const [customRole, setCustomRole] = useState(
+    initialRoleParam && !standardRoles.includes(initialRoleParam) ? initialRoleParam : ''
+  );
   const [interviewType, setInterviewType] = useState('technical');
   const [difficulty, setDifficulty] = useState('medium');
   const [selectedResumeId, setSelectedResumeId] = useState(initialResumeId);
@@ -31,17 +51,6 @@ export default function InterviewSetup() {
   const streamRef = useRef(null);
 
   const nav = useNavigate();
-
-  const standardRoles = [
-    'Full Stack Developer',
-    'Frontend Engineer (React)',
-    'Backend Engineer (Python/Django)',
-    'Software Engineer',
-    'Data Scientist / ML Engineer',
-    'DevOps / Cloud Engineer',
-    'Product Manager',
-    'Custom Role',
-  ];
 
   const roundTypes = [
     {

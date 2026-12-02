@@ -60,14 +60,20 @@ export default function Navbar({ user }) {
 
             {user && (
               <div className="flex items-center pl-3 border-l border-slate-200 space-x-3">
-                <div className="text-right">
+                <Link to="/profile" className="text-right hover:opacity-80 transition">
                   <div className="text-sm font-semibold text-slate-800">
                     {user.username}
                   </div>
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 capitalize">
                     {user.role}
                   </span>
-                </div>
+                </Link>
+                <Link
+                  to="/profile"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+                >
+                  Profile
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 transition cursor-pointer"

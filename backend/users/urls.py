@@ -4,6 +4,9 @@ from .views import (
     RegisterView,
     MeView,
     LogoutView,
+    ChangePasswordView,
+    GoogleOAuthConfigView,
+    GoogleOAuthLoginView,
     CandidateDashboardView,
     RecruiterDashboardView,
 )
@@ -11,9 +14,12 @@ from .views import (
 urlpatterns = [
     path('register/', RegisterView.as_view(), name='register'),
     path('login/', TokenObtainPairView.as_view(), name='login'),
+    path('oauth/google/config/', GoogleOAuthConfigView.as_view(), name='google_oauth_config'),
+    path('oauth/google/', GoogleOAuthLoginView.as_view(), name='google_oauth_login'),
     path('refresh/', TokenRefreshView.as_view(), name='refresh'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('me/', MeView.as_view(), name='me'),
+    path('change-password/', ChangePasswordView.as_view(), name='change_password'),
     path('logout/', LogoutView.as_view(), name='logout'),
     path('candidate/dashboard/', CandidateDashboardView.as_view(), name='candidate_dashboard'),
     path('recruiter/dashboard/', RecruiterDashboardView.as_view(), name='recruiter_dashboard'),

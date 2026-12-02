@@ -48,6 +48,14 @@ class InterviewSession(models.Model):
     )
     current_question_index = models.PositiveIntegerField(default=0)
     recording_file = models.FileField(upload_to='interviews/recordings/', blank=True, null=True)
+    audio_recording_file = models.FileField(upload_to='interviews/audio_sessions/', blank=True, null=True)
+
+    # Milestone 3: Emotion, Eye-Contact & Attention Monitoring Metrics
+    monitoring_metrics = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Aggregated eye-contact, attention, engagement, emotion distribution & timeline"
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
@@ -84,6 +92,20 @@ class InterviewQuestion(models.Model):
     )
 
     candidate_answer = models.TextField(blank=True)
+    audio_file = models.FileField(upload_to='interviews/question_audio/', blank=True, null=True)
+    video_file = models.FileField(upload_to='interviews/question_video/', blank=True, null=True)
+    transcript = models.TextField(blank=True)
+    speech_analysis = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="WPM, filler words, grammar score, pronunciation & clarity metrics"
+    )
+    question_evaluation = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="AI evaluation scores, matched/missing points, feedback & improved sample"
+    )
+
     time_taken_seconds = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=20, choices=QUESTION_STATUS, default='unanswered')
 
@@ -95,3 +117,47 @@ class InterviewQuestion(models.Model):
 
     def __str__(self):
         return f"Q{self.order} for Session #{self.session_id}: {self.question_text[:50]}..."
+
+
+class InterviewEvaluation(models.Model):
+    """
+    Milestone 3: Complete Multi-Factor Scoring & AI Feedback Assessment Report
+    Formula: Overall = Comm * 30% + Conf * 25% + Tech * 30% + Prof * 15%
+    """
+    RATING_CHOICES = [
+        ('Excellent', 'Excellent (90-100)'),
+        ('Good', 'Good (75-89)'),
+        ('Average', 'Average (60-74)'),
+        ('Needs Improvement', 'Needs Improvement (40-59)'),
+        ('Poor', 'Poor (< 40)'),
+    ]
+
+    session = models.OneToOneField(
+        InterviewSession,
+        on_delete=models.CASCADE,
+        related_name='evaluation'
+    )
+
+    communication_score = models.FloatField(default=0.0)
+    confidence_score = models.FloatField(default=0.0)
+    technical_relevance_score = models.FloatField(default=0.0)
+    professionalism_score = models.FloatField(default=0.0)
+    overall_score = models.FloatField(default=0.0)
+    performance_rating = models.CharField(max_length=30, choices=RATING_CHOICES, default='Average')
+
+    communication_breakdown = models.JSONField(default=dict, blank=True)
+    confidence_breakdown = models.JSONField(default=dict, blank=True)
+    technical_breakdown = models.JSONField(default=dict, blank=True)
+    professionalism_breakdown = models.JSONField(default=dict, blank=True)
+
+    executive_summary = models.TextField(blank=True)
+    strengths = models.JSONField(default=list, blank=True)
+    weaknesses = models.JSONField(default=list, blank=True)
+    improvement_suggestions = models.JSONField(default=list, blank=True)
+    practice_recommendations = models.JSONField(default=list, blank=True)
+    learning_resources = models.JSONField(default=list, blank=True)
+
+    evaluated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Evaluation for Session #{self.session_id}: {self.overall_score} ({self.performance_rating})"

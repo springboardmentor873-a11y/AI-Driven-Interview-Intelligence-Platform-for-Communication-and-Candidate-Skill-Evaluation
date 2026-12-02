@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../api';
 
@@ -6,7 +6,69 @@ export default function Login() {
   const [f, setF] = useState({ username: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState('');
+  const googleBtnRef = useRef(null);
   const nav = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    const initGoogleOAuth = async () => {
+      try {
+        const { data } = await api.get('/auth/oauth/google/config/');
+        const cid = data?.client_id || import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+        if (!active || !cid) return;
+        setGoogleClientId(cid);
+
+        const renderBtn = () => {
+          if (window.google?.accounts?.id && googleBtnRef.current) {
+            window.google.accounts.id.initialize({
+              client_id: cid,
+              callback: async (response) => {
+                setError('');
+                setLoading(true);
+                try {
+                  const res = await api.post('/auth/oauth/google/', {
+                    id_token: response.credential,
+                    role: 'candidate',
+                  });
+                  localStorage.setItem('access', res.data.access);
+                  if (res.data.refresh) localStorage.setItem('refresh', res.data.refresh);
+                  nav('/dashboard');
+                } catch (err) {
+                  setError(err.response?.data?.error || 'Google OAuth2 sign-in failed.');
+                } finally {
+                  setLoading(false);
+                }
+              },
+            });
+            window.google.accounts.id.renderButton(googleBtnRef.current, {
+              theme: 'outline',
+              size: 'large',
+              width: '100%',
+            });
+          }
+        };
+
+        if (!document.getElementById('google-gsi-script')) {
+          const s = document.createElement('script');
+          s.id = 'google-gsi-script';
+          s.src = 'https://accounts.google.com/gsi/client';
+          s.async = true;
+          s.defer = true;
+          s.onload = renderBtn;
+          document.body.appendChild(s);
+        } else {
+          renderBtn();
+        }
+      } catch {
+        // Optional OAuth config endpoint
+      }
+    };
+    initGoogleOAuth();
+    return () => {
+      active = false;
+    };
+  }, [nav]);
 
   const submit = async (e) => {
     if (e) e.preventDefault();
@@ -86,6 +148,30 @@ export default function Login() {
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
+
+          <div className="mt-5">
+            <div className="relative flex py-2 items-center">
+              <div className="flex-grow border-t border-slate-200"></div>
+              <span className="flex-shrink mx-3 text-xs text-slate-400 uppercase font-medium">Or OAuth2</span>
+              <div className="flex-grow border-t border-slate-200"></div>
+            </div>
+            {googleClientId ? (
+              <div ref={googleBtnRef} className="mt-2 flex justify-center" />
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  setError(
+                    'Google OAuth2 endpoint (/api/auth/oauth/google/) is active. Configure GOOGLE_OAUTH_CLIENT_ID in backend/.env to enable live Google Sign-In.'
+                  )
+                }
+                className="mt-2 w-full flex items-center justify-center gap-2 py-2.5 px-4 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 transition cursor-pointer"
+              >
+                <span className="font-bold text-blue-600">G</span>
+                Continue with Google (OAuth2)
+              </button>
+            )}
+          </div>
 
           <div className="mt-6 text-center text-sm text-slate-600">
             Don't have an account?{' '}

@@ -7,8 +7,17 @@ export default function Dashboard() {
   const [user, setUser] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const nav = useNavigate();
+
+  const handleDeleteSession = async (sessionId) => {
+    if (!window.confirm('Delete this interview session and its evaluation report?')) return;
+    try {
+      await api.delete(`/interviews/sessions/${sessionId}/`);
+      setSessions((prev) => prev.filter((item) => item.id !== sessionId));
+    } catch {
+      // Ignore transient errors
+    }
+  };
 
   useEffect(() => {
     const fetchUserAndData = async () => {
@@ -185,12 +194,12 @@ export default function Dashboard() {
                       className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 px-2 rounded-lg transition"
                     >
                       <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-sm text-slate-800">
                             {s.target_role || 'General Interview'}
                           </span>
                           <span className="text-xs px-2 py-0.5 rounded-full capitalize font-medium bg-slate-100 text-slate-700">
-                            {s.round_type}
+                            {s.interview_type}
                           </span>
                           <span
                             className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${
@@ -203,24 +212,41 @@ export default function Dashboard() {
                           >
                             {s.status.replace('_', ' ')}
                           </span>
+                          {s.overall_score !== null && s.overall_score !== undefined && (
+                            <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Score: {s.overall_score}% ({s.performance_rating})
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-slate-500">
-                          {s.questions_count || (s.questions ? s.questions.length : 0)} questions • Difficulty: {s.difficulty} • Created{' '}
+                          {s.question_count ?? s.total_questions} questions • Difficulty: {s.difficulty} • Created{' '}
                           {new Date(s.created_at).toLocaleDateString()}
                         </p>
                       </div>
 
-                      <div>
-                        <Link
-                          to={`/interview/room/${s.id}`}
-                          className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition ${
-                            s.status === 'completed'
-                              ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                              : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          }`}
+                      <div className="flex items-center gap-2">
+                        {s.status === 'completed' ? (
+                          <Link
+                            to={`/interview/report/${s.id}`}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition"
+                          >
+                            View AI Report →
+                          </Link>
+                        ) : (
+                          <Link
+                            to={`/interview/room/${s.id}`}
+                            className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition"
+                          >
+                            Enter Room →
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSession(s.id)}
+                          className="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                         >
-                          {s.status === 'completed' ? 'Review Room' : 'Enter Room →'}
-                        </Link>
+                          Delete
+                        </button>
                       </div>
                     </div>
                   ))}

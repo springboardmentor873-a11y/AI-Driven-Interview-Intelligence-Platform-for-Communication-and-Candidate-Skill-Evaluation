@@ -314,14 +314,91 @@ export default function ResumeUpload() {
                     </div>
                   )}
 
-                  {/* Recommended Roles */}
+                  {/* Experience & Education Intelligence */}
+                  {((Array.isArray(r.experience) && r.experience.length > 0) ||
+                    (Array.isArray(r.education) && r.education.length > 0)) && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {Array.isArray(r.experience) && r.experience.length > 0 && (
+                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-2.5">
+                          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                            Parsed Experience ({r.experience.length})
+                          </h4>
+                          <div className="space-y-2.5">
+                            {r.experience.map((exp, idx) => (
+                              <div key={idx} className="bg-white p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-900">{exp.role || 'Role'}</span>
+                                  {exp.duration && (
+                                    <span className="text-[11px] text-slate-500 font-medium">{exp.duration}</span>
+                                  )}
+                                </div>
+                                {exp.company && (
+                                  <div className="text-indigo-700 font-semibold">{exp.company}</div>
+                                )}
+                                {exp.description && (
+                                  <p className="text-slate-600 leading-relaxed">{exp.description}</p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {Array.isArray(r.education) && r.education.length > 0 && (
+                        <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-2.5">
+                          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                            Education Analysis ({r.education.length})
+                          </h4>
+                          <div className="space-y-2.5">
+                            {r.education.map((edu, idx) => (
+                              <div key={idx} className="bg-white p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-900">{edu.degree || 'Degree'}</span>
+                                  {edu.year && (
+                                    <span className="text-[11px] text-slate-500 font-medium">{edu.year}</span>
+                                  )}
+                                </div>
+                                {edu.institution && (
+                                  <div className="text-slate-700 font-medium">{edu.institution}</div>
+                                )}
+                                {edu.field && (
+                                  <div className="text-slate-500">Field: {edu.field}</div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Flat Detected Technologies Summary */}
+                  {Array.isArray(r.technologies) && r.technologies.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-slate-600 uppercase mr-1">Detected Tech Stack:</span>
+                      {r.technologies.map((tech, idx) => (
+                        <span
+                          key={idx}
+                          className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200"
+                        >
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Recommended Roles (Click to Launch Targeted Interview) */}
                   {r.recommended_roles && r.recommended_roles.length > 0 && (
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-600 uppercase">Best Suited Roles:</span>
+                      <span className="text-xs font-bold text-slate-600 uppercase">Recommended Roles (Click to Practice):</span>
                       {r.recommended_roles.map((role, i) => (
-                        <span key={i} className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          {role}
-                        </span>
+                        <Link
+                          key={i}
+                          to={`/interview/setup?resume_id=${r.id}&role=${encodeURIComponent(role)}`}
+                          className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition"
+                        >
+                          {role} →
+                        </Link>
                       ))}
                     </div>
                   )}
