@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import Auth from './Auth'
 import { getCurrentUser, logoutUser } from './services/auth'
@@ -812,6 +812,7 @@ function CandidateResumePage() {
     }
   }
 
+ 
   async function handleParse(resumeId) {
     try {
       setError('')
@@ -820,24 +821,31 @@ function CandidateResumePage() {
       setParsedResume(null)
 
       const response = await fetch(
-        `${API_BASE}/resumes/${resumeId}/parse`,
-        { headers: getAuthHeaders() }
-      )
+  `${API_BASE}/resumes/${resumeId}/ai-analysis`,
+  {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  }
+)
 
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Resume analysis failed')
+        throw new Error(data.detail || 'AI resume analysis failed')
       }
 
-      setParsedResume(data)
-      setSuccess('Resume analyzed successfully!')
+      console.log('Gemini AI Analysis Response:', data)
+console.log('Analysis response keys:', Object.keys(data || {}))
+
+setParsedResume(data)
+setSuccess('Gemini AI resume analysis completed successfully!')
     } catch (err) {
       setError(err.message)
     } finally {
       setParsingId(null)
     }
   }
+
 
   async function handleDownload(resumeId, filename) {
     try {
@@ -993,63 +1001,80 @@ function CandidateResumePage() {
         )}
       </div>
 
-      {parsedResume && (
-        <div className="resume-analysis">
-          <div className="section-heading">
-            <div>
-              <h2>AI Resume Analysis</h2>
-              <p>Information extracted from your PDF resume.</p>
-            </div>
-            <span className="status-pill">
-              <i /> Analysis Complete
+      
+{parsedResume && (
+  <div className="resume-analysis">
+    <div className="section-heading">
+      <div>
+        <h2>AI Resume Analysis</h2>
+        <p>Powered by Gemini AI · Resume intelligence report</p>
+      </div>
+      <span className="status-pill">
+        <i /> Analysis Complete
+      </span>
+    </div>
+
+    <div className="resume-details-grid">
+      <div className="resume-detail">
+        <small>Candidate Name</small>
+        <strong>{parsedResume.candidate_name || 'Not detected'}</strong>
+      </div>
+
+      <div className="resume-detail">
+        <small>Email</small>
+        <strong>{parsedResume.email || 'Not provided'}</strong>
+      </div>
+
+      <div className="resume-detail">
+        <small>Phone</small>
+        <strong>{parsedResume.phone || 'Not provided'}</strong>
+      </div>
+
+      <div className="resume-detail">
+        <small>Experience</small>
+        <strong>
+          {parsedResume.experience_years != null
+            ? `${parsedResume.experience_years} years`
+            : 'Not specified'}
+        </strong>
+      </div>
+    </div>
+
+    <div className="resume-analysis-section skills-section">
+      <h3>Technical Skills</h3>
+      {parsedResume.skills?.length ? (
+        <div className="resume-skills-list">
+          {parsedResume.skills.map((skill, index) => (
+            <span className="resume-skill-chip" key={index}>
+              {skill}
             </span>
-          </div>
+          ))}
+        </div>
+      ) : (
+        <p>No skills detected.</p>
+      )}
+    </div>
 
-          <div className="resume-details-grid">
-            <div className="resume-detail">
-              <small>Candidate Name</small>
-              <strong>{parsedResume.candidate_name || 'Not detected'}</strong>
-            </div>
 
-            <div className="resume-detail">
-              <small>Email</small>
-              <strong>{parsedResume.email || 'Not provided'}</strong>
-            </div>
-
-            <div className="resume-detail">
-              <small>Phone</small>
-              <strong>{parsedResume.phone || 'Not provided'}</strong>
-            </div>
-
-            <div className="resume-detail">
-              <small>Experience</small>
-              <strong>
-                {parsedResume.experience_years != null
-                  ? `${parsedResume.experience_years} years`
-                  : 'Not specified'}
-              </strong>
-            </div>
-          </div>
-
-          <div className="resume-analysis-section">
-            <h3>Detected Skills ({parsedResume.skills?.length || 0})</h3>
-            <div className="skill-chips">
-              {parsedResume.skills?.length ? (
-                parsedResume.skills.map((skill, index) => (
-                  <span key={`${skill}-${index}`}>{skill}</span>
-                ))
-              ) : (
-                <p>No skills detected.</p>
-              )}
-            </div>
-          </div>
-
+          
           <div className="resume-analysis-section">
             <h3>Education</h3>
             {parsedResume.education?.length ? (
               <ul>
                 {parsedResume.education.map((item, index) => (
-                  <li key={index}>{item}</li>
+                  <li key={index}>
+                    {typeof item === 'string' ? (
+                      item
+                    ) : (
+                      <>
+                        <strong>
+                          {item.degree || item.title || 'Education'}
+                        </strong>
+                        {item.institution && ` — ${item.institution}`}
+                        {item.year && ` (${item.year})`}
+                      </>
+                    )}
+                  </li>
                 ))}
               </ul>
             ) : (
@@ -1062,7 +1087,22 @@ function CandidateResumePage() {
             {parsedResume.experience_details?.length ? (
               <ul>
                 {parsedResume.experience_details.map((item, index) => (
-                  <li key={index}>{item}</li>
+                  <li key={index}>
+                    {typeof item === 'string' ? (
+                      item
+                    ) : (
+                      <>
+                        <strong>
+                          {item.role || item.title || 'Experience'}
+                        </strong>
+                        {item.company && ` — ${item.company}`}
+                        {item.duration && ` (${item.duration})`}
+                        {item.description && (
+                          <p>{item.description}</p>
+                        )}
+                      </>
+                    )}
+                  </li>
                 ))}
               </ul>
             ) : (
@@ -1071,9 +1111,45 @@ function CandidateResumePage() {
           </div>
 
           <div className="resume-analysis-section">
-            <h3>Resume Summary</h3>
-            <p>{parsedResume.summary || 'No summary available.'}</p>
+            <h3>Projects ({parsedResume.projects?.length || 0})</h3>
+            {parsedResume.projects?.length ? (
+              <ul>
+                {parsedResume.projects.map((item, index) => (
+                  <li key={index}>
+                    {typeof item === 'string' ? (
+                      item
+                    ) : (
+                      <>
+                        <strong>{item.name || 'Project'}</strong>
+                        {item.technologies && (
+                          <p>
+                            Technologies:{' '}
+                            {Array.isArray(item.technologies)
+                              ? item.technologies.join(', ')
+                              : item.technologies}
+                          </p>
+                        )}
+                        {item.description && (
+                          <p>{item.description}</p>
+                        )}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No projects detected.</p>
+             )}
           </div>
+
+
+<div className="resume-analysis-section summary-section">
+  <h3>AI-Generated Professional Summary</h3>
+  <p>
+    {parsedResume.summary || 'No professional summary available.'}
+  </p>
+</div>
+
         </div>
       )}
     </section>
@@ -1081,55 +1157,711 @@ function CandidateResumePage() {
 }
 
 
+
 function CandidateInterviewPage() {
-  const interviewTypes = [
-    [
-      '◈',
-      'Technical Interview',
-      'Test your programming and technical knowledge.',
-      '25–30 min',
-    ],
-    [
-      '◇',
-      'HR Interview',
-      'Practice common HR and personality questions.',
-      '15–20 min',
-    ],
-    [
-      '◎',
-      'Behavioral Interview',
-      'Improve your problem-solving responses.',
-      '20–25 min',
-    ],
-  ]
+  const [assignedSessions, setAssignedSessions] = useState([])
+  const [selectedSession, setSelectedSession] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    async function fetchAssignedSessions() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const response = await fetch(
+          `${API_BASE}/candidate/sessions`,
+          { headers: getAuthHeaders() }
+        )
+
+        if (!response.ok) {
+          throw new Error(`Unable to load assigned interviews (${response.status})`)
+        }
+
+        const data = await response.json()
+        setAssignedSessions(Array.isArray(data) ? data : [])
+      } catch (err) {
+        setError(err.message || 'Failed to load assigned interviews.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchAssignedSessions()
+  }, [])
+
+  if (selectedSession) {
+    return (
+      <CandidateInterviewRoom
+        session={selectedSession}
+        onBack={() => setSelectedSession(null)}
+      />
+    )
+  }
 
   return (
     <section className="content-card">
       <PageHeading
-        title="AI Interview Studio"
-        description="Practice interviews and improve your skills."
+        title="My Interviews"
+        description="View and attend interviews assigned to you by recruiters."
       >
         <span className="status-pill"><i /> AI READY</span>
       </PageHeading>
 
-      <div className="interview-grid">
-        {interviewTypes.map(([icon, title, description, duration]) => (
-          <div className="interview-card" key={title}>
-            <div className="interview-icon">{icon}</div>
-            <h3>{title}</h3>
-            <p>{description}</p>
-            <span>{duration}</span>
-            <button
-              className="secondary-btn"
-              onClick={() =>
-                alert('Interview session integration is planned for Milestone 2.')
-              }
-            >
-              Start practice →
-            </button>
+      <div className="assigned-interviews-section">
+        <div className="interview-domain-heading">
+          <div>
+            <h2>My Assigned Interviews</h2>
+            <p>Only interviews scheduled for you are displayed here.</p>
           </div>
-        ))}
+          <span>{assignedSessions.length} Assigned</span>
+        </div>
+
+        {loading && <p>Loading your assigned interviews...</p>}
+
+        {error && <p className="error-message">{error}</p>}
+
+        {!loading && !error && assignedSessions.length === 0 && (
+          <EmptyState
+            title="No interviews assigned"
+            description="Your recruiter-assigned interviews will appear here."
+          />
+        )}
+
+        {!loading && !error && assignedSessions.length > 0 && (
+          <div className="interview-grid">
+            {assignedSessions.map((session) => (
+              <div className="interview-card" key={session.id}>
+                <div className="interview-icon">◈</div>
+                <h3>{session.title}</h3>
+                <p>{session.category || 'Interview'}</p>
+                <p>
+                  {session.duration_minutes} minutes
+                  {' · '}
+                  {session.questions_count ?? 0} questions
+                </p>
+                <p>
+                  Status: {session.status?.replace('_', ' ')}
+                </p>
+
+                <button
+                  className="primary-btn"
+                  disabled={
+                    session.status === 'completed' ||
+                    session.status === 'cancelled'
+                  }
+                  onClick={() => setSelectedSession(session)}
+                >
+                  {session.status === 'in_progress'
+                    ? 'Resume Interview'
+                    : session.status === 'completed'
+                      ? 'Completed'
+                      : session.status === 'cancelled'
+                        ? 'Cancelled'
+                        : 'Open Interview'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
+    </section>
+  )
+}
+
+function CandidateInterviewRoom({ session, onBack }) {
+  const [room, setRoom] = useState(null)
+  const [answers, setAnswers] = useState({})
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [remainingSeconds, setRemainingSeconds] = useState(0)
+  const [expired, setExpired] = useState(false)
+    const [mediaStream, setMediaStream] = useState(null)
+  const [cameraOn, setCameraOn] = useState(false)
+  const [micOn, setMicOn] = useState(false)
+  const [mediaError, setMediaError] = useState('')
+
+  const videoRef = useRef(null)
+  const recognitionRef = useRef(null)
+const dictationBaseRef = useRef('')
+const [isDictating, setIsDictating] = useState(false)
+const [speechError, setSpeechError] = useState('')
+const [interimTranscript, setInterimTranscript] = useState('')
+
+
+function stopDictation() {
+  if (recognitionRef.current) {
+    try {
+      recognitionRef.current.stop()
+    } catch (err) {
+      console.log('Speech recognition already stopped.')
+    }
+  }
+
+  setIsDictating(false)
+  setInterimTranscript('')
+}
+
+function startDictation() {
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition
+
+  if (!SpeechRecognition) {
+    setSpeechError(
+      'Speech recognition is not supported. Please use the latest Google Chrome or Microsoft Edge.'
+    )
+    return
+  }
+
+  if (recognitionRef.current) {
+    recognitionRef.current.stop()
+  }
+
+  const recognition = new SpeechRecognition()
+
+  recognition.lang = 'en-IN'
+  recognition.continuous = true
+  recognition.interimResults = true
+
+  recognition.onstart = () => {
+    setIsDictating(true)
+    setSpeechError('')
+  }
+
+  recognition.onresult = (event) => {
+    let finalText = ''
+    let interimText = ''
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const transcript = event.results[i][0].transcript
+
+      if (event.results[i].isFinal) {
+        finalText += transcript
+      } else {
+        interimText += transcript
+      }
+    }
+
+    if (finalText.trim()) {
+      setAnswers((previous) => {
+        const existing = previous[currentIndex] || ''
+        const separator = existing.trim() ? ' ' : ''
+
+        return {
+          ...previous,
+          [currentIndex]: existing + separator + finalText.trim(),
+        }
+      })
+    }
+
+    setInterimTranscript(interimText)
+  }
+
+  recognition.onerror = (event) => {
+    setSpeechError(
+      event.error === 'not-allowed'
+        ? 'Microphone permission denied. Allow microphone access in your browser.'
+        : `Speech recognition error: ${event.error}`
+    )
+    setIsDictating(false)
+  }
+
+  recognition.onend = () => {
+    setIsDictating(false)
+    setInterimTranscript('')
+  }
+
+  recognitionRef.current = recognition
+  recognition.start()
+}
+
+
+    async function enableCamera() {
+    try {
+      setMediaError('')
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: micOn,
+      })
+
+      setMediaStream(stream)
+      setCameraOn(true)
+      setMicOn(stream.getAudioTracks().length > 0)
+    } catch (err) {
+      setMediaError(
+        err.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Allow camera access in your browser.'
+          : 'Unable to access the camera. Check your device connection.'
+      )
+    }
+  }
+
+  async function enableMicrophone() {
+    try {
+      setMediaError('')
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: cameraOn,
+        audio: true,
+      })
+
+      setMediaStream(stream)
+      setCameraOn(stream.getVideoTracks().length > 0)
+      setMicOn(true)
+    } catch (err) {
+      setMediaError(
+        err.name === 'NotAllowedError'
+          ? 'Microphone permission was denied. Allow microphone access in your browser.'
+          : 'Unable to access the microphone. Check your device connection.'
+      )
+    }
+  }
+
+  function stopCamera() {
+    mediaStream?.getVideoTracks().forEach((track) => track.stop())
+    setCameraOn(false)
+  }
+
+  function stopMicrophone() {
+    mediaStream?.getAudioTracks().forEach((track) => track.stop())
+    setMicOn(false)
+  }
+
+  function stopAllMedia() {
+    mediaStream?.getTracks().forEach((track) => track.stop())
+    setMediaStream(null)
+    setCameraOn(false)
+    setMicOn(false)
+  }
+
+  useEffect(() => {
+    return () => {
+      mediaStream?.getTracks().forEach((track) => track.stop())
+    }
+  }, [mediaStream])
+    useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = mediaStream
+    }
+
+    return () => {
+      if (videoRef.current) {
+        videoRef.current.srcObject = null
+      }
+    }
+  }, [mediaStream])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadRoom() {
+      try {
+        setLoading(true)
+        setError('')
+
+        let response = await fetch(
+          `${API_BASE}/candidate/sessions/${session.id}/room`,
+          { headers: getAuthHeaders() }
+        )
+
+        if (!response.ok) {
+          throw new Error('Unable to load interview room.')
+        }
+
+        let data = await response.json()
+
+        if (data.status === 'scheduled') {
+          const startResponse = await fetch(
+            `${API_BASE}/candidate/sessions/${session.id}/start`,
+            {
+              method: 'POST',
+              headers: getAuthHeaders(),
+            }
+          )
+
+          if (!startResponse.ok) {
+            const result = await startResponse.json()
+            throw new Error(result.detail || 'Unable to start interview.')
+          }
+
+          response = await fetch(
+            `${API_BASE}/candidate/sessions/${session.id}/room`,
+            { headers: getAuthHeaders() }
+          )
+
+          if (!response.ok) {
+            throw new Error('Unable to reload interview room.')
+          }
+
+          data = await response.json()
+        }
+
+        if (cancelled) return
+
+        setRoom(data)
+
+        const savedAnswers = {}
+        ;(data.answers || []).forEach((answer) => {
+          savedAnswers[answer.question_index] = answer.answer_text || ''
+        })
+
+        setAnswers(savedAnswers)
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Something went wrong.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadRoom()
+
+    return () => {
+      cancelled = true
+    }
+  }, [session.id])
+
+  useEffect(() => {
+    if (!room?.started_at || room.status === 'completed') return
+
+    const updateTimer = () => {
+      const deadline =
+        new Date(room.started_at).getTime() +
+        room.duration_minutes * 60 * 1000
+
+      const seconds = Math.max(
+        0,
+        Math.floor((deadline - Date.now()) / 1000)
+      )
+
+      setRemainingSeconds(seconds)
+      setExpired(seconds === 0)
+    }
+
+    updateTimer()
+    const timer = setInterval(updateTimer, 1000)
+
+    return () => clearInterval(timer)
+  }, [room])
+
+  const questions = room?.questions || []
+  const currentQuestion = questions[currentIndex]
+
+  const formatTime = (seconds) => {
+    const minutes = Math.floor(seconds / 60)
+    const remaining = seconds % 60
+
+    return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`
+  }
+
+  async function saveCurrentAnswer() {
+    if (!room || room.status === 'completed') return true
+
+    try {
+      setSaving(true)
+
+      const response = await fetch(
+        `${API_BASE}/candidate/sessions/${session.id}/answers/${currentIndex}`,
+        {
+          method: 'PUT',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            answer_text: answers[currentIndex] || '',
+          }),
+        }
+      )
+
+      if (!response.ok) {
+        const result = await response.json()
+        throw new Error(result.detail || 'Unable to save answer.')
+      }
+
+      return true
+    } catch (err) {
+      setError(err.message || 'Answer could not be saved.')
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function goToQuestion(index) {
+  stopDictation()
+
+  const saved = await saveCurrentAnswer()
+
+    if (saved) {
+      setError('')
+      setCurrentIndex(index)
+    }
+  }
+
+ async function submitInterview() {
+  if (!window.confirm('Are you sure you want to submit your interview?')) {
+    return
+  }
+
+  stopDictation()
+
+  const saved = await saveCurrentAnswer()
+    if (!saved) return
+
+    try {
+      setSaving(true)
+
+      const response = await fetch(
+        `${API_BASE}/candidate/sessions/${session.id}/submit`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+        }
+      )
+
+      if (!response.ok) {
+        const result = await response.json()
+        throw new Error(result.detail || 'Interview submission failed.')
+      }
+
+      setRoom((previous) => ({
+        ...previous,
+        status: 'completed',
+      }))
+
+      window.alert('Interview submitted successfully!')
+    } catch (err) {
+      setError(err.message || 'Unable to submit interview.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <section className="content-card">
+        <p>Preparing your interview room...</p>
+      </section>
+    )
+  }
+
+  if (error && !room) {
+    return (
+      <section className="content-card">
+        <p className="error-message">{error}</p>
+        <button className="secondary-btn" onClick={onBack}>
+          Back to interviews
+        </button>
+      </section>
+    )
+  }
+
+  if (!room) return null
+
+  if (room.status === 'completed') {
+    return (
+      <section className="content-card">
+        <PageHeading
+          title="Interview Completed"
+          description="Your interview has been submitted successfully."
+        />
+        <button className="secondary-btn" onClick={onBack}>
+          Back to interviews
+        </button>
+      </section>
+    )
+  }
+
+  return (
+    <section className="content-card interview-room">
+      <PageHeading
+        title={room.title}
+        description={`${room.category} · ${room.difficulty} · ${room.duration_minutes} minutes`}
+      >
+        <span className="status-pill">
+          <i /> {room.status.toUpperCase()}
+        </span>
+      </PageHeading>
+
+      <div className="interview-focus-layout">
+        <main className="interview-focus-main">
+          <div className="interview-room-toolbar">
+            <span>Question {currentIndex + 1} of {questions.length}</span>
+            <span className="interview-progress">
+              {questions.length > 0
+                ? Math.round(((currentIndex + 1) / questions.length) * 100)
+                : 0}% completed
+            </span>
+          </div>
+
+          {expired && (
+            <p className="error-message">
+              Your interview time has expired. Please submit your answers.
+            </p>
+          )}
+
+          {error && <p className="error-message">{error}</p>}
+
+          {questions.length === 0 ? (
+            <p>No questions are available for this interview.</p>
+          ) : (
+            <>
+              <div className="interview-question-panel">
+                <span>QUESTION {currentIndex + 1}</span>
+                <h2>{currentQuestion?.question || currentQuestion}</h2>
+
+                <div className="speech-controls">
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    onClick={isDictating ? stopDictation : startDictation}
+                    disabled={expired || saving}
+                  >
+                    {isDictating ? 'Stop Dictation' : 'Start Dictation'}
+                  </button>
+                  <span>
+                    {isDictating
+                      ? 'Listening... Speak now.'
+                      : 'Click to answer using your voice.'}
+                  </span>
+                </div>
+
+                {speechError && (
+                  <p className="error-message">{speechError}</p>
+                )}
+
+                <textarea
+                  rows={12}
+                  value={
+                    (answers[currentIndex] || '') +
+                    (interimTranscript
+                      ? `${answers[currentIndex] ? ' ' : ''}${interimTranscript}`
+                      : '')
+                  }
+                  disabled={expired}
+                  placeholder="Type your answer or click Start Dictation..."
+                  onChange={(event) => {
+                    setAnswers((previous) => ({
+                      ...previous,
+                      [currentIndex]: event.target.value,
+                    }))
+                    setInterimTranscript('')
+                  }}
+                />
+              </div>
+
+              <div className="interview-room-navigation">
+                <button
+                  className="secondary-btn"
+                  disabled={currentIndex === 0 || saving}
+                  onClick={() => goToQuestion(currentIndex - 1)}
+                >
+                  ← Previous
+                </button>
+
+                <span>
+                  {saving ? 'Saving...' : 'Answers are saved when you navigate'}
+                </span>
+
+                {currentIndex < questions.length - 1 && (
+                  <button
+                    className="primary-btn"
+                    disabled={saving}
+                    onClick={() => goToQuestion(currentIndex + 1)}
+                  >
+                    Next →
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </main>
+
+        <aside className="interview-focus-sidebar">
+          <div className="interview-sidebar-card">
+            <div className="interview-sidebar-heading">
+              <strong>Live Camera</strong>
+              <span className={cameraOn ? 'media-status-active' : ''}>
+                {cameraOn ? 'Camera On' : 'Camera Off'}
+              </span>
+            </div>
+
+            <div className="interview-video-container">
+              {cameraOn ? (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className="interview-video"
+                />
+              ) : (
+                <div className="interview-video-placeholder">
+                  <span>📷</span>
+                  <p>Camera is off</p>
+                </div>
+              )}
+            </div>
+
+            <div className="interview-media-controls">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={cameraOn ? stopCamera : enableCamera}
+              >
+                {cameraOn ? 'Turn Camera Off' : 'Turn Camera On'}
+              </button>
+
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={micOn ? stopMicrophone : enableMicrophone}
+              >
+                {micOn ? 'Mute Microphone' : 'Enable Microphone'}
+              </button>
+
+              <p>
+                Camera: {cameraOn ? 'On' : 'Off'} · Microphone: {micOn ? 'On' : 'Off'}
+              </p>
+
+              {mediaError && (
+                <p className="error-message">{mediaError}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="interview-sidebar-card interview-timer-card">
+            <span>TIME REMAINING</span>
+            <strong className={remainingSeconds < 300 ? 'timer-warning' : ''}>
+              {formatTime(remainingSeconds)}
+            </strong>
+          </div>
+
+          {currentIndex === questions.length - 1 && questions.length > 0 && (
+            <button
+              className="primary-btn interview-submit-btn"
+              disabled={saving}
+              onClick={submitInterview}
+            >
+              {saving ? 'Submitting...' : 'Submit Interview'}
+            </button>
+          )}
+
+          <button
+            className="secondary-btn interview-exit-btn"
+            onClick={onBack}
+          >
+            Exit Interview Room
+          </button>
+        </aside>
+      </div>
+
+      <button className="secondary-btn" onClick={onBack}>
+        Exit Interview Room
+      </button>
     </section>
   )
 }
@@ -1766,6 +2498,10 @@ function RecruiterTemplatesPage() {
   const [categoryFilter, setCategoryFilter] = useState('All')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [generatingQuestions, setGeneratingQuestions] = useState(false)
+const [jobRole, setJobRole] = useState('')
+const [requiredSkills, setRequiredSkills] = useState('')
+const [questionCount, setQuestionCount] = useState(5)
   const [error, setError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -1804,15 +2540,29 @@ function RecruiterTemplatesPage() {
       [field]: value,
     }))
   }
+  function handleTemplateChange(templateId) {
+  const selectedTemplate = templates.find(
+    (template) => String(template.id) === templateId
+  )
+
+  setFormData((previous) => ({
+    ...previous,
+    template_id: templateId,
+    title: selectedTemplate ? selectedTemplate.title : previous.title,
+    duration_minutes: selectedTemplate
+      ? selectedTemplate.duration_minutes
+      : previous.duration_minutes,
+  }))
+}
 
   function updateQuestion(index, value) {
-    setFormData((previous) => ({
-      ...previous,
-      questions: previous.questions.map((item, i) =>
-        i === index ? { question: value } : item
-      ),
-    }))
-  }
+  setFormData((previous) => ({
+    ...previous,
+    questions: previous.questions.map((item, i) =>
+      i === index ? { ...item, question: value } : item
+    ),
+  }))
+}
 
   function addQuestion() {
     setFormData((previous) => ({
@@ -1847,10 +2597,12 @@ function RecruiterTemplatesPage() {
       difficulty: template.difficulty,
       duration_minutes: template.duration_minutes,
       questions: template.questions?.length
-        ? template.questions.map((item) => ({
-            question: item.question,
-          }))
-        : [{ question: '' }],
+  ? template.questions.map((item) => ({
+      question: item.question,
+      suggested_answer: item.suggested_answer || '',
+      evaluation_criteria: item.evaluation_criteria || [],
+    }))
+  : [{ question: '' }],
     })
     setError('')
     setShowForm(true)
@@ -1862,6 +2614,53 @@ function RecruiterTemplatesPage() {
     setFormData(emptyForm)
     setError('')
   }
+
+
+async function generateQuestions() {
+  if (!jobRole.trim()) {
+    setError('Please enter a job role before generating questions.')
+    return
+  }
+
+  setGeneratingQuestions(true)
+  setError('')
+
+  try {
+    const response = await fetch(
+      `${API_BASE}/recruiter/templates/generate-questions`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          job_role: jobRole.trim(),
+          required_skills: requiredSkills
+            .split(',')
+            .map((skill) => skill.trim())
+            .filter(Boolean),
+          category: formData.category,
+          difficulty: formData.difficulty,
+          question_count: Number(questionCount),
+        }),
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.detail || 'AI question generation failed.')
+    }
+
+    setFormData((previous) => ({
+      ...previous,
+      questions: data.questions,
+    }))
+  } catch (err) {
+    setError(err.message || 'AI question generation failed.')
+  } finally {
+    setGeneratingQuestions(false)
+  }
+}
+
 
   async function saveTemplate(event) {
     event.preventDefault()
@@ -2161,6 +2960,62 @@ function RecruiterTemplatesPage() {
                 />
               </label>
 
+<div className="template-ai-generator">
+  <div className="template-ai-header">
+    <div>
+      <h3>✦ AI Question Generator</h3>
+      <p>Generate interview questions using Gemini AI.</p>
+    </div>
+    <span className="template-ai-badge">GEMINI AI</span>
+  </div>
+
+  <div className="template-ai-fields">
+    <label>
+      Job Role *
+      <input
+        type="text"
+        placeholder="e.g. Python Developer"
+        value={jobRole}
+        onChange={(event) => setJobRole(event.target.value)}
+      />
+    </label>
+
+    <label>
+      Required Skills
+      <input
+        type="text"
+        placeholder="Python, FastAPI, SQL, React"
+        value={requiredSkills}
+        onChange={(event) => setRequiredSkills(event.target.value)}
+      />
+    </label>
+
+    <label>
+      Number of Questions
+      <select
+        value={questionCount}
+        onChange={(event) => setQuestionCount(Number(event.target.value))}
+      >
+        {[5, 10, 15, 20].map((count) => (
+          <option key={count} value={count}>
+            {count} Questions
+          </option>
+        ))}
+      </select>
+    </label>
+  </div>
+
+  <button
+    type="button"
+    className="primary-btn template-ai-generate-btn"
+    onClick={generateQuestions}
+    disabled={generatingQuestions}
+  >
+    {generatingQuestions ? '✦ Generating Questions...' : '✦ Generate with AI'}
+  </button>
+</div>
+
+
               <div className="template-questions-section">
                 <div className="template-questions-heading">
                   <div>
@@ -2349,6 +3204,23 @@ function RecruiterSessionsPage() {
     }))
   }
 
+    function handleTemplateChange(templateId) {
+    const selectedTemplate = templates.find(
+      (template) => String(template.id) === String(templateId)
+    )
+
+    setFormData((previous) => ({
+      ...previous,
+      template_id: templateId,
+      title: selectedTemplate
+        ? selectedTemplate.title
+        : previous.title,
+      duration_minutes: selectedTemplate
+        ? selectedTemplate.duration_minutes
+        : previous.duration_minutes,
+    }))
+  }
+
   async function createSession(event) {
     event.preventDefault()
     setSaving(true)
@@ -2452,6 +3324,42 @@ function RecruiterSessionsPage() {
     }
   }
 
+
+  async function deleteSession(sessionId) {
+    const confirmed = window.confirm(
+      'Permanently delete this interview session and all its answers? This action cannot be undone.'
+    )
+
+    if (!confirmed) return
+
+    setUpdatingId(sessionId)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/recruiter/sessions/${sessionId}/permanent`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Unable to delete interview session')
+      }
+
+      setSuccess('Interview session permanently deleted.')
+      setRefreshKey((value) => value + 1)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
   function formatDate(value) {
     return new Date(value).toLocaleString([], {
       dateStyle: 'medium',
@@ -2540,7 +3448,7 @@ function RecruiterSessionsPage() {
               Interview Template
               <select
                 value={formData.template_id}
-                onChange={(e) => updateField('template_id', e.target.value)}
+                onChange={(e) => handleTemplateChange(e.target.value)}
               >
                 <option value="">Custom interview</option>
                 {templates.map((template) => (
@@ -2763,6 +3671,18 @@ function RecruiterSessionsPage() {
                     </button>
                   </div>
                 )}
+
+              <div className="session-delete-actions">
+                <button
+                  className="session-delete-btn"
+                  disabled={updatingId === session.id}
+                  onClick={() => deleteSession(session.id)}
+                >
+                  {updatingId === session.id
+                    ? 'Deleting...'
+                    : 'Delete Session'}
+                </button>
+              </div>
             </article>
           ))}
         </div>
@@ -3300,3 +4220,10 @@ function AdminAISettingsPage() {
 }
 
 export default App
+
+
+
+
+
+
+

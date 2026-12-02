@@ -17,8 +17,17 @@ from app.core.dependencies import require_roles
 from app.database.database import get_db
 from app.models.user import User, UserRole
 from app.models.resume import Resume
-from app.schemas.resume import ResumeResponse, ParsedResumeResponse
-from app.services.resume_parser import parse_resume
+from app.schemas.resume import (
+    ResumeResponse,
+    ParsedResumeResponse,
+    AIResumeAnalysisResponse,
+)
+from app.services.resume_parser import (
+    parse_resume,
+    extract_text_from_pdf,
+)
+
+from app.services.gemini_service import analyze_resume_text
 
 
 router = APIRouter(prefix="/resumes", tags=["Resumes"])
@@ -284,3 +293,67 @@ def parse_my_resume(
             detail="Resume file not found"
         )
 
+    
+# ==========================================
+# GEMINI AI RESUME ANALYSIS
+# ==========================================
+
+@router.post(
+    "/{resume_id}/ai-analysis",
+    response_model=AIResumeAnalysisResponse
+)
+def analyze_my_resume_with_ai(
+    resume_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_roles(UserRole.CANDIDATE)
+    )
+):
+    # Verify resume ownership
+    resume = get_owned_resume(
+        resume_id,
+        current_user.id,
+        db
+    )
+
+    # Resolve the stored PDF path safely
+    file_path = (
+        UPLOAD_DIR / Path(resume.file_path).name
+    ).resolve()
+
+    if file_path.parent != UPLOAD_DIR.resolve():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file path"
+        )
+
+    if not file_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resume file is missing"
+        )
+
+    try:
+        # Extract text from the existing PDF parser
+        resume_text = extract_text_from_pdf(
+            str(file_path)
+        )
+
+        # Analyze extracted text using Gemini
+        ai_result = analyze_resume_text(resume_text)
+
+        return AIResumeAnalysisResponse.model_validate(
+            ai_result
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc)
+        ) from exc
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="AI resume analysis failed. Please try again later."
+        ) from exc

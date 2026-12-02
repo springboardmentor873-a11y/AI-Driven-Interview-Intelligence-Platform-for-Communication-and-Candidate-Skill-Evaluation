@@ -8,8 +8,10 @@ from app.api.profiles import router as profiles_router
 from app.api.resume import router as resume_router
 from app.api.recruiter import router as recruiter_router
 from app.api.interview_templates import router as interview_templates_router
-from app.api.interview_sessions import router as interview_sessions_router
-
+from app.api.interview_sessions import (
+    router as interview_sessions_router,
+    candidate_router as candidate_interview_router,
+)
 
 app = FastAPI(
     title="SmartHire AI",
@@ -56,3 +58,5 @@ def health_check():
         "service": "FastAPI Backend"
     }
 
+
+app.include_router(candidate_interview_router)
