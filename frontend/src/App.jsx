@@ -535,9 +535,65 @@ function ProfilePage({ user, onLogout }) {
 // CANDIDATE DASHBOARD
 // ==========================================
 
+
 function CandidateDashboard({ user, setActivePage }) {
   const firstName =
     user?.full_name?.trim().split(/\s+/)[0] || 'Candidate'
+
+  const [sessions, setSessions] = useState([])
+  const [resumes, setResumes] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+
+  useEffect(() => {
+    async function loadDashboard() {
+      try {
+        setLoading(true)
+        setDashboardError('')
+
+        const [sessionResponse, resumeResponse] = await Promise.all([
+          fetch(`${API_BASE}/candidate/sessions`, {
+            headers: getAuthHeaders()
+          }),
+          fetch(`${API_BASE}/resumes/my-resumes`, {
+            headers: getAuthHeaders()
+          })
+        ])
+
+        if (!sessionResponse.ok || !resumeResponse.ok) {
+          throw new Error('Unable to load dashboard statistics.')
+        }
+
+        const [sessionData, resumeData] = await Promise.all([
+          sessionResponse.json(),
+          resumeResponse.json()
+        ])
+
+        setSessions(Array.isArray(sessionData) ? sessionData : [])
+        setResumes(Array.isArray(resumeData) ? resumeData : [])
+      } catch (error) {
+        setDashboardError(error.message || 'Dashboard loading failed.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadDashboard()
+  }, [])
+
+  const completedCount = sessions.filter(
+    session => session.status === 'completed'
+  ).length
+
+  const scheduledCount = sessions.filter(
+    session => session.status === 'scheduled'
+  ).length
+
+  const recentSessions = [...sessions]
+    .sort((a, b) =>
+      new Date(b.scheduled_at || 0) - new Date(a.scheduled_at || 0)
+    )
+    .slice(0, 4)
 
   return (
     <>
@@ -546,11 +602,9 @@ function CandidateDashboard({ user, setActivePage }) {
           <div className="eyebrow">
             <span /> YOUR INTERVIEW COMMAND CENTER
           </div>
-
           <h1>
             Welcome back, <span>{firstName}</span> 👋
           </h1>
-
           <p>
             Let's make your next interview your best one yet.
           </p>
@@ -569,18 +623,15 @@ function CandidateDashboard({ user, setActivePage }) {
           <span className="hero-tag">
             ✦ AI-POWERED PREPARATION
           </span>
-
           <h2>
             Turn your potential
             <br />
             into <span>performance.</span>
           </h2>
-
           <p>
             Practice smarter, discover your strengths, and get ready
             to stand out in every interview.
           </p>
-
           <button onClick={() => setActivePage('interview')}>
             Explore AI Interview <span>→</span>
           </button>
@@ -596,20 +647,24 @@ function CandidateDashboard({ user, setActivePage }) {
         </div>
       </section>
 
+      {dashboardError && (
+        <p className="error-message">{dashboardError}</p>
+      )}
+
       <section className="stats-grid">
         <StatCard
           icon="◉"
           label="Interviews completed"
-          value="0"
-          change="Start your first session"
+          value={loading ? '...' : String(completedCount)}
+          change="Successfully submitted interviews"
           tone="purple"
         />
 
         <StatCard
           icon="▤"
           label="Resumes uploaded"
-          value="0"
-          change="Upload your resume"
+          value={loading ? '...' : String(resumes.length)}
+          change="Your uploaded resumes"
           tone="blue"
         />
 
@@ -617,15 +672,15 @@ function CandidateDashboard({ user, setActivePage }) {
           icon="★"
           label="Average score"
           value="—"
-          change="Awaiting first assessment"
+          change="Scoring feature planned"
           tone="orange"
         />
 
         <StatCard
           icon="◷"
-          label="Practice time"
-          value="0 min"
-          change="Your journey starts here"
+          label="Upcoming interviews"
+          value={loading ? '...' : String(scheduledCount)}
+          change="Interviews awaiting completion"
           tone="green"
         />
       </section>
@@ -664,23 +719,43 @@ function CandidateDashboard({ user, setActivePage }) {
           </div>
 
           <div className="sample-note">
-            Complete your first interview to generate real performance metrics.
+            Complete your interviews to generate performance metrics.
+            Detailed scoring will be added in the next milestone.
           </div>
         </div>
 
         <div className="content-card activity-card">
           <PageHeading
             title="Recent activity"
-            description="Your latest workspace updates"
+            description="Your latest interview updates"
           />
 
-          <div className="empty-activity">
-            <span>◷</span>
-            <h3>No recent activity</h3>
-            <p>
-              Your uploads and completed interviews will appear here.
-            </p>
-          </div>
+          {loading ? (
+            <p>Loading recent activity...</p>
+          ) : recentSessions.length === 0 ? (
+            <div className="empty-activity">
+              <span>◷</span>
+              <h3>No recent activity</h3>
+              <p>
+                Your assigned interviews will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="activity-list">
+              {recentSessions.map(session => (
+                <div key={session.id}>
+                  <h3>{session.title}</h3>
+                  <p>
+                    {session.status.replace('_', ' ').toUpperCase()}
+                    {' · '}
+                    {session.scheduled_at
+                      ? new Date(session.scheduled_at).toLocaleDateString()
+                      : 'Date unavailable'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -716,6 +791,7 @@ function CandidateDashboard({ user, setActivePage }) {
     </>
   )
 }
+
 
 // ==========================================
 // CANDIDATE PAGES
@@ -1921,9 +1997,71 @@ function CandidatePerformancePage() {
 // RECRUITER DASHBOARD
 // ==========================================
 
+
 function RecruiterDashboard({ user, setActivePage }) {
   const firstName =
     user?.full_name?.trim().split(/\s+/)[0] || 'Recruiter'
+
+  const [candidates, setCandidates] = useState([])
+  const [sessions, setSessions] = useState([])
+  const [templates, setTemplates] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+
+  useEffect(() => {
+    async function loadDashboard() {
+      try {
+        setLoading(true)
+        setDashboardError('')
+
+        const [candidateResponse, sessionResponse, templateResponse] =
+          await Promise.all([
+            fetch(`${API_BASE}/recruiter/candidates`, {
+              headers: getAuthHeaders()
+            }),
+            fetch(`${API_BASE}/recruiter/sessions`, {
+              headers: getAuthHeaders()
+            }),
+            fetch(`${API_BASE}/recruiter/templates`, {
+              headers: getAuthHeaders()
+            })
+          ])
+
+        if (
+          !candidateResponse.ok ||
+          !sessionResponse.ok ||
+          !templateResponse.ok
+        ) {
+          throw new Error('Unable to load recruiter dashboard statistics.')
+        }
+
+        const [candidateData, sessionData, templateData] =
+          await Promise.all([
+            candidateResponse.json(),
+            sessionResponse.json(),
+            templateResponse.json()
+          ])
+
+        setCandidates(
+          Array.isArray(candidateData.candidates)
+            ? candidateData.candidates
+            : []
+        )
+        setSessions(Array.isArray(sessionData) ? sessionData : [])
+        setTemplates(Array.isArray(templateData) ? templateData : [])
+      } catch (error) {
+        setDashboardError(error.message || 'Dashboard loading failed.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadDashboard()
+  }, [])
+
+  const completedCount = sessions.filter(
+    session => session.status === 'completed'
+  ).length
 
   return (
     <>
@@ -1932,11 +2070,9 @@ function RecruiterDashboard({ user, setActivePage }) {
           <div className="eyebrow">
             <span /> RECRUITMENT COMMAND CENTER
           </div>
-
           <h1>
             Welcome back, <span>{firstName}</span> 👋
           </h1>
-
           <p>Manage candidates and organize your recruitment workflow.</p>
         </div>
 
@@ -1944,25 +2080,22 @@ function RecruiterDashboard({ user, setActivePage }) {
           className="primary-btn"
           onClick={() => setActivePage('templates')}
         >
-          ＋ Create interview template
+          + Create interview template
         </button>
       </section>
 
       <section className="hero-banner">
         <div className="hero-content">
           <span className="hero-tag">✦ SMART RECRUITMENT</span>
-
           <h2>
             Find the right talent
             <br />
             with <span>AI intelligence.</span>
           </h2>
-
           <p>
             Organize interviews, review candidate progress, and
             streamline your hiring workflow.
           </p>
-
           <button onClick={() => setActivePage('candidates')}>
             Manage candidates <span>→</span>
           </button>
@@ -1978,33 +2111,40 @@ function RecruiterDashboard({ user, setActivePage }) {
         </div>
       </section>
 
+      {dashboardError && (
+        <p className="error-message">{dashboardError}</p>
+      )}
+
       <section className="stats-grid">
         <StatCard
           icon="♙"
           label="Total candidates"
-          value="—"
-          change="Candidate API pending"
+          value={loading ? '...' : String(candidates.length)}
+          change="Registered candidate profiles"
           tone="purple"
         />
+
         <StatCard
           icon="◉"
           label="Interview sessions"
-          value="0"
-          change="No sessions created"
+          value={loading ? '...' : String(sessions.length)}
+          change="Total created sessions"
           tone="blue"
         />
+
         <StatCard
           icon="▤"
           label="Interview templates"
-          value="0"
-          change="Create your first template"
+          value={loading ? '...' : String(templates.length)}
+          change="Your created templates"
           tone="orange"
         />
+
         <StatCard
           icon="✓"
           label="Completed interviews"
-          value="0"
-          change="No completed interviews"
+          value={loading ? '...' : String(completedCount)}
+          change="Successfully completed sessions"
           tone="green"
         />
       </section>
@@ -2039,6 +2179,7 @@ function RecruiterDashboard({ user, setActivePage }) {
     </>
   )
 }
+
 
 // ==========================================
 // RECRUITER PAGES
