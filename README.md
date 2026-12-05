@@ -2,17 +2,17 @@
 
 ### AI-Powered Interview Intelligence & Candidate Skill Evaluation Platform
 
-\<p align="center">
+<p align="center">
 &#x20; An intelligent interview preparation and candidate assessment platform designed to help candidates practise interviews, evaluate their skills, and improve their interview readiness through AI.
-\</p>
+</p>
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Project-SmartHire%20AI-6366F1?style=for-the-badge](https://img.shields.io/badge/Project-SmartHire%20AI-6366F1?style=for-the-badge)" />
-&#x20; \<img src="[https://img.shields.io/badge/Frontend-React-61DAFB?style=for-the-badge&logo=react&logoColor=black](https://img.shields.io/badge/Frontend-React-61DAFB?style=for-the-badge\&logo=react\&logoColor=black)" />
-&#x20; \<img src="[https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" />
-&#x20; \<img src="[https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge\&logo=postgresql\&logoColor=white)" />
-&#x20; \<img src="[https://img.shields.io/badge/AI-Groq-FF6B35?style=for-the-badge](https://img.shields.io/badge/AI-Groq-FF6B35?style=for-the-badge)" />
-\</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/Project-SmartHire%20AI-6366F1?style=for-the-badge" alt="SmartHire AI" />
+  <img src="https://img.shields.io/badge/Frontend-React-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React" />
+  <img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/AI-Groq-FF6B35?style=for-the-badge" alt="Groq AI" />
+</p>
 
 ---
 
@@ -324,10 +324,6 @@ SmartHire AI has been developed according to four project milestones.
 **Development milestone implementation is complete. The project is now moving into its live testing, final verification, and deployment phase.**
 
 The following activities require further work or verification:
-
-- Emotion recognition verification on the college lab system.
-- Final verification of performance visualizations.
-- Implementation and testing of notifications and email alerts.
 - End-to-end live testing and validation.
 - Cloud deployment and production testing.
 
@@ -374,4 +370,8 @@ Built with Python, React, PostgreSQL, and AI technologies.
 
 ---
 
-\<p align="center">   \<strong>SmartHire AI — Prepare Smarter. Perform Better.\</strong> \</p>
+---
+
+<p align="center">
+  <strong>SmartHire AI — Prepare Smarter. Perform Better.</strong>
+</p>
