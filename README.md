@@ -1,36 +1,41 @@
-🚀 SmartHire AI
+# SmartHire AI
 
-AI-Powered Interview Intelligence & Candidate Skill Evaluation Platform
+### AI-Powered Interview Intelligence & Candidate Skill Evaluation Platform
 
-<p align="center">
-  An intelligent interview preparation and candidate assessment platform designed to help candidates practise interviews, evaluate their skills, and improve their interview readiness through AI.
-</p><p align="center">
-  <img src="https://img.shields.io/badge/Project-SmartHire%20AI-6366F1?style=for-the-badge" />
-  <img src="https://img.shields.io/badge/Frontend-React-61DAFB?style=for-the-badge&logo=react&logoColor=black" />
-  <img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" />
-  <img src="https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" />
-  <img src="https://img.shields.io/badge/AI-Groq-FF6B35?style=for-the-badge" />
-</p>---
+\<p align="center">
+&#x20; An intelligent interview preparation and candidate assessment platform designed to help candidates practise interviews, evaluate their skills, and improve their interview readiness through AI.
+\</p>
 
-📌 Overview
+\<p align="center">
+&#x20; \<img src="[https://img.shields.io/badge/Project-SmartHire%20AI-6366F1?style=for-the-badge](https://img.shields.io/badge/Project-SmartHire%20AI-6366F1?style=for-the-badge)" />
+&#x20; \<img src="[https://img.shields.io/badge/Frontend-React-61DAFB?style=for-the-badge&logo=react&logoColor=black](https://img.shields.io/badge/Frontend-React-61DAFB?style=for-the-badge\&logo=react\&logoColor=black)" />
+&#x20; \<img src="[https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)" />
+&#x20; \<img src="[https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge\&logo=postgresql\&logoColor=white)" />
+&#x20; \<img src="[https://img.shields.io/badge/AI-Groq-FF6B35?style=for-the-badge](https://img.shields.io/badge/AI-Groq-FF6B35?style=for-the-badge)" />
+\</p>
 
-SmartHire AI is an AI-driven interview intelligence platform that helps candidates prepare for job interviews through personalized interview questions, resume analysis, and interview session management.
+---
 
-The platform connects resume information with AI-powered question generation to create a more relevant interview preparation experience.
+## 📌 Overview
 
-It aims to bring interview practice, candidate skill evaluation, and intelligent feedback into one integrated platform.
+SmartHire AI is an AI-driven interview intelligence platform that helps candidates prepare for job interviews through resume analysis, personalized interview question generation, interactive interview sessions, and AI-powered performance evaluation.
 
-✨ Key Features
+The platform combines resume intelligence, speech analysis, interview assessment, and performance analytics to provide candidates with a structured interview preparation experience.
 
-📄 1. AI Resume Analysis
+It provides role-based access for candidates, recruiters, and administrators.
+
+## ✨ Key Features
+
+### 📄 1. AI Resume Analysis
 
 - Upload resumes in PDF and DOCX formats.
 - Extract resume text automatically.
 - Identify technical and professional skills.
 - Extract education and experience information.
 - Identify technologies mentioned in resumes.
+- Generate structured resume analysis.
 
-🧠 2. AI-Powered Interview Generation
+### 🧠 2. AI-Powered Interview Generation
 
 - Generate interview questions using AI.
 - Support multiple interview categories:
@@ -42,62 +47,137 @@ It aims to bring interview practice, candidate skill evaluation, and intelligent
   - Beginner
   - Intermediate
   - Advanced
-- Generate questions based on resume information.
+- Support domain-specific interview preparation.
+- Generate questions using resume information when available.
 
-🎯 3. Interactive Interview Sessions
+### 🎯 3. Interactive Interview Sessions
 
 - Dedicated interview room.
 - Dynamically generated interview questions.
 - Submit answers question by question.
-- Retrieve previously generated interview sessions.
-- Preserve submitted answers across page refreshes.
-
-📊 4. Interview History
-
+- Webcam and microphone integration.
+- Record interview sessions.
+- Store interview session information and submitted answers.
 - View previous interview sessions.
-- Track interview completion status.
-- Review previously submitted answers.
 
-🔐 5. Authentication & Security
+### 🎙️ 4. Speech and Communication Analysis
+
+- Speech-to-text transcription using AI.
+- Filler-word detection.
+- Analyze recorded interview responses.
+- Use speech evidence as part of interview assessment.
+
+### 👁️ 5. Behavioral and Visual Analysis
+
+- Facial landmark detection.
+- Eye-contact tracking.
+- Emotion recognition integration.
+
+### 📊 6. AI-Based Interview Evaluation
+
+- Evaluate interview responses.
+- Calculate overall interview performance.
+- Provide score breakdowns:
+
+| Evaluation Category |   Weight |
+| ------------------- | -------: |
+| Communication       |      30% |
+| Confidence          |      25% |
+| Technical Relevance |      30% |
+| Professionalism     |      15% |
+| **Total**           | **100%** |
+
+- Generate AI-based feedback.
+- Identify strengths and weaknesses.
+- Provide improvement suggestions and practice recommendations.
+
+### 📈 7. Performance Analytics
+
+- Candidate performance dashboard.
+- Interview score history.
+- Performance score breakdown.
+- Interview performance summaries.
+- Track evaluated interview results.
+
+### 📑 8. Interview Reports
+
+- Downloadable interview performance reports in PDF format.
+- Interview details and evaluation results.
+- AI-generated feedback and improvement suggestions.
+
+### 🔐 9. Authentication and Role-Based Access
 
 - User registration and login.
 - Email OTP verification.
 - JWT-based authentication.
+- Google OAuth integration.
 - Password recovery and reset.
-- Protected API endpoints and role-based access.
+- Protected API endpoints.
+- Role-based access control for candidates, recruiters, and administrators.
 
-🛠️ Technology Stack
+### 🛡️ 10. Administration
 
-Layer| Technologies
-Frontend| React, TypeScript, Vite
-Styling| Tailwind CSS
-Backend| Python, FastAPI
-Database| PostgreSQL
-ORM| SQLAlchemy
-AI Integration| Groq API
-Authentication| JWT, Email OTP
-Resume Processing| PDF and DOCX parsing
-Version Control| Git and GitHub
+- User management.
+- Activate and deactivate user accounts.
+- Monitor platform activity.
+- View platform analytics.
+- Manage platform configuration settings.
+- Configure supported resume upload settings.
 
-🏗️ System Architecture
+---
 
+## 🛠️ Technology Stack
+
+| Layer             | Technologies                            |
+| ----------------- | --------------------------------------- |
+| Frontend          | React, TypeScript, Vite                 |
+| Styling           | Tailwind CSS                            |
+| Backend           | Python, FastAPI                         |
+| Database          | PostgreSQL                              |
+| ORM               | SQLAlchemy                              |
+| AI Integration    | Groq API, Google Gemini integration     |
+| Speech Processing | Groq Whisper                            |
+| Computer Vision   | OpenCV, MediaPipe, DeepFace integration |
+| Authentication    | JWT, Email OTP, Google OAuth            |
+| Resume Processing | PDF and DOCX parsing                    |
+| Reports           | ReportLab                               |
+| Version Control   | Git and GitHub                          |
+
+---
+
+## 🏗️ System Architecture
+
+```mermaid
 flowchart TD
-    A[Candidate] --> B[React Frontend]
+    A[Users] --> B[React Frontend]
     B --> C[FastAPI Backend]
-    C --> D[Authentication]
+
+    C --> D[Authentication and RBAC]
     C --> E[Resume Processing]
-    E --> F[AI Skill and Experience Extraction]
+
+    E --> F[AI Resume Analysis]
     F --> G[AI Interview Generation]
+
     G --> H[Interview Sessions]
-    H --> I[Answer Submission]
-    I --> J[PostgreSQL Database]
-    J --> K[Interview History]
+    H --> I[Speech and Behavioral Analysis]
 
-📂 Project Structure
+    I --> J[AI Scoring and Evaluation]
 
+    J --> K[Performance Analytics]
+    J --> L[PDF Reports]
+
+    C --> M[PostgreSQL Database]
+```
+
+---
+
+## 📂 Project Structure
+
+```text
 SmartHire-AI/
 │
 ├── backend/
+│   │
 │   ├── app/
 │   │   ├── core/
 │   │   ├── db/
@@ -111,8 +191,10 @@ SmartHire-AI/
 │   └── .env.example
 │
 ├── frontend/
+│   │
 │   ├── src/
 │   │   ├── components/
+│   │   ├── context/
 │   │   ├── pages/
 │   │   ├── services/
 │   │   └── main.tsx
@@ -121,106 +203,175 @@ SmartHire-AI/
 │   └── .env.example
 │
 └── README.md
+```
 
-⚙️ Installation & Setup
+---
 
-Prerequisites
+## ⚙️ Installation and Setup
+
+### Prerequisites
 
 - Python 3.12
 - Node.js and npm
 - PostgreSQL
 - Git
-- Groq API key
+- Required AI API credentials
 
-1. Clone the Repository
+### 1. Clone the Repository
 
-git clone <YOUR_REPOSITORY_URL>
-cd SmartHire-AI
+```bash
+git clone https://github.com/springboardmentor873-a11y/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation.git
 
-2. Backend Setup
+cd AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation
+```
 
+### 2. Backend Setup
+
+```bash
 cd backend
 
 python -m venv .venv
+```
 
-# Windows PowerShell
+Activate the virtual environment.
+
+**Windows PowerShell:**
+
+```powershell
 .venv\Scripts\Activate.ps1
+```
 
+**Git Bash:**
+
+```bash
+source .venv/Scripts/activate
+```
+
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
+```
 
-Configure your backend environment variables in "backend/.env" according to your ".env.example" file.
+Configure backend environment variables using `backend/.env.example`.
 
-3. Frontend Setup
+### 3. Frontend Setup
 
 Open another terminal:
 
+```bash
 cd frontend
 
 npm install
+```
 
-Configure the frontend environment variables using "frontend/.env.example".
+Configure frontend environment variables using `frontend/.env.example`.
 
-4. Run the Backend
+### 4. Database Configuration
 
-cd backend
+- Install and configure PostgreSQL.
+- Create the required project database.
+- Configure the database connection in the backend environment file.
+- Ensure the database is available before starting the backend.
 
+### 5. Run the Backend
+
+From the `backend` directory:
+
+```bash
 python -m uvicorn app.main:app --reload
+```
 
-5. Run the Frontend
+Backend URL:
 
-cd frontend
+```text
+http://127.0.0.1:8000
+```
 
+### 6. Run the Frontend
+
+From the `frontend` directory:
+
+```bash
 npm run dev
+```
 
 Open the local frontend URL displayed by Vite.
 
-6. API Documentation
+### 7. API Documentation
 
 FastAPI provides interactive API documentation at:
 
-http://localhost:8000/docs
-
-«Configure PostgreSQL and the required environment variables before starting the backend.»
-
-🗺️ Development Roadmap
-
-SmartHire AI is being developed in four milestones.
-
-Milestone| Scope| Status
-Milestone 1| Authentication, database and resume management| ✅ Completed
-Milestone 2| Resume analysis and AI interview generation| ✅ Completed
-Milestone 3| Speech, behavior analysis and evaluation| 🔄 Upcoming
-Milestone 4| Analytics, reporting, testing and deployment| ⏳ Planned
-
-Upcoming AI Capabilities
-
-- Speech-to-text transcription.
-- Filler-word detection.
-- Emotion recognition.
-- Eye-contact tracking.
-- Interview scoring and evaluation workflows.
-
-Upcoming capabilities are part of the development roadmap and are not represented as completed features.
-
-🔒 Security & Configuration
-
-- Never commit API keys, database passwords, JWT secrets, or private environment files.
-- Use ".env" files for local configuration.
-- Keep uploaded resumes and personal information protected.
-- Configure production credentials separately from development credentials.
-
-🎯 Project Objective
-
-The long-term objective of SmartHire AI is to develop an intelligent interview assessment ecosystem that combines resume intelligence, AI-generated interviews, speech analysis, behavioral indicators, and performance evaluation.
-
-👨‍💻 Development
-
-SmartHire AI is an evolving project. Its features are being implemented and tested incrementally according to the defined development milestones.
-
-Built with Python, React, PostgreSQL and AI.
+```text
+http://127.0.0.1:8000/docs
+```
 
 ---
 
-<p align="center">
-  <strong>SmartHire AI — Prepare Smarter. Perform Better.</strong>
-</p>
+## 🗺️ Development Roadmap
+
+SmartHire AI has been developed according to four project milestones.
+
+| Milestone | Scope                                                                      | Status      |
+| --------- | -------------------------------------------------------------------------- | ----------- |
+| M1        | Project foundation, authentication, database, and resume management        | ✅ Completed |
+| M2        | Resume analysis, AI interview generation, and interview session management | ✅ Completed |
+| M3        | Speech processing, behavioral analysis, eye tracking, and scoring          | ✅ Completed |
+| M4        | Analytics, reporting, testing preparation, and deployment preparation      | ✅ Completed |
+
+### 🧪 Live Testing and Deployment
+
+**Development milestone implementation is complete. The project is now moving into its live testing, final verification, and deployment phase.**
+
+The following activities require further work or verification:
+
+- Emotion recognition verification on the college lab system.
+- Final verification of performance visualizations.
+- Implementation and testing of notifications and email alerts.
+- End-to-end live testing and validation.
+- Cloud deployment and production testing.
+
+**Note:** Milestone completion represents the development progress. It does not mean that every feature has passed final live testing or that cloud deployment has already been completed.
+
+---
+
+## 🔒 Security and Configuration
+
+- Never commit API keys, database passwords, JWT secrets, or private environment files.
+- Use `.env` files for local configuration.
+- Keep uploaded resumes and personal information protected.
+- Configure production credentials separately from development credentials.
+- Use secure environment variables when deploying the application.
+- Never expose sensitive credentials in public repositories.
+
+---
+
+## 🚀 Deployment
+
+The planned cloud deployment architecture is:
+
+| Component | Hosting Platform        |
+| --------- | ----------------------- |
+| Frontend  | Vercel                  |
+| Backend   | Render                  |
+| Database  | Cloud-hosted PostgreSQL |
+
+Deployment and production configuration will be completed as part of the live testing and release process.
+
+---
+
+## 🎯 Project Objective
+
+The objective of SmartHire AI is to develop an intelligent interview assessment ecosystem that combines resume intelligence, AI-generated interviews, speech analysis, behavioral indicators, performance scoring, and personalized improvement feedback.
+
+---
+
+## 👨‍💻 Development
+
+SmartHire AI is an evolving project. Its features are implemented and verified incrementally according to the defined project milestones.
+
+Built with Python, React, PostgreSQL, and AI technologies.
+
+---
+
+\<p align="center">   \<strong>SmartHire AI — Prepare Smarter. Perform Better.\</strong> \</p>
