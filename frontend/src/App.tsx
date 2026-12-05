@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import {
   BrainCircuit,
@@ -6,16 +6,18 @@ import {
   Lock,
   User,
   ArrowRight,
+  ArrowLeft,
   BriefcaseBusiness,
   Eye,
   EyeOff,
   ShieldCheck,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   registerUser,
   loginUser,
+  googleLogin,
   verifyOTP,
   forgotPassword,
   resetPassword,
@@ -24,10 +26,38 @@ import {
 import { useAuth } from "./context/AuthContext";
 
 type Role = "job_seeker" | "recruiter";
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: { credential: string }) => void;
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: {
+              theme?: string;
+              size?: string;
+              width?: number;
+            }
+          ) => void;
+        };
+      };
+    };
+  }
+}
 
 function App() {
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
+  const [searchParams] = useSearchParams();
+
+  const selectedRole =
+    searchParams.get("role") === "recruiter"
+      ? "recruiter"
+      : "job_seeker";
 
   const [isLogin, setIsLogin] = useState(true);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -35,7 +65,7 @@ function App() {
   const [isResettingPassword, setIsResettingPassword] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<Role>("job_seeker");
+  const role: Role = selectedRole;
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -99,7 +129,11 @@ function App() {
           "success"
         );
       } else if (isLogin) {
-        const result = await loginUser({ email, password });
+       const result = await loginUser({
+  email,
+  password,
+  role: selectedRole,
+});
 
         sessionStorage.setItem("access_token", result.access_token);
 
@@ -113,11 +147,13 @@ function App() {
           return;
         }
 
-        if (currentUser.role === "job_seeker") {
-          navigate("/job-seeker", { replace: true });
-        } else if (currentUser.role === "recruiter") {
-          navigate("/recruiter", { replace: true });
-        } else {
+       if (currentUser.role === "job_seeker") {
+  navigate("/job-seeker", { replace: true });
+} else if (currentUser.role === "recruiter") {
+  navigate("/recruiter", { replace: true });
+} else if (currentUser.role === "admin") {
+  navigate("/admin", { replace: true });
+} else {
           sessionStorage.removeItem("access_token");
           showMessage("Invalid account role.", "error");
         }
@@ -155,6 +191,97 @@ function App() {
       setLoading(false);
     }
   };
+   
+  const handleGoogleLogin = async (credential: string) => {
+  setLoading(true);
+
+  try {
+    const result = await googleLogin(credential);
+
+    sessionStorage.setItem("access_token", result.access_token);
+
+    const currentUser = await refreshUser();
+
+    if (!currentUser) {
+      showMessage("Google login succeeded, but profile loading failed.", "error");
+      return;
+    }
+
+    if (currentUser.role === "job_seeker") {
+      navigate("/job-seeker", { replace: true });
+    } else if (currentUser.role === "recruiter") {
+      navigate("/recruiter", { replace: true });
+    } else if (currentUser.role === "admin") {
+      navigate("/admin", { replace: true });
+    }
+  } catch (error: any) {
+    showMessage(
+      error.response?.data?.detail || "Google login failed.",
+      "error"
+    );
+  } finally {
+    setLoading(false);
+  }
+};
+
+const googleLoginHandlerRef = useRef(handleGoogleLogin);
+googleLoginHandlerRef.current = handleGoogleLogin;
+
+useEffect(() => {
+  const shouldShowGoogle =
+    isLogin &&
+    !isVerifying &&
+    !isForgotPassword &&
+    !isResettingPassword;
+
+  if (!shouldShowGoogle) return;
+
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+  if (!clientId) {
+    console.error("VITE_GOOGLE_CLIENT_ID is missing.");
+    return;
+  }
+
+  const renderGoogleButton = () => {
+    if (!window.google) return;
+
+    const container = document.getElementById("google-signin-button");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: (response) => {
+        if (response.credential) {
+          void googleLoginHandlerRef.current(response.credential);
+        }
+      },
+    });
+
+    window.google.accounts.id.renderButton(container, {
+      theme: "outline",
+      size: "large",
+      width: 300,
+    });
+  };
+
+  const script = document.querySelector<HTMLScriptElement>(
+    'script[src="https://accounts.google.com/gsi/client"]'
+  );
+
+  if (window.google) {
+    renderGoogleButton();
+  } else {
+    script?.addEventListener("load", renderGoogleButton);
+  }
+
+  return () => {
+    script?.removeEventListener("load", renderGoogleButton);
+  };
+}, [isLogin, isVerifying, isForgotPassword, isResettingPassword]);
 
   const switchMode = (login: boolean) => {
     setIsLogin(login);
@@ -203,7 +330,8 @@ function App() {
         : isLogin
           ? "Sign in to continue your journey."
           : "Join us and discover new opportunities.";
-
+  const roleDisplayName =
+    selectedRole === "recruiter" ? "Recruiter" : "Candidate";
   return (
     <main className="min-h-screen bg-[#080d1a] flex items-center justify-center p-5 relative overflow-hidden">
       <div className="absolute w-96 h-96 bg-blue-600/20 blur-[120px] rounded-full top-0 left-0" />
@@ -255,6 +383,14 @@ function App() {
         </section>
 
         <section className="p-7 sm:p-12">
+          <button
+             type="button"
+             onClick={() => navigate("/")}
+            className="mb-8 flex items-center gap-2 text-sm text-gray-400 hover:text-white transition"
+           >
+            <ArrowLeft size={16} />
+             Back to Home
+          </button>
           <div className="md:hidden flex items-center gap-2 mb-10">
             <BrainCircuit className="text-blue-400" size={28} />
             <h1 className="text-xl font-bold text-white">
@@ -264,7 +400,7 @@ function App() {
 
           <div className="mb-8">
             <p className="text-blue-400 text-sm font-semibold tracking-wider uppercase">
-              Welcome to SmartHire
+             {roleDisplayName} Access
             </p>
             <h2 className="text-3xl font-bold text-white mt-3">
               {pageTitle}
@@ -333,19 +469,7 @@ function App() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-sm text-gray-300 block mb-2">
-                    Account Type
-                  </label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as Role)}
-                    className="w-full bg-[#080d1a] border border-white/10 rounded-xl py-3 px-4 text-white outline-none focus:border-blue-500"
-                  >
-                    <option value="job_seeker">Job Seeker</option>
-                    <option value="recruiter">Recruiter</option>
-                  </select>
-                </div>
+               
               </>
             )}
 
@@ -486,7 +610,15 @@ function App() {
               </button>
             )}
           </form>
-
+{isLogin &&
+  !isVerifying &&
+  !isForgotPassword &&
+  !isResettingPassword && (
+    <div className="mt-5 flex flex-col items-center gap-3">
+      <p className="text-sm text-gray-500">Or continue with</p>
+      <div id="google-signin-button"></div>
+    </div>
+  )}
           <p className="text-center text-gray-500 text-sm mt-8">
             Secure AI-powered recruitment platform
           </p>

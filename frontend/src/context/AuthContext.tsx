@@ -12,7 +12,7 @@ interface User {
   id: number;
   full_name: string;
   email: string;
-  role: "job_seeker" | "recruiter";
+  role: "job_seeker" | "recruiter" | "admin";
   is_verified: boolean;
 }
 

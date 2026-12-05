@@ -33,6 +33,12 @@ class InterviewSession(Base):
         nullable=True,
     )
 
+    template_id = Column(
+        Integer,
+        ForeignKey("interview_templates.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     interview_type = Column(String(30), nullable=False)
     difficulty = Column(String(30), nullable=False)
     domain = Column(String(100), nullable=False)

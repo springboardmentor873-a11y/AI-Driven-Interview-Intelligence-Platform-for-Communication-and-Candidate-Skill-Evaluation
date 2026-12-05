@@ -9,10 +9,12 @@ import {
   FileText,
   Sparkles,
   RefreshCw,
+  Download,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   getInterviewHistory,
+  downloadInterviewReport,
   type InterviewHistoryItem,
 } from "../services/interviewService";
 
@@ -22,6 +24,10 @@ const InterviewHistory = () => {
   const [interviews, setInterviews] = useState<InterviewHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [downloadingReportId, setDownloadingReportId] = useState<number | null>(
+    null
+  );
+  const [reportError, setReportError] = useState("");
 
   const loadHistory = async () => {
     try {
@@ -33,11 +39,27 @@ const InterviewHistory = () => {
     } catch (err: any) {
       setError(
         err.response?.data?.detail ||
-        err.message ||
-        "Unable to load interview history."
+          err.message ||
+          "Unable to load interview history."
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadReport = async (sessionId: number) => {
+    try {
+      setDownloadingReportId(sessionId);
+      setReportError("");
+
+      await downloadInterviewReport(sessionId);
+    } catch (err) {
+      console.error("Report download failed:", err);
+      setReportError(
+        `Unable to download the report for Session #${sessionId}. Make sure its evaluation is complete.`
+      );
+    } finally {
+      setDownloadingReportId(null);
     }
   };
 
@@ -143,6 +165,10 @@ const InterviewHistory = () => {
             </button>
           </div>
 
+          {reportError && (
+            <p className="mt-4 text-sm text-red-400">{reportError}</p>
+          )}
+
           {loading ? (
             <p className="py-14 text-center text-gray-400">
               Loading your interview history...
@@ -222,6 +248,23 @@ const InterviewHistory = () => {
                         : "Unavailable"}
                     </p>
                   </div>
+
+                  {interview.status === "completed" && (
+                    <div className="mt-5 border-t border-white/10 pt-4">
+                      <button
+                        onClick={() =>
+                          handleDownloadReport(interview.session_id)
+                        }
+                        disabled={downloadingReportId !== null}
+                        className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-600 to-purple-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Download size={16} />
+                        {downloadingReportId === interview.session_id
+                          ? "Generating Report..."
+                          : "Download PDF Report"}
+                      </button>
+                    </div>
+                  )}
                 </motion.div>
               ))}
             </div>

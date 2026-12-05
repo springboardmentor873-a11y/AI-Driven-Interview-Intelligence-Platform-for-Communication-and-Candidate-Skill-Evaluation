@@ -10,6 +10,7 @@ export interface RegisterData {
 export interface LoginData {
   email: string;
   password: string;
+  role: "job_seeker" | "recruiter";
 }
 
 export const registerUser = async (data: RegisterData) => {
@@ -19,6 +20,21 @@ export const registerUser = async (data: RegisterData) => {
 
 export const loginUser = async (data: LoginData) => {
   const response = await api.post("/api/auth/login", data);
+  return response.data;
+};
+
+export const loginAdmin = async (data: {
+  email: string;
+  password: string;
+}) => {
+  const response = await api.post("/api/auth/admin-login", data);
+  return response.data;
+};
+export const googleLogin = async (credential: string) => {
+  const response = await api.post("/api/auth/google", {
+    credential,
+  });
+
   return response.data;
 };
 

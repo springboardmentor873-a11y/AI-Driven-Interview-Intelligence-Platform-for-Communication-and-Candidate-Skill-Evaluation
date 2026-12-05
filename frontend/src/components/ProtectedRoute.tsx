@@ -1,8 +1,17 @@
+
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-const ProtectedRoute = () => {
-  const { isAuthenticated, loading } = useAuth();
+type UserRole = "job_seeker" | "recruiter" | "admin";
+
+interface ProtectedRouteProps {
+  allowedRoles?: UserRole[];
+}
+
+const ProtectedRoute = ({
+  allowedRoles,
+}: ProtectedRouteProps) => {
+  const { user, isAuthenticated, loading } = useAuth();
 
   if (loading) {
     return (
@@ -12,8 +21,19 @@ const ProtectedRoute = () => {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user) {
     return <Navigate to="/" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    const dashboard =
+      user.role === "job_seeker"
+        ? "/job-seeker"
+        : user.role === "recruiter"
+          ? "/recruiter"
+          : "/";
+
+    return <Navigate to={dashboard} replace />;
   }
 
   return <Outlet />;

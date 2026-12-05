@@ -1,3 +1,6 @@
+
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -14,6 +17,10 @@ class VerifyOTPRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+    role: Literal["job_seeker", "recruiter"]
+class AdminLoginRequest(BaseModel):
     email: EmailStr
     password: str
 

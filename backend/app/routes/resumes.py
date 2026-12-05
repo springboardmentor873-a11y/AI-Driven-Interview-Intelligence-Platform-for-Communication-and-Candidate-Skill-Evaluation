@@ -16,14 +16,19 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.core.dependencies import require_role
+
 from app.models.user import User
 from app.models.resume import Resume
+from app.models.platform_setting import PlatformSetting
+
 from app.schemas.resume import ResumeResponse
+
 from app.services.resume_parser import extract_resume_text
 from app.services.groq_skill_extractor import extract_skills_with_groq
 from app.services.groq_experience_extractor import extract_experience_with_groq
 from app.services.groq_education_extractor import extract_education_with_groq
 from app.services.groq_technology_extractor import extract_technologies_with_groq
+
 
 router = APIRouter(
     prefix="/api/resumes",
@@ -31,10 +36,6 @@ router = APIRouter(
 )
 
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "resumes"
-
-MAX_FILE_SIZE = 5 * 1024 * 1024
-
-ALLOWED_EXTENSIONS = {".pdf", ".docx"}
 
 
 def validate_resume(content: bytes, extension: str):
@@ -82,22 +83,50 @@ async def upload_resume(
             detail="Filename is required",
         )
 
+    platform_settings = db.query(PlatformSetting).filter(
+        PlatformSetting.id == 1
+    ).first()
+
+    if platform_settings:
+        max_file_size = (
+            platform_settings.max_resume_size_mb * 1024 * 1024
+        )
+
+        allowed_extensions = {
+            f".{extension.strip().lower().lstrip('.')}"
+            for extension in platform_settings.allowed_resume_extensions.split(",")
+            if extension.strip()
+        }
+
+    else:
+        max_file_size = 5 * 1024 * 1024
+        allowed_extensions = {".pdf", ".docx"}
+
     original_filename = file.filename.replace("\\", "/").split("/")[-1]
     extension = Path(original_filename).suffix.lower()
 
-    if extension not in ALLOWED_EXTENSIONS:
+    if extension not in allowed_extensions:
         raise HTTPException(
             status_code=400,
-            detail="Only PDF and DOCX files are allowed",
+            detail=(
+                "Unsupported file format. Allowed formats: "
+                + ", ".join(sorted(allowed_extensions))
+            ),
         )
 
-    content = await file.read(MAX_FILE_SIZE + 1)
+    content = await file.read(max_file_size + 1)
     await file.close()
 
-    if len(content) > MAX_FILE_SIZE:
+    if len(content) > max_file_size:
+        max_size_mb = (
+            platform_settings.max_resume_size_mb
+            if platform_settings
+            else 5
+        )
+
         raise HTTPException(
             status_code=413,
-            detail="Resume file must not exceed 5 MB",
+            detail=f"Resume file must not exceed {max_size_mb} MB",
         )
 
     validate_resume(content, extension)
@@ -211,6 +240,23 @@ def parse_resume(
         raise HTTPException(
             status_code=404,
             detail="Resume not found",
+        )
+
+    # Check administrator's AI extraction configuration
+    platform_settings = db.query(PlatformSetting).filter(
+        PlatformSetting.id == 1
+    ).first()
+
+    if (
+        platform_settings is not None
+        and not platform_settings.ai_resume_extraction_enabled
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "AI resume extraction is currently disabled "
+                "by the administrator."
+            ),
         )
 
     file_path = Path(resume.file_path).resolve()

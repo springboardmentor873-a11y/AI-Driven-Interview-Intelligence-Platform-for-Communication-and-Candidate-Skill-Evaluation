@@ -1,4 +1,7 @@
-
+import {
+  getCandidatePerformanceAnalytics,
+  type CandidatePerformanceAnalytics,
+} from "../services/interviewService";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -46,6 +49,24 @@ const JobSeekerDashboard = () => {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const [analytics, setAnalytics] =
+    useState<CandidatePerformanceAnalytics | null>(null);
+
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState("");
+
+  const loadAnalytics = async () => {
+    try {
+      setAnalyticsError("");
+      const data = await getCandidatePerformanceAnalytics();
+      setAnalytics(data);
+    } catch {
+      setAnalyticsError("Unable to load performance analytics.");
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
   const stats = [
     { title: "Applications", value: "0", icon: FileText },
     { title: "Saved Jobs", value: "0", icon: Bookmark },
@@ -66,6 +87,10 @@ const JobSeekerDashboard = () => {
 
   useEffect(() => {
     loadResumes();
+  }, []);
+
+  useEffect(() => {
+    loadAnalytics();
   }, []);
 
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -154,9 +179,7 @@ const JobSeekerDashboard = () => {
   return (
     <div className="min-h-screen bg-[#080d1a] text-white">
       <header className="flex items-center justify-between border-b border-white/10 px-6 py-5">
-        <h1 className="text-2xl font-bold text-cyan-400">
-          SmartHire AI
-        </h1>
+        <h1 className="text-2xl font-bold text-cyan-400">SmartHire AI</h1>
 
         <button
           onClick={logout}
@@ -253,6 +276,145 @@ const JobSeekerDashboard = () => {
           </div>
         </motion.section>
 
+        {/* Candidate Performance Analytics */}
+        <section className="mt-8 rounded-2xl border border-cyan-400/20 bg-white/5 p-7">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-3">
+                <BrainCircuit className="text-cyan-400" size={27} />
+                <h3 className="text-xl font-semibold">
+                  Performance Analytics
+                </h3>
+              </div>
+
+              <p className="mt-2 text-sm text-gray-400">
+                Track your performance across completed AI interviews.
+              </p>
+            </div>
+
+            <button
+              onClick={loadAnalytics}
+              disabled={analyticsLoading}
+              className="rounded-lg bg-cyan-500/10 px-4 py-2 text-sm text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              {analyticsLoading ? "Loading..." : "Refresh"}
+            </button>
+          </div>
+
+          {analyticsLoading ? (
+            <p className="mt-6 text-gray-400">
+              Loading performance analytics...
+            </p>
+          ) : analyticsError ? (
+            <p className="mt-6 text-sm text-red-400">{analyticsError}</p>
+          ) : !analytics || analytics.total_evaluated_interviews === 0 ? (
+            <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-6 text-center">
+              <p className="font-medium text-gray-300">
+                No evaluated interviews yet.
+              </p>
+              <p className="mt-2 text-sm text-gray-400">
+                Complete an AI mock interview to start tracking your
+                performance.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  {
+                    title: "Evaluated Interviews",
+                    value: analytics.total_evaluated_interviews,
+                  },
+                  {
+                    title: "Average Overall Score",
+                    value: analytics.average_overall_score,
+                  },
+                  {
+                    title: "Communication",
+                    value: analytics.average_communication_score,
+                  },
+                  {
+                    title: "Technical Relevance",
+                    value: analytics.average_technical_relevance_score,
+                  },
+                  {
+                    title: "Professionalism",
+                    value: analytics.average_professionalism_score,
+                  },
+                  {
+                    title: "Experimental Delivery Indicator",
+                    value: analytics.average_experimental_delivery_indicator,
+                  },
+                ].map((metric) => (
+                  <div
+                    key={metric.title}
+                    className="rounded-xl border border-white/10 bg-[#101a2e] p-5"
+                  >
+                    <p className="text-sm text-gray-400">{metric.title}</p>
+                    <h4 className="mt-3 text-2xl font-bold text-cyan-400">
+                      {metric.value === null
+                        ? "N/A"
+                        : metric.title === "Evaluated Interviews"
+                          ? metric.value
+                          : `${metric.value}/100`}
+                    </h4>
+                  </div>
+                ))}
+              </div>
+
+              {/* Fixed-height, internally scrollable score history.
+                  Reverse the API array so the most recent entry appears first
+                  when the API returns records in chronological order. */}
+              <div className="mt-8">
+                <h4 className="mb-4 text-lg font-semibold">
+                  Interview Score History
+                </h4>
+
+                <div className="max-h-80 space-y-4 overflow-y-auto overscroll-contain pr-2">
+                  {[...analytics.score_history].reverse().map((item) => (
+                    <div
+                      key={item.session_id}
+                      className="rounded-xl border border-white/10 bg-[#101a2e] p-5"
+                    >
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-cyan-300">
+                            {item.interview_type} - {item.domain}
+                          </p>
+
+                          <p className="mt-1 text-xs text-gray-400">
+                            {item.date
+                              ? new Date(item.date).toLocaleDateString()
+                              : "Date unavailable"}
+                          </p>
+                        </div>
+
+                        <p className="text-lg font-bold text-white">
+                          {item.overall_score === null
+                            ? "N/A"
+                            : `${item.overall_score}/100`}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-cyan-400"
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(100, item.overall_score ?? 0)
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+
         {/* Resume Management */}
         <section className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-7">
           <div className="flex items-center gap-3">
@@ -288,9 +450,7 @@ const JobSeekerDashboard = () => {
             <p className="mt-4 text-sm text-green-400">{message}</p>
           )}
 
-          {error && (
-            <p className="mt-4 text-sm text-red-400">{error}</p>
-          )}
+          {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
 
           <div className="mt-6">
             <h4 className="mb-4 font-semibold">Uploaded Resumes</h4>
@@ -307,7 +467,10 @@ const JobSeekerDashboard = () => {
                     className="flex flex-col justify-between gap-4 rounded-xl border border-white/10 bg-white/5 p-4 sm:flex-row sm:items-center"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <FileText className="shrink-0 text-cyan-400" size={24} />
+                      <FileText
+                        className="shrink-0 text-cyan-400"
+                        size={24}
+                      />
 
                       <div className="min-w-0">
                         <p className="truncate font-medium">
@@ -329,7 +492,10 @@ const JobSeekerDashboard = () => {
                       >
                         {parsingResumeId === resume.id ? (
                           <>
-                            <LoaderCircle size={16} className="animate-spin" />
+                            <LoaderCircle
+                              size={16}
+                              className="animate-spin"
+                            />
                             Analyzing...
                           </>
                         ) : (

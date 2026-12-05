@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -8,21 +9,34 @@ from app.db.database import engine, Base
 from app.models.user import User
 from app.models.email_otp import EmailOTP
 from app.models.resume import Resume
-from app.models.interview import InterviewSession, InterviewAnswer
+from app.models.activity_log import ActivityLog
+from app.models.platform_setting import PlatformSetting
 
-# Import authentication router
+from app.models.interview import InterviewSession, InterviewAnswer
+from app.models.interview_evaluation import InterviewEvaluation
+from app.models.interview_recording import InterviewRecording
+from app.models.recruiter_candidate_assignment import (
+    RecruiterCandidateAssignment,
+)
+
+from app.models.interview_template import InterviewTemplate
+
+
+# Import routers
 from app.routes.auth import router as auth_router
 from app.routes.resumes import router as resumes_router
 from app.routes.interviews import router as interviews_router
-
-
+from app.routes.speech import router as speech_router
+from app.routes.recordings import router as recordings_router
+from app.routes.emotion import router as emotion_router
+from app.routes.admin import router as admin_router
+from app.routes.interview_templates import router as interview_templates_router
 
 app = FastAPI(
     title="SmartHire AI",
     description="AI-powered recruitment platform",
     version="1.0.0"
 )
-
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,10 +55,15 @@ def create_database_tables():
     Base.metadata.create_all(bind=engine)
 
 
-# Register authentication router
+# Register routers
 app.include_router(auth_router)
 app.include_router(resumes_router)
 app.include_router(interviews_router)
+app.include_router(speech_router)
+app.include_router(recordings_router)
+app.include_router(emotion_router)
+app.include_router(admin_router)
+app.include_router(interview_templates_router)
 
 
 @app.get("/")
