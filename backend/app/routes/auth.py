@@ -96,15 +96,27 @@ async def register_user(
 
     db.add(new_otp)
 
-    try:
-        await send_otp_email(email, otp)
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to complete registration or send verification email."
-        )
+   stage = "OTP email sending"
+
+try:
+    await send_otp_email(email, otp)
+
+    stage = "Database commit"
+    db.commit()
+
+except Exception as exc:
+    print(
+        f"REGISTRATION FAILURE during {stage}: "
+        f"{type(exc).__name__}",
+        flush=True
+    )
+
+    db.rollback()
+
+    raise HTTPException(
+        status_code=503,
+        detail="Unable to complete registration or send verification email."
+    )
 
     return {
         "message": "Registration successful. Please verify your email."
