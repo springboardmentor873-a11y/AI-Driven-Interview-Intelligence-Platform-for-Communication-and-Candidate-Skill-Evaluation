@@ -96,32 +96,31 @@ async def register_user(
 
     db.add(new_otp)
 
-   stage = "OTP email sending"
+    stage = "OTP email sending"
 
-try:
-    await send_otp_email(email, otp)
+    try:
+        await send_otp_email(email, otp)
 
-    stage = "Database commit"
-    db.commit()
+        stage = "Database commit"
+        db.commit()
 
-except Exception as exc:
-    print(
-        f"REGISTRATION FAILURE during {stage}: "
-        f"{type(exc).__name__}",
-        flush=True
-    )
+    except Exception as exc:
+        print(
+            f"REGISTRATION FAILURE during {stage}: "
+            f"{type(exc).__name__}",
+            flush=True
+        )
 
-    db.rollback()
+        db.rollback()
 
-    raise HTTPException(
-        status_code=503,
-        detail="Unable to complete registration or send verification email."
-    )
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to complete registration or send verification email."
+        )
 
     return {
         "message": "Registration successful. Please verify your email."
     }
-
 
 # EMAIL OTP VERIFICATION
 @router.post(
