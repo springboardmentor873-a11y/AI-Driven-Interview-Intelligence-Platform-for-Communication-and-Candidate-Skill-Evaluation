@@ -45,3 +45,4 @@ pypdf==7.0.1
 python-docx==1.2.0
 google-genai==2.34.0
 deepface==0.0.105
+groq
