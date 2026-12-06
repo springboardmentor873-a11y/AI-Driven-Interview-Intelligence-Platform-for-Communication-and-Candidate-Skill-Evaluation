@@ -150,6 +150,18 @@ class AnswerEvaluationOutput(BaseModel):
     improvement_suggestions: list[str]
 
 
+class AssessmentFeedbackOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    strengths: list[str]
+    weaknesses: list[str]
+    communication_suggestions: list[str]
+    technical_suggestions: list[str]
+    confidence_recommendations: list[str]
+    practice_recommendations: list[str]
+    learning_resources: list[str]
+
+
 _GEMINI_503_MAX_ATTEMPTS = 3
 _GEMINI_503_INITIAL_DELAY_SECONDS = 1
 
@@ -1459,10 +1471,90 @@ def evaluate_interview_answer(
             "of candidate ability."
         )
         return result
-
     result = _with_fallback(
         provider_call,
         lambda: _local_evaluation(safe_answer, expected_criteria),
         local_only=local_only,
     )
     return result
+
+
+def generate_assessment_feedback(
+    *,
+    interview,
+    assessment,
+    missing_data=(),
+    local_only=False,
+):
+    answers = []
+    for answer in interview.questions.select_related("answer").all():
+        if hasattr(answer, "answer"):
+            answers.append(
+                redact_candidate_text(answer.answer.answer_text)[:4000]
+            )
+
+    prompt = (
+        "Generate interview practice feedback from the supplied assessment "
+        "metrics and candidate answers. Use only observable evidence. Do not "
+        "claim actual emotion, confidence, personality, identity, or "
+        "pronunciation facts. Confidence recommendations must describe camera "
+        "tracking indicators only. Return structured JSON only.\n\n"
+        f"Assessment: {assessment}\n"
+        f"Unavailable categories: {list(missing_data)}\n"
+        f"Candidate answers:\n" + "\n\n".join(answers[:10])
+    )
+
+    def provider_call():
+        output = _request_structured(prompt, AssessmentFeedbackOutput)
+        result = output.model_dump()
+        for field in (
+            "strengths",
+            "weaknesses",
+            "communication_suggestions",
+            "technical_suggestions",
+            "confidence_recommendations",
+            "practice_recommendations",
+            "learning_resources",
+        ):
+            result[field] = _clean_strings(
+                result[field],
+                max_items=10,
+                max_length=300,
+            )
+        result["source"] = "gemini"
+        result["disclaimer"] = (
+            "Practice feedback only; behavioral indicators are not "
+            "definitive psychological or ability assessments."
+        )
+        return result
+
+    fallback = {
+        "strengths": ["Interview answers and available metrics were assessed."],
+        "weaknesses": ["Improve answer specificity and use measurable examples."],
+        "communication_suggestions": [
+            "Practice concise answers and reduce repeated filler words."
+        ],
+        "technical_suggestions": [
+            "Explain technical decisions and trade-offs with specific examples."
+        ],
+        "confidence_recommendations": [
+            "Maintain steady camera-facing posture during practice interviews."
+        ],
+        "practice_recommendations": [
+            "Repeat the interview and review every submitted answer."
+        ],
+        "learning_resources": [
+            "STAR method",
+            "Technical interview communication",
+            "Speaking pace practice",
+        ],
+        "source": "fallback",
+        "disclaimer": (
+            "Deterministic practice feedback based on available response data."
+        ),
+    }
+    return _with_fallback(
+        provider_call,
+        lambda: fallback,
+        local_only=local_only,
+    )

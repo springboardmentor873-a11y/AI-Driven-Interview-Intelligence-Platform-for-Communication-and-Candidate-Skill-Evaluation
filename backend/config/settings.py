@@ -21,6 +21,11 @@ AI_DETERMINISTIC_FALLBACK = os.getenv(
     "AI_DETERMINISTIC_FALLBACK",
     "True" if DEBUG else "False",
 ).lower() in {"true", "1", "yes"}
+SPEECH_TRANSCRIPTION_PROVIDER = os.getenv(
+    "SPEECH_TRANSCRIPTION_PROVIDER",
+    "unavailable",
+).strip().lower()
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
 ALLOWED_HOSTS = [
     host.strip()

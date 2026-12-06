@@ -76,6 +76,16 @@ function jsonResponse(data, status = 200) {
   return {
     ok: status >= 200 && status < 300,
     status,
+    headers: {
+      get: (name) => {
+        const headers = {
+          "Content-Type": "video/mp4",
+          "Content-Disposition":
+            'attachment; filename="smarthire-test.mp4"',
+        };
+        return headers[name] || null;
+      },
+    },
     json: async () => data,
     blob: async () => new Blob(["synthetic response"], { type: "video/webm" }),
   };
@@ -88,6 +98,11 @@ function apiFetch(url, options = {}) {
   if (path === "/auth/login/" && method === "POST") {
     return Promise.resolve(
       jsonResponse({ access: "access-token", refresh: "refresh-token" }),
+    );
+  }
+  if (path === "/auth/token/refresh/" && method === "POST") {
+    return Promise.resolve(
+      jsonResponse({ access: "refreshed-access-token" }),
     );
   }
   if (path === "/auth/profile/") {
@@ -185,6 +200,27 @@ function apiFetch(url, options = {}) {
     path === `/interviews/${apiState.interview?.id}/recording/download/`
   ) {
     return Promise.resolve(jsonResponse({ recording: true }));
+  }
+  if (
+    path === `/interviews/${apiState.interview?.id}/assessment/`
+  ) {
+    return Promise.resolve(
+      jsonResponse({
+        transcript: null,
+        communication_metrics: [],
+        behavioral_metrics: null,
+        assessment: {
+          communication_score: null,
+          confidence_score: null,
+          technical_score: 80,
+          professionalism_score: 90,
+          overall_score: null,
+          rating: "",
+          missing_data: ["communication", "confidence"],
+        },
+        feedback: null,
+      }),
+    );
   }
   if (
     path === `/auth/resumes/${apiState.resume?.id}/extract-skills/` &&
@@ -473,6 +509,20 @@ describe("candidate milestone two workflow", () => {
           await screen.findByText(`Question ${index + 2} of 3`),
         ).toBeInTheDocument();
       }
+      if (index === 0) {
+        await user.click(
+          screen.getByRole("button", { name: "Previous question" }),
+        );
+        expect(
+          screen.getByText(
+            "You are reviewing a previously answered question.",
+          ),
+        ).toBeInTheDocument();
+        await user.click(
+          screen.getByRole("button", { name: "Next question" }),
+        );
+        expect(await screen.findByText("Question 2 of 3")).toBeInTheDocument();
+      }
     }
 
     expect(
@@ -486,8 +536,8 @@ describe("candidate milestone two workflow", () => {
     ]);
     expect(apiState.interview.status).toBe("COMPLETED");
     expect(
-      await screen.findByRole("alert"),
-    ).toHaveTextContent("Recording upload failed.");
+      await screen.findByText("Recording upload failed."),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Retry recording upload" }),
     ).toBeInTheDocument();
@@ -516,13 +566,18 @@ describe("candidate milestone two workflow", () => {
     expect(player).toHaveAttribute("controls");
     expect(player).toHaveAttribute("src", "blob:smarthire-test");
 
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
     await user.click(
       screen.getByRole("button", { name: "Download interview recording" }),
     );
-    await waitFor(() => expect(clickSpy).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "/interviews/71/recording/download/?download=1",
+        ),
+        expect.any(Object),
+      ),
+    );
+    expect(URL.createObjectURL).toHaveBeenCalled();
   });
 
   it("reports camera permission denial and still allows local interview answers", async () => {
@@ -555,6 +610,59 @@ describe("candidate milestone two workflow", () => {
     expect(apiState.answerPayloads[0].ai_consent).toBe(false);
   });
 
+  it("refreshes an expired access token and retries answer submission once", async () => {
+    const user = userEvent.setup();
+    apiState.resume = makeResume({
+      id: 21,
+      extracted_skills: ["C++"],
+      skills_extracted_at: "2026-11-20T12:00:00Z",
+    });
+    apiState.resumes = [apiState.resume];
+    setMediaDevices();
+    await signIn(user);
+
+    await user.selectOptions(screen.getByLabelText("Resume"), "21");
+    await user.click(
+      screen.getByRole("button", { name: "Generate interview" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Start interview" }),
+    );
+
+    let answerAttempts = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
+      const path = new URL(url).pathname.replace(/^\/api/, "");
+      if (path === "/auth/token/refresh/") {
+        return jsonResponse({ access: "refreshed-access-token" });
+      }
+      if (path.includes("/answer/")) {
+        answerAttempts += 1;
+        if (answerAttempts === 1) {
+          return jsonResponse(
+            { detail: "Given token not valid for any token type" },
+            401,
+          );
+        }
+        return jsonResponse(
+          { answer_text: "Synthetic retry answer", evaluation_source: "fallback" },
+          201,
+        );
+      }
+      return apiFetch(url, options);
+    }));
+
+    await user.type(
+      screen.getByLabelText("Your answer"),
+      "Synthetic retry answer",
+    );
+    await user.click(screen.getByRole("button", { name: "Submit answer" }));
+
+    await waitFor(() => expect(answerAttempts).toBe(2));
+    expect(sessionStorage.getItem("smarthire.access")).toBe(
+      "refreshed-access-token",
+    );
+  });
+
   it("does not start a recording when the browser supplies no microphone track", async () => {
     const user = userEvent.setup();
     apiState.resume = makeResume({
@@ -580,6 +688,48 @@ describe("candidate milestone two workflow", () => {
     expect(screen.queryByText("Recording")).not.toBeInTheDocument();
     expect(MockMediaRecorder.instances).toHaveLength(0);
     expect(tracks[0].stop).toHaveBeenCalled();
+  });
+
+  it("logs out safely without active media references", async () => {
+    const user = userEvent.setup();
+    await signIn(user);
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome back." }),
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem("smarthire.access")).toBeNull();
+  });
+
+  it("logs out safely and stops active recording tracks", async () => {
+    const user = userEvent.setup();
+    const { tracks } = setMediaDevices();
+    apiState.resume = makeResume({
+      id: 21,
+      extracted_skills: ["Python"],
+      skills_extracted_at: "2026-11-20T12:00:00Z",
+    });
+    apiState.resumes = [apiState.resume];
+    await signIn(user);
+    await user.selectOptions(screen.getByLabelText("Resume"), "21");
+    await user.click(
+      screen.getByRole("button", { name: "Generate interview" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Start interview" }),
+    );
+    expect(await screen.findByText("Recording")).toBeInTheDocument();
+
+    const signOut = screen.getByRole("button", { name: "Sign out" });
+    await user.click(signOut);
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome back." }),
+    ).toBeInTheDocument();
+    tracks.forEach((track) => {
+      expect(track.stop).toHaveBeenCalled();
+    });
   });
 
   it("shows login and resume upload errors", async () => {

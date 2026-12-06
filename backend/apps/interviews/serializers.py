@@ -2,7 +2,16 @@ from rest_framework import serializers
 
 from apps.accounts.models import Resume
 
-from .models import Answer, Interview, Question
+from .models import (
+    Answer,
+    AssessmentFeedback,
+    BehavioralMetrics,
+    CommunicationMetrics,
+    Interview,
+    InterviewAssessment,
+    InterviewTranscript,
+    Question,
+)
 
 
 class InterviewSerializer(serializers.ModelSerializer):
@@ -162,3 +171,105 @@ class QuestionSerializer(serializers.ModelSerializer):
         if not hasattr(question, "answer"):
             return None
         return AnswerSerializer(question.answer).data
+
+
+class InterviewTranscriptSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InterviewTranscript
+        fields = [
+            "id",
+            "interview",
+            "answer",
+            "text",
+            "language",
+            "status",
+            "provider",
+            "error_message",
+            "duration_seconds",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class CommunicationMetricsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CommunicationMetrics
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "answer",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class BehavioralMetricsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BehavioralMetrics
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "interview",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class BehavioralTelemetrySerializer(serializers.Serializer):
+    face_visible_percentage = serializers.FloatField(min_value=0, max_value=100)
+    eye_contact_percentage = serializers.FloatField(min_value=0, max_value=100)
+    facial_engagement_percentage = serializers.FloatField(
+        min_value=0,
+        max_value=100,
+    )
+    attention_percentage = serializers.FloatField(min_value=0, max_value=100)
+    face_detected_samples = serializers.IntegerField(min_value=0)
+    multiple_face_samples = serializers.IntegerField(min_value=0)
+    poor_lighting_samples = serializers.IntegerField(min_value=0)
+    response_hesitation_seconds = serializers.FloatField(
+        min_value=0,
+        required=False,
+        allow_null=True,
+    )
+    tracking_status = serializers.CharField(
+        max_length=30,
+        required=False,
+        default="AVAILABLE",
+    )
+    observations = serializers.JSONField(required=False, default=dict)
+
+
+class InterviewAssessmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InterviewAssessment
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "interview",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class AssessmentFeedbackSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AssessmentFeedback
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "interview",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class InterviewAssessmentDetailSerializer(serializers.Serializer):
+    transcript = InterviewTranscriptSerializer(read_only=True)
+    communication_metrics = CommunicationMetricsSerializer(
+        many=True,
+        read_only=True,
+    )
+    behavioral_metrics = BehavioralMetricsSerializer(read_only=True)
+    assessment = InterviewAssessmentSerializer(read_only=True)
+    feedback = AssessmentFeedbackSerializer(read_only=True)

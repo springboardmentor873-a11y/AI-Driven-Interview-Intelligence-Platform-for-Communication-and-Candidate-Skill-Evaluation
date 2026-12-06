@@ -128,6 +128,35 @@ class AccountAuthenticationTests(TestCase):
         self.assertEqual(profile_response.status_code, 200)
         self.assertEqual(profile_response.data["role"], User.Role.CANDIDATE)
 
+    def test_refresh_token_returns_new_access_token(self):
+        user = User.objects.create_user(
+            username="refresh-candidate",
+            email="refresh@example.com",
+            password="StrongPass123!",
+        )
+        login_response = self.client.post(
+            "/api/auth/login/",
+            {
+                "username": "refresh-candidate",
+                "password": "StrongPass123!",
+            },
+            format="json",
+        )
+        refresh_response = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": login_response.data["refresh"]},
+            format="json",
+        )
+
+        self.assertEqual(refresh_response.status_code, 200)
+        self.assertIn("access", refresh_response.data)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {refresh_response.data['access']}"
+        )
+        profile_response = self.client.get("/api/auth/profile/")
+        self.assertEqual(profile_response.status_code, 200)
+        self.assertEqual(profile_response.data["id"], user.id)
+
     def test_profile_rejects_anonymous_requests(self):
         response = self.client.get("/api/auth/profile/")
 

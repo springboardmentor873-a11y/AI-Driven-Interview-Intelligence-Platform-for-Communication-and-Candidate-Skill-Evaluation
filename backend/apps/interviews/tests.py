@@ -23,7 +23,16 @@ from apps.ai_services import (
     generate_interview_questions,
     redact_candidate_text,
 )
-from .models import Answer, Interview
+from .models import (
+    Answer,
+    BehavioralMetrics,
+    Interview,
+)
+from .assessment_service import (
+    analyze_communication,
+    calculate_communication_score,
+    recompute_assessment,
+)
 
 User = get_user_model()
 RECORDING_FIXTURE = (
@@ -1202,6 +1211,40 @@ class CandidateInterviewAccessTests(TestCase):
             mp4_bytes,
         )
 
+    def test_recording_playback_supports_byte_range(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        mp4_bytes = (
+            b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2"
+            b"recording-payload"
+        )
+        interview.recording.save(
+            "range-test.mp4",
+            SimpleUploadedFile(
+                "range-test.mp4",
+                mp4_bytes,
+                content_type="video/mp4",
+            ),
+        )
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.get(
+            f"/api/interviews/{interview.pk}/recording/download/"
+            "?download=0",
+            HTTP_RANGE="bytes=8-15",
+        )
+
+        self.assertEqual(response.status_code, 206)
+        self.assertTrue(
+            response["Content-Range"].startswith("bytes 8-15/")
+        )
+        self.assertEqual(
+            response.content,
+            mp4_bytes[8:16],
+        )
+
     def test_failed_recording_replacement_preserves_existing_file(self):
         interview = self.candidate.interviews.create(
             interview_type="BEHAVIORAL",
@@ -1362,4 +1405,227 @@ class CandidateInterviewAccessTests(TestCase):
         allowed_candidates = self.client.get("/api/interviews/recruiter/candidates/")
         self.assertEqual(allowed_candidates.status_code, 200)
         self.assertIsInstance(allowed_candidates.data, list)
+
+    def test_m3_communication_metrics_detect_fillers_pace_and_completeness(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="IN_PROGRESS",
+            total_questions=1,
+        )
+        question = interview.questions.create(
+            question_text="Explain REST API pagination.",
+            expected_criteria=["pagination", "REST", "cursor"],
+            order=1,
+        )
+        answer = Answer.objects.create(
+            question=question,
+            answer_text=(
+                "I would use REST pagination with a cursor. Um, basically "
+                "it helps clients retrieve smaller result sets."
+            ),
+            evaluation={
+                "correctness": {"score": 4, "feedback": "Good."},
+                "relevance": {"score": 4, "feedback": "Relevant."},
+                "completeness": {"score": 4, "feedback": "Complete."},
+            },
+        )
+
+        metrics = analyze_communication(answer, duration_seconds=30)
+        self.assertEqual(metrics["filler_word_count"], 2)
+        self.assertGreater(metrics["words_per_minute"], 0)
+        self.assertGreaterEqual(metrics["speech_clarity"], 0)
+        self.assertLessEqual(metrics["speech_clarity"], 100)
+        self.assertFalse(metrics["pronunciation_supported"])
+
+    def test_m3_behavioral_api_and_weighted_assessment_are_transparent(self):
+        interview = self.candidate.interviews.create(
+            interview_type="BEHAVIORAL",
+            status="COMPLETED",
+            total_questions=1,
+        )
+        question = interview.questions.create(
+            question_text="Describe a team challenge.",
+            expected_criteria=["STAR", "team", "outcome"],
+            order=1,
+        )
+        answer = Answer.objects.create(
+            question=question,
+            answer_text=(
+                "I identified the team issue, explained the trade-offs, "
+                "and delivered a measurable outcome."
+            ),
+            evaluation={
+                "correctness": {"score": 4, "feedback": "Good."},
+                "relevance": {"score": 4, "feedback": "Relevant."},
+                "completeness": {"score": 4, "feedback": "Complete."},
+            },
+        )
+        analyze_communication(answer, duration_seconds=60)
+        self.client.force_authenticate(self.candidate)
+        response = self.client.post(
+            f"/api/interviews/{interview.pk}/behavioral/",
+            {
+                "face_visible_percentage": 90,
+                "eye_contact_percentage": 75,
+                "facial_engagement_percentage": 80,
+                "attention_percentage": 85,
+                "face_detected_samples": 18,
+                "multiple_face_samples": 1,
+                "poor_lighting_samples": 2,
+                "response_hesitation_seconds": 3,
+                "tracking_status": "AVAILABLE",
+                "observations": {"source": "synthetic_test"},
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            BehavioralMetrics.objects.filter(interview=interview).exists()
+        )
+
+        assessment = recompute_assessment(interview, ai_consent=False)
+        self.assertGreaterEqual(assessment.communication_score, 0)
+        self.assertLessEqual(assessment.communication_score, 100)
+        self.assertGreaterEqual(assessment.confidence_score, 0)
+        self.assertLessEqual(assessment.confidence_score, 100)
+        self.assertIsNotNone(assessment.overall_score)
+        self.assertIn(
+            assessment.rating,
+            ["Excellent", "Good", "Average", "Needs Improvement", "Poor"],
+        )
+
+    def test_m3_transcript_is_unavailable_when_no_recording_exists(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.candidate)
+        response = self.client.post(
+            f"/api/interviews/{interview.pk}/transcript/",
+            {},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], "UNAVAILABLE")
+        self.assertIn("No interview recording", response.data["error_message"])
+
+    def test_m3_assessment_and_behavioral_data_are_candidate_isolated(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        recompute_assessment(interview, ai_consent=False)
+        self.client.force_authenticate(self.other_candidate)
+        forbidden = self.client.get(
+            f"/api/interviews/{interview.pk}/assessment/"
+        )
+        self.assertEqual(forbidden.status_code, 403)
+        forbidden_behavior = self.client.post(
+            f"/api/interviews/{interview.pk}/behavioral/",
+            {
+                "face_visible_percentage": 50,
+                "eye_contact_percentage": 50,
+                "facial_engagement_percentage": 50,
+                "attention_percentage": 50,
+                "face_detected_samples": 1,
+                "multiple_face_samples": 0,
+                "poor_lighting_samples": 0,
+            },
+            format="json",
+        )
+        self.assertEqual(forbidden_behavior.status_code, 404)
+
+    def test_answer_submission_succeeds_when_assessment_recomputation_raises(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="IN_PROGRESS",
+            total_questions=1,
+        )
+        question = interview.questions.create(
+            question_text="Explain REST.",
+            expected_criteria=["resources", "methods"],
+            order=1,
+        )
+        self.client.force_authenticate(self.candidate)
+
+        with patch(
+            "apps.interviews.views.recompute_assessment",
+            side_effect=RuntimeError("synthetic recomputation failure"),
+        ):
+            response = self.client.post(
+                f"/api/interviews/questions/{question.pk}/answer/",
+                {"answer_text": "REST uses resources and HTTP methods."},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(
+            Answer.objects.filter(question=question).exists()
+        )
+
+    def test_completed_interview_assessment_returns_missing_data_not_500(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+            total_questions=1,
+        )
+        interview.questions.create(
+            question_text="Explain REST.",
+            expected_criteria=["resources", "methods"],
+            order=1,
+        )
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.get(
+            f"/api/interviews/{interview.pk}/assessment/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("assessment", response.data)
+        self.assertIn("communication_metrics", response.data)
+        self.assertIn("behavioral_metrics", response.data)
+
+    def test_incomplete_interview_assessment_is_available(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="IN_PROGRESS",
+            total_questions=1,
+        )
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.get(
+            f"/api/interviews/{interview.pk}/assessment/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("assessment", response.data)
+
+    def test_missing_recording_download_returns_404_not_500(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.get(
+            f"/api/interviews/{interview.pk}/recording/download/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("no recording", str(response.data).lower())
+
+    def test_missing_recording_file_returns_404_not_500(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.name = "interviews/file-that-does-not-exist.webm"
+        interview.save(update_fields=["recording"])
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.get(
+            f"/api/interviews/{interview.pk}/recording/download/"
+        )
+
+        self.assertEqual(response.status_code, 404)
 

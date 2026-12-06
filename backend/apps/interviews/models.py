@@ -178,6 +178,120 @@ class Answer(models.Model):
         auto_now_add=True,
     )
 
+
+class InterviewTranscript(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        COMPLETED = "COMPLETED", "Completed"
+        FAILED = "FAILED", "Failed"
+        UNAVAILABLE = "UNAVAILABLE", "Unavailable"
+
+    interview = models.ForeignKey(
+        Interview,
+        on_delete=models.CASCADE,
+        related_name="transcripts",
+    )
+    answer = models.OneToOneField(
+        Answer,
+        on_delete=models.CASCADE,
+        related_name="transcript",
+        null=True,
+        blank=True,
+    )
+    text = models.TextField(blank=True, default="")
+    language = models.CharField(max_length=20, blank=True, default="")
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    provider = models.CharField(max_length=40, blank=True, default="")
+    error_message = models.TextField(blank=True, default="")
+    duration_seconds = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class CommunicationMetrics(models.Model):
+    answer = models.OneToOneField(
+        Answer,
+        on_delete=models.CASCADE,
+        related_name="communication_metrics",
+    )
+    word_count = models.PositiveIntegerField(default=0)
+    words_per_minute = models.FloatField(null=True, blank=True)
+    filler_word_count = models.PositiveIntegerField(default=0)
+    filler_word_rate = models.FloatField(default=0)
+    grammar_issue_count = models.PositiveIntegerField(default=0)
+    response_completeness = models.FloatField(null=True, blank=True)
+    speech_clarity = models.FloatField(null=True, blank=True)
+    pronunciation_supported = models.BooleanField(default=False)
+    pronunciation_score = models.FloatField(null=True, blank=True)
+    response_duration_seconds = models.FloatField(null=True, blank=True)
+    metrics = models.JSONField(blank=True, default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class BehavioralMetrics(models.Model):
+    interview = models.OneToOneField(
+        Interview,
+        on_delete=models.CASCADE,
+        related_name="behavioral_metrics",
+    )
+    face_visible_percentage = models.FloatField(null=True, blank=True)
+    eye_contact_percentage = models.FloatField(null=True, blank=True)
+    facial_engagement_percentage = models.FloatField(null=True, blank=True)
+    attention_percentage = models.FloatField(null=True, blank=True)
+    face_detected_samples = models.PositiveIntegerField(default=0)
+    multiple_face_samples = models.PositiveIntegerField(default=0)
+    poor_lighting_samples = models.PositiveIntegerField(default=0)
+    response_hesitation_seconds = models.FloatField(null=True, blank=True)
+    tracking_status = models.CharField(max_length=30, default="UNAVAILABLE")
+    observations = models.JSONField(blank=True, default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class InterviewAssessment(models.Model):
+    interview = models.OneToOneField(
+        Interview,
+        on_delete=models.CASCADE,
+        related_name="assessment",
+    )
+    communication_score = models.FloatField(null=True, blank=True)
+    confidence_score = models.FloatField(null=True, blank=True)
+    technical_score = models.FloatField(null=True, blank=True)
+    professionalism_score = models.FloatField(null=True, blank=True)
+    overall_score = models.FloatField(null=True, blank=True)
+    rating = models.CharField(max_length=30, blank=True, default="")
+    missing_data = models.JSONField(blank=True, default=list)
+    category_details = models.JSONField(blank=True, default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class AssessmentFeedback(models.Model):
+    interview = models.OneToOneField(
+        Interview,
+        on_delete=models.CASCADE,
+        related_name="assessment_feedback",
+    )
+    strengths = models.JSONField(blank=True, default=list)
+    weaknesses = models.JSONField(blank=True, default=list)
+    communication_suggestions = models.JSONField(blank=True, default=list)
+    technical_suggestions = models.JSONField(blank=True, default=list)
+    confidence_recommendations = models.JSONField(blank=True, default=list)
+    practice_recommendations = models.JSONField(blank=True, default=list)
+    learning_resources = models.JSONField(blank=True, default=list)
+    source = models.CharField(max_length=16, blank=True, default="deterministic")
+    disclaimer = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
     def __str__(self):
         return f"Answer for Question {self.question.order}"
 

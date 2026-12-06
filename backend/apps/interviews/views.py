@@ -1,11 +1,15 @@
+import re
 from pathlib import Path
 
+import logging
+
 from django.db import IntegrityError, transaction
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics
-from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,14 +23,27 @@ from apps.ai_services import (
     generate_interview_questions,
 )
 from .domains import DOMAIN_PROFILES
-from .models import Answer, Interview, Question
+from .assessment_service import analyze_communication, recompute_assessment
+from .models import (
+    Answer,
+    BehavioralMetrics,
+    CommunicationMetrics,
+    Interview,
+    InterviewTranscript,
+    Question,
+)
 from .serializers import (
     AnswerSerializer,
+    BehavioralTelemetrySerializer,
+    InterviewAssessmentSerializer,
+    InterviewTranscriptSerializer,
     InterviewGenerationSerializer,
     InterviewSerializer,
     QuestionSerializer,
 )
 from .templates_service import INTERVIEW_TEMPLATES
+
+logger = logging.getLogger(__name__)
 
 _RECORDING_EXTENSIONS = {
     "video/webm": ".webm",
@@ -407,15 +424,68 @@ class InterviewRecordingDownloadView(APIView):
             raise ValidationError("This interview has no recording.")
         filename = Path(interview.recording.name).name
         extension = Path(filename).suffix.lower()
-        return FileResponse(
-            interview.recording.open("rb"),
-            as_attachment=True,
-            filename=filename,
-            content_type=_RECORDING_CONTENT_TYPES.get(
-                extension,
-                "application/octet-stream",
-            ),
+        try:
+            if not interview.recording.storage.exists(
+                interview.recording.name
+            ):
+                raise NotFound("The interview recording file is not available.")
+            recording_file = interview.recording.open("rb")
+        except NotFound:
+            raise
+        except (FileNotFoundError, OSError):
+            raise NotFound("The interview recording file is not available.")
+
+        content_type = _RECORDING_CONTENT_TYPES.get(
+            extension,
+            "application/octet-stream",
         )
+        try:
+            size = recording_file.size
+        except AttributeError:
+            recording_file.seek(0, 2)
+            size = recording_file.tell()
+            recording_file.seek(0)
+
+        is_download = request.query_params.get("download") != "0"
+        byte_range = request.headers.get("Range")
+        if not is_download and byte_range:
+            match = re.match(r"bytes=(\d*)-(\d*)", byte_range)
+            if match:
+                start_text, end_text = match.groups()
+                try:
+                    start = int(start_text) if start_text else 0
+                    end = int(end_text) if end_text else size - 1
+                    end = min(end, size - 1)
+                    if start > end or start >= size:
+                        response = HttpResponse(status=416)
+                        response["Content-Range"] = f"bytes */{size}"
+                        recording_file.close()
+                        return response
+                    length = end - start + 1
+                    recording_file.seek(start)
+                    chunk = recording_file.read(length)
+                    recording_file.close()
+                    response = HttpResponse(chunk, status=206, content_type=content_type)
+                    response["Content-Range"] = (
+                        f"bytes {start}-{end}/{size}"
+                    )
+                    response["Content-Length"] = str(length)
+                    response["Accept-Ranges"] = "bytes"
+                    response["Cache-Control"] = "private, no-store"
+                    return response
+                except (TypeError, ValueError, OSError):
+                    recording_file.seek(0)
+
+        response = FileResponse(
+            recording_file,
+            as_attachment=is_download,
+            filename=filename,
+            content_type=content_type,
+        )
+        response["Accept-Ranges"] = "bytes"
+        response["Cache-Control"] = "private, no-store"
+        response["Content-Length"] = str(size)
+        return response
 
 
 class QuestionListCreateView(generics.ListCreateAPIView):
@@ -590,7 +660,235 @@ class AnswerCreateView(generics.CreateAPIView):
                 "The time limit for this interview session has expired."
             )
 
+        duration_seconds = _elapsed_seconds(
+            request.data.get("response_duration_seconds")
+        )
+        if answer is not None:
+            try:
+                if duration_seconds is not None:
+                    analyze_communication(
+                        answer,
+                        duration_seconds=duration_seconds,
+                    )
+                else:
+                    analyze_communication(answer)
+                recompute_assessment(
+                    interview,
+                    ai_consent=ai_consent,
+                )
+            except Exception as exc:
+                logger.exception(
+                    "Post-save assessment recomputation failed for "
+                    "answer %s in interview %s",
+                    answer.pk,
+                    interview.pk,
+                )
+
         return Response(AnswerSerializer(answer).data, status=201)
+
+
+class InterviewTranscriptView(APIView):
+    permission_classes = [IsCandidate]
+
+    def post(self, request, pk):
+        interview = get_object_or_404(
+            Interview,
+            pk=pk,
+            candidate=request.user,
+        )
+        answer = None
+        answer_id = request.data.get("answer")
+        if answer_id is not None:
+            answer = get_object_or_404(
+                Answer,
+                pk=answer_id,
+                question__interview=interview,
+            )
+        from .transcription_service import transcribe_interview_recording
+
+        transcript = transcribe_interview_recording(
+            interview=interview,
+            answer=answer,
+        )
+        return Response(
+            InterviewTranscriptSerializer(transcript).data,
+            status=200 if transcript.status == "COMPLETED" else 202,
+        )
+
+    def get(self, request, pk):
+        interview = get_object_or_404(
+            Interview,
+            pk=pk,
+            candidate=request.user,
+        )
+        transcript = interview.transcripts.order_by("-created_at").first()
+        if transcript is None:
+            return Response(
+                {"detail": "No transcription has been requested."},
+                status=404,
+            )
+        return Response(InterviewTranscriptSerializer(transcript).data)
+
+
+class BehavioralMetricsView(APIView):
+    permission_classes = [IsCandidate]
+
+    def post(self, request, pk):
+        interview = get_object_or_404(
+            Interview,
+            pk=pk,
+            candidate=request.user,
+        )
+        serializer = BehavioralTelemetrySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        observations = data.get("observations", {})
+        observations.setdefault("camera_tracking", True)
+        observations.setdefault(
+            "disclaimer",
+            "Behavioral indicators are not psychological or confidence facts.",
+        )
+        metrics, _ = BehavioralMetrics.objects.update_or_create(
+            interview=interview,
+            defaults={
+                "face_visible_percentage": data[
+                    "face_visible_percentage"
+                ],
+                "eye_contact_percentage": data["eye_contact_percentage"],
+                "facial_engagement_percentage": data[
+                    "facial_engagement_percentage"
+                ],
+                "attention_percentage": data["attention_percentage"],
+                "face_detected_samples": data["face_detected_samples"],
+                "multiple_face_samples": data["multiple_face_samples"],
+                "poor_lighting_samples": data["poor_lighting_samples"],
+                "response_hesitation_seconds": data.get(
+                    "response_hesitation_seconds"
+                ),
+                "tracking_status": data["tracking_status"],
+                "observations": observations,
+            },
+        )
+        ai_consent = request.data.get("ai_consent") is True
+        recompute_assessment(interview, ai_consent=ai_consent)
+        return Response(
+            {
+                "behavioral_metrics": {
+                    "face_visible_percentage": metrics.face_visible_percentage,
+                    "eye_contact_percentage": metrics.eye_contact_percentage,
+                    "facial_engagement_percentage": (
+                        metrics.facial_engagement_percentage
+                    ),
+                    "attention_percentage": metrics.attention_percentage,
+                    "face_detected_samples": metrics.face_detected_samples,
+                    "multiple_face_samples": metrics.multiple_face_samples,
+                    "poor_lighting_samples": metrics.poor_lighting_samples,
+                    "response_hesitation_seconds": (
+                        metrics.response_hesitation_seconds
+                    ),
+                    "tracking_status": metrics.tracking_status,
+                    "observations": metrics.observations,
+                }
+            },
+            status=200,
+        )
+
+
+class InterviewAssessmentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        interview = get_object_or_404(Interview, pk=pk)
+        if (
+            request.user.role not in ("RECRUITER", "ADMIN")
+            and interview.candidate != request.user
+        ):
+            raise PermissionDenied(
+                "You do not have permission to view this assessment."
+            )
+        recompute_assessment(
+            interview,
+            ai_consent=request.query_params.get("ai_consent") == "true",
+        )
+        transcript = interview.transcripts.order_by("-created_at").first()
+        communication = [
+            {
+                "answer_id": metric.answer_id,
+                "word_count": metric.word_count,
+                "words_per_minute": metric.words_per_minute,
+                "filler_word_count": metric.filler_word_count,
+                "filler_word_rate": metric.filler_word_rate,
+                "grammar_issue_count": metric.grammar_issue_count,
+                "response_completeness": metric.response_completeness,
+                "speech_clarity": metric.speech_clarity,
+                "pronunciation_supported": metric.pronunciation_supported,
+                "pronunciation_score": metric.pronunciation_score,
+                "response_duration_seconds": metric.response_duration_seconds,
+                "metrics": metric.metrics,
+            }
+            for metric in CommunicationMetrics.objects.filter(
+                answer__question__interview=interview
+            ).select_related("answer")
+        ]
+        if hasattr(interview, "behavioral_metrics"):
+            behavioral = interview.behavioral_metrics
+            behavioral_data = {
+                "face_visible_percentage": behavioral.face_visible_percentage,
+                "eye_contact_percentage": behavioral.eye_contact_percentage,
+                "facial_engagement_percentage": (
+                    behavioral.facial_engagement_percentage
+                ),
+                "attention_percentage": behavioral.attention_percentage,
+                "face_detected_samples": behavioral.face_detected_samples,
+                "multiple_face_samples": behavioral.multiple_face_samples,
+                "poor_lighting_samples": behavioral.poor_lighting_samples,
+                "response_hesitation_seconds": (
+                    behavioral.response_hesitation_seconds
+                ),
+                "tracking_status": behavioral.tracking_status,
+                "observations": behavioral.observations,
+            }
+        else:
+            behavioral_data = None
+        assessment = getattr(interview, "assessment", None)
+        feedback = getattr(interview, "assessment_feedback", None)
+        return Response(
+            {
+                "transcript": (
+                    InterviewTranscriptSerializer(transcript).data
+                    if transcript
+                    else None
+                ),
+                "communication_metrics": communication,
+                "behavioral_metrics": behavioral_data,
+                "assessment": (
+                    InterviewAssessmentSerializer(assessment).data
+                    if assessment
+                    else None
+                ),
+                "feedback": (
+                    {
+                        "strengths": feedback.strengths,
+                        "weaknesses": feedback.weaknesses,
+                        "communication_suggestions": (
+                            feedback.communication_suggestions
+                        ),
+                        "technical_suggestions": feedback.technical_suggestions,
+                        "confidence_recommendations": (
+                            feedback.confidence_recommendations
+                        ),
+                        "practice_recommendations": (
+                            feedback.practice_recommendations
+                        ),
+                        "learning_resources": feedback.learning_resources,
+                        "source": feedback.source,
+                        "disclaimer": feedback.disclaimer,
+                    }
+                    if feedback
+                    else None
+                ),
+            }
+        )
 
 
 class InterviewTemplateListView(APIView):

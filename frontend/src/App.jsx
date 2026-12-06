@@ -33,6 +33,28 @@ function recordingFileExtension(mimeType) {
   return "";
 }
 
+function canvasBrightness(canvas) {
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return 255;
+  const pixels = context.getImageData(
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  ).data;
+  let total = 0;
+  let count = 0;
+  for (let index = 0; index < pixels.length; index += 1600) {
+    total += (
+      pixels[index] * 0.299
+      + pixels[index + 1] * 0.587
+      + pixels[index + 2] * 0.114
+    );
+    count += 1;
+  }
+  return count ? total / count : 255;
+}
+
 const DEFAULT_DOMAINS = [
   { id: "frontend_developer", label: "Frontend Developer" },
   { id: "backend_developer", label: "Backend Developer" },
@@ -152,6 +174,77 @@ function apiError(data, status) {
   return error;
 }
 
+let authRefreshPromise = null;
+
+function clearStoredAuthentication() {
+  sessionStorage.removeItem("smarthire.access");
+  sessionStorage.removeItem("smarthire.refresh");
+}
+
+async function refreshAccessToken() {
+  if (authRefreshPromise) {
+    return authRefreshPromise;
+  }
+  const refreshToken = sessionStorage.getItem("smarthire.refresh");
+  if (!refreshToken) {
+    throw new Error("Your session expired. Please sign in again.");
+  }
+  authRefreshPromise = (async () => {
+    const response = await fetch(
+      `${API_BASE_URL}/auth/token/refresh/`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh: refreshToken }),
+      },
+    );
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.access) {
+      throw apiError(data, response.status);
+    }
+    sessionStorage.setItem("smarthire.access", data.access);
+    return data.access;
+  })();
+  try {
+    return await authRefreshPromise;
+  } finally {
+    authRefreshPromise = null;
+  }
+}
+
+async function authenticatedFetch(path, options = {}) {
+  let accessToken = sessionStorage.getItem("smarthire.access");
+  let response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      ...(accessToken
+        ? { Authorization: `Bearer ${accessToken}` }
+        : {}),
+    },
+  });
+  if (response.status === 401) {
+    try {
+      accessToken = await refreshAccessToken();
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...options,
+        headers: {
+          ...(options.headers || {}),
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+    } catch (error) {
+      clearStoredAuthentication();
+      error.status = 401;
+      window.dispatchEvent(
+        new CustomEvent("smarthire-auth-expired"),
+      );
+      throw error;
+    }
+  }
+  return response;
+}
+
 async function requestJson(path, { method = "GET", token, body } = {}) {
   const headers = {};
 
@@ -162,11 +255,9 @@ async function requestJson(path, { method = "GET", token, body } = {}) {
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body,
-  });
+  const response = token
+    ? await authenticatedFetch(path, { method, headers, body })
+    : await fetch(`${API_BASE_URL}${path}`, { method, headers, body });
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -251,6 +342,15 @@ function App() {
   const mediaRecorderRef = useRef(null);
   const recordingChunksRef = useRef([]);
   const recordingInterviewIdRef = useRef(null);
+  const behaviorDetectorRef = useRef(null);
+  const behaviorIntervalRef = useRef(null);
+  const behaviorStatsRef = useRef({
+    samples: 0,
+    faceSamples: 0,
+    multipleFaceSamples: 0,
+    poorLightingSamples: 0,
+    eyeContactSamples: 0,
+  });
   const [roomSeconds, setRoomSeconds] = useState(0);
   const [domains, setDomains] = useState(DEFAULT_DOMAINS);
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
@@ -271,6 +371,31 @@ function App() {
   const [isUploadingRecording, setIsUploadingRecording] = useState(false);
   const [hasPendingRecording, setHasPendingRecording] = useState(false);
   const [recordingPlaybackUrl, setRecordingPlaybackUrl] = useState("");
+  const [roomQuestionIndex, setRoomQuestionIndex] = useState(0);
+  const [assessmentData, setAssessmentData] = useState(null);
+  const [assessmentError, setAssessmentError] = useState("");
+  const [isRequestingTranscript, setIsRequestingTranscript] = useState(false);
+
+  useEffect(() => {
+    function handleAuthExpired() {
+      setAccessToken(null);
+      setProfile(null);
+      setResumes([]);
+      setInterviews([]);
+      setSelectedInterview(null);
+      setInterviewQuestions([]);
+      setAuthError("Your session expired. Please sign in again.");
+    }
+    window.addEventListener(
+      "smarthire-auth-expired",
+      handleAuthExpired,
+    );
+    return () =>
+      window.removeEventListener(
+        "smarthire-auth-expired",
+        handleAuthExpired,
+      );
+  }, []);
 
   useEffect(() => {
     if (!accessToken) {
@@ -365,6 +490,52 @@ function App() {
     return () => URL.revokeObjectURL(recordingPlaybackUrl);
   }, [recordingPlaybackUrl]);
 
+  async function loadAssessment(interviewId) {
+    if (!interviewId) return;
+    setAssessmentError("");
+    try {
+      const data = await requestJson(
+        `/interviews/${interviewId}/assessment/`,
+        { token: accessToken },
+      );
+      setAssessmentData(data);
+    } catch (error) {
+      setAssessmentData(null);
+      setAssessmentError(error.message);
+    }
+  }
+
+  async function requestTranscript() {
+    if (!selectedInterview) return;
+    setIsRequestingTranscript(true);
+    setAssessmentError("");
+    try {
+      await requestJson(
+        `/interviews/${selectedInterview.id}/transcript/`,
+        {
+          method: "POST",
+          token: accessToken,
+          body: JSON.stringify({}),
+        },
+      );
+      await loadAssessment(selectedInterview.id);
+    } catch (error) {
+      setAssessmentError(error.message);
+    } finally {
+      setIsRequestingTranscript(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!selectedInterview?.id) {
+      setAssessmentData(null);
+      return;
+    }
+    if (selectedInterview.status === "COMPLETED") {
+      loadAssessment(selectedInterview.id);
+    }
+  }, [selectedInterview?.id, selectedInterview?.status, accessToken]);
+
   async function handleAuthSubmit(event) {
     event.preventDefault();
     setAuthError("");
@@ -405,9 +576,20 @@ function App() {
   }
 
   function handleSignOut() {
-    if (mediaRecorderRef.current?.state !== "inactive") {
-      mediaRecorderRef.current.stop();
+    stopBehaviorTracking();
+    const recorder = mediaRecorderRef.current;
+    if (
+      recorder &&
+      typeof recorder.stop === "function" &&
+      recorder.state !== "inactive"
+    ) {
+      try {
+        recorder.stop();
+      } catch {
+        // The recorder may have stopped between the state check and stop call.
+      }
     }
+    mediaRecorderRef.current = null;
     stopMediaStream();
     sessionStorage.removeItem("smarthire.access");
     sessionStorage.removeItem("smarthire.refresh");
@@ -487,7 +669,8 @@ function App() {
         throw new Error(`Download failed with status ${response.status}.`);
       }
 
-      const fileUrl = URL.createObjectURL(await response.blob());
+      const blob = await response.blob();
+      const fileUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = fileUrl;
       link.download = `smarthire-resume-${resumeId}.pdf`;
@@ -555,6 +738,9 @@ function App() {
     ]);
     setSelectedInterview(interview);
     setInterviewQuestions(questions);
+    setRoomQuestionIndex(
+      Math.min(interview.current_question, questions.length - 1),
+    );
     setAnswerText("");
     setRoomSeconds(interview.elapsed_seconds || 0);
     return interview;
@@ -608,10 +794,122 @@ function App() {
       .join(":");
   }
 
+  async function sampleBehaviorFrame(video) {
+    if (!window.FaceDetector) {
+      return;
+    }
+    if (!behaviorDetectorRef.current) {
+      behaviorDetectorRef.current = new window.FaceDetector({
+        fastMode: true,
+        maxDetectedFaces: 5,
+      });
+    }
+    try {
+      const faces = await behaviorDetectorRef.current.detect(video);
+      const stats = behaviorStatsRef.current;
+      stats.samples += 1;
+      if (faces.length === 1) {
+        stats.faceSamples += 1;
+        const box = faces[0].boundingBox;
+        const centerX = box.x + box.width / 2;
+        const centerY = box.y + box.height / 2;
+        const videoCenterX = video.videoWidth / 2;
+        const videoCenterY = video.videoHeight / 2;
+        const horizontalDistance =
+          Math.abs(centerX - videoCenterX) / videoCenterX;
+        const verticalDistance =
+          Math.abs(centerY - videoCenterY) / videoCenterY;
+        if (horizontalDistance < 0.25 && verticalDistance < 0.30) {
+          stats.eyeContactSamples += 1;
+        }
+      }
+      if (faces.length > 1) {
+        stats.multipleFaceSamples += 1;
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.min(320, video.videoWidth || 320);
+      canvas.height = Math.min(240, video.videoHeight || 240);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (canvasBrightness(canvas) < 55) {
+        stats.poorLightingSamples += 1;
+      }
+    } catch {
+      setMediaError(
+        "Webcam face tracking was interrupted. The interview can continue.",
+      );
+    }
+  }
+
+  async function submitBehaviorMetrics(interviewId) {
+    const stats = behaviorStatsRef.current;
+    if (!stats.samples) {
+      return;
+    }
+    const faceVisiblePercentage = stats.samples
+      ? (stats.faceSamples / stats.samples) * 100
+      : 0;
+    const eyeContactPercentage = stats.faceSamples
+      ? (stats.eyeContactSamples / stats.faceSamples) * 100
+      : 0;
+    try {
+      await requestJson(`/interviews/${interviewId}/behavioral/`, {
+        method: "POST",
+        token: accessToken,
+        body: JSON.stringify({
+          face_visible_percentage: Number(faceVisiblePercentage.toFixed(2)),
+          eye_contact_percentage: Number(eyeContactPercentage.toFixed(2)),
+          facial_engagement_percentage: Number(
+            faceVisiblePercentage.toFixed(2),
+          ),
+          attention_percentage: Number(
+            Math.max(
+              0,
+              (
+                ((stats.faceSamples - stats.multipleFaceSamples)
+                  / stats.samples)
+                * 100
+              ),
+            ).toFixed(2),
+          ),
+          face_detected_samples: stats.faceSamples,
+          multiple_face_samples: stats.multipleFaceSamples,
+          poor_lighting_samples: stats.poorLightingSamples,
+          tracking_status: "AVAILABLE",
+          observations: {
+            approximate_eye_contact:
+              "Face position in the frame used only as a limited behavioral indicator.",
+            expression_classification:
+              "Not performed; no claim of emotion or psychological confidence.",
+          },
+        }),
+      });
+    } catch (error) {
+      setMediaError(error.message);
+    }
+  }
+
+  function stopBehaviorTracking() {
+    if (behaviorIntervalRef.current) {
+      window.clearInterval(behaviorIntervalRef.current);
+      behaviorIntervalRef.current = null;
+    }
+  }
+
   function stopMediaStream() {
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
+    const stream = mediaStreamRef.current;
+    mediaStreamRef.current = null;
+    if (stream && typeof stream.getTracks === "function") {
+      stream.getTracks().forEach((track) => {
+        if (track && typeof track.stop === "function") {
+          try {
+            track.stop();
+          } catch {
+            // A track can already be stopped or released by the browser.
+          }
+        }
+      });
     }
   }
 
@@ -672,16 +970,22 @@ function App() {
   function stopAndUploadRecording() {
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state === "inactive") {
+      stopBehaviorTracking();
+      if (recordingInterviewIdRef.current) {
+        submitBehaviorMetrics(recordingInterviewIdRef.current);
+      }
       stopMediaStream();
       return;
     }
     const interviewId = recordingInterviewIdRef.current;
+    stopBehaviorTracking();
     recorder.addEventListener(
       "stop",
       () => {
         setIsRecording(false);
         stopMediaStream();
         if (interviewId) {
+          submitBehaviorMetrics(interviewId);
           uploadRecording(interviewId);
         } else {
           setMediaError("The recording is not associated with an interview.");
@@ -722,6 +1026,19 @@ function App() {
       if (videoPreviewRef.current) {
         videoPreviewRef.current.srcObject = stream;
       }
+      behaviorStatsRef.current = {
+        samples: 0,
+        faceSamples: 0,
+        multipleFaceSamples: 0,
+        poorLightingSamples: 0,
+        eyeContactSamples: 0,
+      };
+      stopBehaviorTracking();
+      behaviorIntervalRef.current = window.setInterval(() => {
+        if (videoPreviewRef.current) {
+          sampleBehaviorFrame(videoPreviewRef.current);
+        }
+      }, 5000);
       setMediaRecordingEnabled(true);
 
       if (typeof MediaRecorder !== "undefined") {
@@ -936,21 +1253,41 @@ function App() {
   async function handleRecordingDownload(interviewId) {
     setMediaError("");
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/interviews/${interviewId}/recording/download/`,
-        { headers: { Authorization: `Bearer ${accessToken}` } },
+      const response = await authenticatedFetch(
+        `/interviews/${interviewId}/recording/download/?download=1`,
+        {},
       );
       if (!response.ok) {
         throw new Error(`Recording download failed with status ${response.status}.`);
       }
-      const fileUrl = URL.createObjectURL(await response.blob());
+      const blob = await response.blob();
+      if (!blob.size) {
+        throw new Error("The recording download was empty.");
+      }
+      const fileUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = fileUrl;
-      link.download = `smarthire-interview-${interviewId}.webm`;
+      link.rel = "noopener";
+      const disposition =
+        response.headers?.get?.("Content-Disposition") || "";
+      const filenameMatch = disposition.match(/filename="([^"]+)"/i);
+      const utf8FilenameMatch = disposition.match(
+        /filename\*=UTF-8''([^;]+)/i,
+      );
+      const blobType = blob.type || response.headers?.get?.("Content-Type") || "";
+      const fallbackExtension =
+        blobType.includes("mp4") ? "mp4"
+        : blobType.includes("webm") ? "webm"
+        : "bin";
+      link.download =
+        (utf8FilenameMatch?.[1] &&
+          decodeURIComponent(utf8FilenameMatch[1])) ||
+        filenameMatch?.[1] ||
+        `smarthire-interview-${interviewId}.${fallbackExtension}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(fileUrl);
+      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 30000);
     } catch (error) {
       setMediaError(error.message);
     }
@@ -959,8 +1296,8 @@ function App() {
   async function handleRecordingPlay(interviewId) {
     setMediaError("");
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/interviews/${interviewId}/recording/download/`,
+      const response = await authenticatedFetch(
+        `/interviews/${interviewId}/recording/download/?download=0`,
         { headers: { Authorization: `Bearer ${accessToken}` } },
       );
       if (!response.ok) {
@@ -1772,6 +2109,41 @@ function App() {
                     />
                   </div>
                 )}
+                {interviewQuestions.length > 0 &&
+                  selectedInterview.status !== "COMPLETED" && (
+                    <div className="session-controls">
+                      <button
+                        className="text-button"
+                        disabled={roomQuestionIndex === 0}
+                        onClick={() =>
+                          setRoomQuestionIndex((index) =>
+                            Math.max(0, index - 1),
+                          )
+                        }
+                        type="button"
+                      >
+                        Previous question
+                      </button>
+                      <button
+                        className="text-button"
+                        disabled={
+                          roomQuestionIndex >=
+                          selectedInterview.current_question
+                        }
+                        onClick={() =>
+                          setRoomQuestionIndex((index) =>
+                            Math.min(
+                              selectedInterview.current_question,
+                              index + 1,
+                            ),
+                          )
+                        }
+                        type="button"
+                      >
+                        Next question
+                      </button>
+                    </div>
+                  )}
                 {selectedInterview.generation_source && (
                   <span className="source-badge">
                     {aiSourceLabel(selectedInterview.generation_source)}
@@ -1969,9 +2341,8 @@ function App() {
                   className="answer-form"
                   onSubmit={handleAnswerSubmit}
                 >
-                  {interviewQuestions[
-                    selectedInterview.current_question
-                  ] ? (
+                  {roomQuestionIndex === selectedInterview.current_question &&
+                  interviewQuestions[roomQuestionIndex] ? (
                     <>
                       <p className="question-count">
                         Question {selectedInterview.current_question + 1} of{" "}
@@ -2053,7 +2424,9 @@ function App() {
                     </>
                   ) : (
                     <p className="muted">
-                      No unanswered questions remain in this session.
+                      {roomQuestionIndex < selectedInterview.current_question
+                        ? "You are reviewing a previously answered question."
+                        : "No unanswered questions remain in this session."}
                     </p>
                   )}
                 </form>
@@ -2094,6 +2467,146 @@ function App() {
                       src={recordingPlaybackUrl}
                     />
                   )}
+                  <div className="evaluation-card">
+                    <div className="panel-heading">
+                      <h4>Interview assessment</h4>
+                      {assessmentData?.assessment?.rating && (
+                        <span className="source-badge">
+                          {assessmentData.assessment.rating}
+                        </span>
+                      )}
+                    </div>
+                    {assessmentError && (
+                      <p className="form-message error" role="alert">
+                        {assessmentError}
+                      </p>
+                    )}
+                    {assessmentData?.assessment ? (
+                      <>
+                        <p>
+                          <strong>Overall score:</strong>{" "}
+                          {assessmentData.assessment.overall_score ?? "Unavailable"}
+                        </p>
+                        <div className="metric-grid">
+                          {[
+                            ["Communication", assessmentData.assessment.communication_score],
+                            ["Confidence", assessmentData.assessment.confidence_score],
+                            ["Technical relevance", assessmentData.assessment.technical_score],
+                            ["Professionalism", assessmentData.assessment.professionalism_score],
+                          ].map(([label, score]) => (
+                            <article className="metric-card" key={label}>
+                              <span>{label}</span>
+                              <strong>{score ?? "Unavailable"}</strong>
+                            </article>
+                          ))}
+                        </div>
+                        {assessmentData.assessment.missing_data?.length > 0 && (
+                          <p className="muted">
+                            Unavailable categories:{" "}
+                            {assessmentData.assessment.missing_data.join(", ")}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="muted">Assessment data is being calculated.</p>
+                    )}
+
+                    {assessmentData?.behavioral_metrics && (
+                      <div className="metric-grid">
+                        {[
+                          ["Face visible", assessmentData.behavioral_metrics.face_visible_percentage],
+                          ["Approx. eye contact", assessmentData.behavioral_metrics.eye_contact_percentage],
+                          ["Facial engagement", assessmentData.behavioral_metrics.facial_engagement_percentage],
+                          ["Attention", assessmentData.behavioral_metrics.attention_percentage],
+                        ].map(([label, score]) => (
+                          <article className="metric-card" key={label}>
+                            <span>{label}</span>
+                            <strong>
+                              {score == null ? "Unavailable" : `${Number(score).toFixed(1)}%`}
+                            </strong>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+
+                    {assessmentData?.communication_metrics?.map((metric) => (
+                      <div className="metric-grid" key={metric.answer_id}>
+                        <article className="metric-card">
+                          <span>Words per minute</span>
+                          <strong>{metric.words_per_minute ?? "Unavailable"}</strong>
+                        </article>
+                        <article className="metric-card">
+                          <span>Filler words</span>
+                          <strong>{metric.filler_word_count}</strong>
+                        </article>
+                        <article className="metric-card">
+                          <span>Grammar issues</span>
+                          <strong>{metric.grammar_issue_count}</strong>
+                        </article>
+                        <article className="metric-card">
+                          <span>Speech clarity</span>
+                          <strong>{metric.speech_clarity?.toFixed?.(1) ?? "Unavailable"}</strong>
+                        </article>
+                      </div>
+                    ))}
+
+                    {selectedInterview.recording && (
+                      <button
+                        className="secondary-button"
+                        type="button"
+                        disabled={isRequestingTranscript}
+                        onClick={requestTranscript}
+                      >
+                        {isRequestingTranscript
+                          ? "Requesting transcription..."
+                          : "Generate speech transcription"}
+                      </button>
+                    )}
+                    {assessmentData?.transcript && (
+                      <div>
+                        <p>
+                          <strong>Transcription status:</strong>{" "}
+                          {assessmentData.transcript.status}
+                        </p>
+                        {assessmentData.transcript.text && (
+                          <blockquote>{assessmentData.transcript.text}</blockquote>
+                        )}
+                        {assessmentData.transcript.error_message && (
+                          <p className="muted">
+                            {assessmentData.transcript.error_message}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {assessmentData?.feedback && (
+                      <div>
+                        <h5>Candidate strengths</h5>
+                        <ul>
+                          {assessmentData.feedback.strengths.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                        <h5>Areas to improve</h5>
+                        <ul>
+                          {assessmentData.feedback.weaknesses.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                        <h5>Practice recommendations</h5>
+                        <ul>
+                          {assessmentData.feedback.practice_recommendations.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                        {assessmentData.feedback.disclaimer && (
+                          <p className="muted">
+                            {assessmentData.feedback.disclaimer}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
             </section>
