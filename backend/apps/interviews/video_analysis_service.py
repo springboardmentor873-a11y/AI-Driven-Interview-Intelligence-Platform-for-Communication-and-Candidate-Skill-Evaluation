@@ -1,0 +1,240 @@
+from pathlib import Path
+import tempfile
+import urllib.request
+
+from django.conf import settings
+
+
+_FACE_LANDMARKER_URL = (
+    "https://storage.googleapis.com/mediapipe-models/"
+    "face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+)
+
+# MediaPipe 478-point FaceLandmarker indices
+_LEFT_EYE_OUTER = 33
+_LEFT_EYE_INNER = 133
+_LEFT_EYE_TOP = 159
+_LEFT_EYE_BOTTOM = 145
+_LEFT_IRIS_CENTER = 468
+
+_RIGHT_EYE_INNER = 362
+_RIGHT_EYE_OUTER = 263
+_RIGHT_EYE_TOP = 386
+_RIGHT_EYE_BOTTOM = 374
+_RIGHT_IRIS_CENTER = 473
+
+
+def _get_face_landmarker_model_path():
+    configured = getattr(settings, "MEDIAPIPE_FACE_LANDMARKER_PATH", "")
+    if configured:
+        path = Path(configured)
+        if path.exists():
+            return path
+    cache_dir = Path.home() / ".cache" / "smarthire"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    model_path = cache_dir / "face_landmarker.task"
+    if not model_path.exists():
+        urllib.request.urlretrieve(_FACE_LANDMARKER_URL, model_path)
+    return model_path
+
+
+def _create_face_landmarker():
+    try:
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision
+    except ImportError as exc:
+        raise RuntimeError(
+            "MediaPipe is not installed. Install mediapipe and opencv-python-headless."
+        ) from exc
+
+    model_path = _get_face_landmarker_model_path()
+    options = vision.FaceLandmarkerOptions(
+        base_options=mp_python.BaseOptions(model_asset_path=str(model_path)),
+        output_face_blendshapes=True,
+        num_faces=2,
+    )
+    return vision.FaceLandmarker.create_from_options(options)
+
+
+def _iris_gaze_centered(landmarks):
+    """Return True when both iris centers fall within the central eye region."""
+    if len(landmarks) <= _RIGHT_IRIS_CENTER:
+        return False
+
+    def _eye_centered(outer_idx, inner_idx, top_idx, bottom_idx, iris_idx):
+        outer = landmarks[outer_idx]
+        inner = landmarks[inner_idx]
+        top = landmarks[top_idx]
+        bottom = landmarks[bottom_idx]
+        iris = landmarks[iris_idx]
+        width = abs(inner.x - outer.x)
+        height = abs(bottom.y - top.y)
+        if width < 1e-4 or height < 1e-4:
+            return False
+        h_ratio = (iris.x - min(outer.x, inner.x)) / width
+        v_ratio = (iris.y - min(top.y, bottom.y)) / height
+        return 0.30 <= h_ratio <= 0.70 and 0.22 <= v_ratio <= 0.78
+
+    left_ok = _eye_centered(
+        _LEFT_EYE_OUTER,
+        _LEFT_EYE_INNER,
+        _LEFT_EYE_TOP,
+        _LEFT_EYE_BOTTOM,
+        _LEFT_IRIS_CENTER,
+    )
+    right_ok = _eye_centered(
+        _RIGHT_EYE_INNER,
+        _RIGHT_EYE_OUTER,
+        _RIGHT_EYE_TOP,
+        _RIGHT_EYE_BOTTOM,
+        _RIGHT_IRIS_CENTER,
+    )
+    return left_ok and right_ok
+
+
+def _classify_blendshapes(blendshapes):
+    """Map MediaPipe 52 ARKit blendshapes to coarse facial expression categories."""
+    scores = {item.category_name: item.score for item in blendshapes}
+    smile = (scores.get("mouthSmileLeft", 0.0) + scores.get("mouthSmileRight", 0.0)) / 2
+    brow_down = (scores.get("browDownLeft", 0.0) + scores.get("browDownRight", 0.0)) / 2
+    brow_up = scores.get("browInnerUp", 0.0)
+    eye_wide = (scores.get("eyeWideLeft", 0.0) + scores.get("eyeWideRight", 0.0)) / 2
+    frown = (scores.get("mouthFrownLeft", 0.0) + scores.get("mouthFrownRight", 0.0)) / 2
+
+    if smile >= 0.35:
+        return "positive_smile"
+    if frown >= 0.25:
+        return "tense_or_concerned"
+    if brow_up >= 0.35 or eye_wide >= 0.35:
+        return "surprised_or_alert"
+    if brow_down >= 0.30:
+        return "focused"
+    return "neutral"
+
+
+def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
+    from .assessment_service import recompute_assessment
+    from .models import BehavioralMetrics
+
+    if not interview.recording:
+        raise ValueError("No interview recording is available for video analysis.")
+    if not interview.recording.storage.exists(interview.recording.name):
+        raise ValueError("The interview recording file could not be found in storage.")
+
+    try:
+        import cv2
+        import mediapipe as mp
+    except ImportError as exc:
+        raise RuntimeError(
+            "OpenCV and MediaPipe are required for local video analysis."
+        ) from exc
+
+    with tempfile.NamedTemporaryFile(
+        suffix=Path(interview.recording.name).suffix,
+        delete=False,
+    ) as temporary:
+        with interview.recording.open("rb") as recording_file:
+            for chunk in recording_file.chunks():
+                temporary.write(chunk)
+        temporary_path = temporary.name
+
+    samples = 0
+    face_samples = 0
+    multiple_face_samples = 0
+    poor_lighting_samples = 0
+    gaze_centered_samples = 0
+    expression_counts = {
+        "neutral": 0,
+        "positive_smile": 0,
+        "focused": 0,
+        "surprised_or_alert": 0,
+        "tense_or_concerned": 0,
+    }
+
+    landmarker = _create_face_landmarker()
+    try:
+        cap = cv2.VideoCapture(temporary_path)
+        if not cap.isOpened():
+            raise RuntimeError("Could not open the interview video recording.")
+        try:
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            step = max(1, total_frames // max_samples) if total_frames > 0 else 15
+            frame_idx = 0
+            while samples < max_samples:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                if frame_idx % step == 0:
+                    samples += 1
+                    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    if float(gray.mean()) < 55.0:
+                        poor_lighting_samples += 1
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                    result = landmarker.detect(mp_image)
+                    num_faces = len(result.face_landmarks)
+                    if num_faces == 1:
+                        face_samples += 1
+                        if _iris_gaze_centered(result.face_landmarks[0]):
+                            gaze_centered_samples += 1
+                        if result.face_blendshapes:
+                            label = _classify_blendshapes(result.face_blendshapes[0])
+                            expression_counts[label] += 1
+                    elif num_faces > 1:
+                        multiple_face_samples += 1
+                frame_idx += 1
+        finally:
+            cap.release()
+    finally:
+        landmarker.close()
+        Path(temporary_path).unlink(missing_ok=True)
+
+    if samples == 0:
+        raise RuntimeError("No video frames could be decoded from the recording.")
+
+    face_visible_pct = round((face_samples / samples) * 100, 2)
+    eye_contact_pct = round((gaze_centered_samples / face_samples) * 100, 2) if face_samples else 0.0
+    attention_pct = round(max(0.0, ((face_samples - multiple_face_samples) / samples) * 100), 2)
+
+    emotion_summary = {}
+    dominant_expression = "unavailable"
+    if face_samples > 0:
+        emotion_summary = {
+            key: round((count / face_samples) * 100, 1)
+            for key, count in expression_counts.items()
+            if count > 0
+        }
+        dominant_expression = max(expression_counts, key=expression_counts.get)
+
+    observations = {
+        "camera_tracking": True,
+        "sampled_frames": samples,
+        "gaze_method": "mediapipe_iris_landmarks",
+        "eye_gaze_supported": True,
+        "emotion_method": "mediapipe_face_blendshapes",
+        "emotion_recognition_supported": True,
+        "dominant_expression": dominant_expression,
+        "emotion_summary": emotion_summary,
+        "disclaimer": (
+            "Eye-gaze and facial expression signals are computed locally from MediaPipe "
+            "iris landmarks and ARKit blendshapes as practice indicators only; they are "
+            "not definitive measures of emotion, honesty, or hiring suitability."
+        ),
+    }
+
+    metrics, _ = BehavioralMetrics.objects.update_or_create(
+        interview=interview,
+        defaults={
+            "face_visible_percentage": face_visible_pct,
+            "eye_contact_percentage": eye_contact_pct,
+            "facial_engagement_percentage": face_visible_pct,
+            "attention_percentage": attention_pct,
+            "face_detected_samples": face_samples,
+            "multiple_face_samples": multiple_face_samples,
+            "poor_lighting_samples": poor_lighting_samples,
+            "tracking_status": "AVAILABLE",
+            "observations": observations,
+        },
+    )
+    recompute_assessment(interview, ai_consent=ai_consent)
+    return metrics

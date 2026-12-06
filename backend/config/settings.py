@@ -23,8 +23,11 @@ AI_DETERMINISTIC_FALLBACK = os.getenv(
 ).lower() in {"true", "1", "yes"}
 SPEECH_TRANSCRIPTION_PROVIDER = os.getenv(
     "SPEECH_TRANSCRIPTION_PROVIDER",
-    "unavailable",
+    "local",
 ).strip().lower()
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base").strip() or "base"
+WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu").strip() or "cpu"
+WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8").strip() or "int8"
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
 ALLOWED_HOSTS = [

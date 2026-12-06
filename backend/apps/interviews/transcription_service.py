@@ -7,117 +7,256 @@ from django.conf import settings
 from .models import InterviewTranscript
 
 
-def _analyze_completed_transcript(interview, answer, transcript):
-    if answer is None:
-        return
-    answer.answer_text = transcript.text
-    answer.save(update_fields=["answer_text"])
+SUPPORTED_TRANSCRIPTION_PROVIDERS = {"local", "openai"}
+_WHISPER_MODEL_CACHE = {}
+
+
+class TranscriptionDependencyError(RuntimeError):
+    pass
+
+
+def _decode_audio_for_whisper(file_path):
+    """Decode audio stream to 16 kHz mono float32 PCM without PyAV metadata_errors."""
+    import av
+    import numpy as np
+
+    with av.open(file_path) as container:
+        if not container.streams.audio:
+            raise RuntimeError("The recording does not contain an audio track.")
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=16000)
+        chunks = []
+        for frame in container.decode(audio=0):
+            for resampled in resampler.resample(frame):
+                chunks.append(resampled.to_ndarray().reshape(-1))
+        for resampled in resampler.resample(None):
+            chunks.append(resampled.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32)
+
+
+def _get_local_whisper_model():
+    model_name = getattr(settings, "WHISPER_MODEL", "base") or "base"
+    device = getattr(settings, "WHISPER_DEVICE", "cpu") or "cpu"
+    compute_type = getattr(settings, "WHISPER_COMPUTE_TYPE", "int8") or "int8"
+    cache_key = (model_name, device, compute_type)
+    if cache_key not in _WHISPER_MODEL_CACHE:
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as exc:
+            raise TranscriptionDependencyError(
+                "Local Whisper is not installed. Install faster-whisper "
+                "and configure SPEECH_TRANSCRIPTION_PROVIDER=local."
+            ) from exc
+        _WHISPER_MODEL_CACHE[cache_key] = WhisperModel(
+            model_name,
+            device=device,
+            compute_type=compute_type,
+        )
+    return _WHISPER_MODEL_CACHE[cache_key]
+
+
+def _analyze_completed_transcript(
+    interview,
+    answer,
+    transcript,
+    *,
+    ai_consent=False,
+    word_details=None,
+):
     from .assessment_service import analyze_communication, recompute_assessment
 
-    analyze_communication(
-        answer,
-        duration_seconds=transcript.duration_seconds,
-    )
-    recompute_assessment(interview, ai_consent=False)
-
-
-def transcribe_interview_recording(*, interview, answer=None):
-    transcript, _ = InterviewTranscript.objects.update_or_create(
-        answer=answer,
-        interview=interview,
-        defaults={
-            "status": InterviewTranscript.Status.PENDING,
-            "error_message": "",
-        },
-    )
-    if not interview.recording:
-        transcript.status = InterviewTranscript.Status.UNAVAILABLE
-        transcript.error_message = "No interview recording is available."
-        transcript.save(
-            update_fields=["status", "error_message", "updated_at"]
+    if answer is not None:
+        if transcript.text.strip():
+            answer.answer_text = transcript.text.strip()
+            answer.save(update_fields=["answer_text"])
+        analyze_communication(
+            answer,
+            duration_seconds=transcript.duration_seconds,
+            word_details=word_details,
         )
-        return transcript
+    recompute_assessment(interview, ai_consent=ai_consent)
 
-    provider = getattr(
-        settings,
-        "SPEECH_TRANSCRIPTION_PROVIDER",
-        "unavailable",
+
+def _mark_transcript_unavailable(transcript, *, provider, message):
+    transcript.status = InterviewTranscript.Status.UNAVAILABLE
+    transcript.error_message = message[:1000]
+    transcript.provider = provider
+    transcript.save(
+        update_fields=["status", "error_message", "provider", "updated_at"]
     )
+    return transcript
+
+
+def transcribe_interview_recording(
+    *,
+    interview,
+    answer=None,
+    ai_consent=False,
+):
+    transcript = InterviewTranscript.objects.filter(
+        interview=interview,
+        answer=answer,
+    ).first()
+    if transcript is None:
+        transcript = InterviewTranscript.objects.create(
+            interview=interview,
+            answer=answer,
+            status=InterviewTranscript.Status.PENDING,
+            error_message="",
+        )
+    else:
+        transcript.status = InterviewTranscript.Status.PENDING
+        transcript.error_message = ""
+        transcript.save(update_fields=["status", "error_message", "updated_at"])
+
+    if not interview.recording:
+        return _mark_transcript_unavailable(
+            transcript,
+            provider="",
+            message="No interview recording is available.",
+        )
+
+    if not interview.recording.storage.exists(interview.recording.name):
+        return _mark_transcript_unavailable(
+            transcript,
+            provider="",
+            message="The interview recording file could not be found in storage.",
+        )
+
+    provider = (
+        getattr(settings, "SPEECH_TRANSCRIPTION_PROVIDER", "unavailable")
+        or "unavailable"
+    ).strip().lower()
+
+    if provider == "unavailable":
+        return _mark_transcript_unavailable(
+            transcript,
+            provider="unavailable",
+            message=(
+                "Speech transcription is disabled (SPEECH_TRANSCRIPTION_PROVIDER=unavailable). "
+                "Set SPEECH_TRANSCRIPTION_PROVIDER=local for offline transcription."
+            ),
+        )
+
+    if provider not in SUPPORTED_TRANSCRIPTION_PROVIDERS:
+        return _mark_transcript_unavailable(
+            transcript,
+            provider=provider[:40],
+            message=(
+                f"Unsupported speech transcription provider '{provider}'. "
+                "Supported providers are 'local' and 'openai'."
+            ),
+        )
+
+    if provider == "openai" and not ai_consent:
+        return _mark_transcript_unavailable(
+            transcript,
+            provider="openai",
+            message=(
+                "External OpenAI transcription requires explicit user consent "
+                "(ai_consent=true). No audio was sent."
+            ),
+        )
+
     try:
         if provider == "local":
-            try:
-                from faster_whisper import WhisperModel
-            except ImportError as exc:
-                raise RuntimeError(
-                    "Local Whisper is not installed. Install faster-whisper "
-                    "and configure SPEECH_TRANSCRIPTION_PROVIDER=local."
-                ) from exc
-            model = WhisperModel(
-                "base",
-                device="cpu",
-                compute_type="int8",
-            )
+            model = _get_local_whisper_model()
             with tempfile.NamedTemporaryFile(
                 suffix=Path(interview.recording.name).suffix,
                 delete=False,
             ) as temporary:
-                for chunk in interview.recording.chunks():
-                    temporary.write(chunk)
+                with interview.recording.open("rb") as recording_file:
+                    for chunk in recording_file.chunks():
+                        temporary.write(chunk)
                 temporary_path = temporary.name
             try:
+                audio_input = _decode_audio_for_whisper(temporary_path)
                 segments, info = model.transcribe(
-                    temporary_path,
+                    audio_input,
                     beam_size=5,
+                    word_timestamps=True,
                 )
-                text = " ".join(
-                    segment.text.strip()
-                    for segment in segments
-                    if segment.text.strip()
-                )
+                segment_texts = []
+                word_details = []
+                for segment in segments:
+                    if segment.text.strip():
+                        segment_texts.append(segment.text.strip())
+                    for word_item in getattr(segment, "words", None) or []:
+                        word_details.append(
+                            {
+                                "word": getattr(word_item, "word", ""),
+                                "probability": getattr(word_item, "probability", None),
+                            }
+                        )
+                text = " ".join(segment_texts)
             finally:
                 Path(temporary_path).unlink(missing_ok=True)
             transcript.text = text
             transcript.language = getattr(info, "language", "") or ""
             transcript.provider = "local-whisper"
             transcript.duration_seconds = getattr(info, "duration", None)
+            if not text.strip():
+                transcript.status = InterviewTranscript.Status.FAILED
+                transcript.error_message = "No speech was detected in the recording."
+                transcript.save()
+                return transcript
             transcript.status = InterviewTranscript.Status.COMPLETED
             transcript.save()
-            _analyze_completed_transcript(interview, answer, transcript)
+            _analyze_completed_transcript(
+                interview,
+                answer,
+                transcript,
+                ai_consent=ai_consent,
+                word_details=word_details,
+            )
             return transcript
 
-        if provider == "openai":
-            api_key = getattr(settings, "OPENAI_API_KEY", "")
-            if not api_key:
-                raise RuntimeError(
-                    "Paid OpenAI transcription is not configured."
+        api_key = getattr(settings, "OPENAI_API_KEY", "")
+        if not api_key:
+            return _mark_transcript_unavailable(
+                transcript,
+                provider="openai",
+                message="OpenAI transcription is not configured. Set OPENAI_API_KEY in backend/.env.",
+            )
+        with interview.recording.open("rb") as recording:
+            with httpx.Client(timeout=120) as client:
+                response = client.post(
+                    "https://api.openai.com/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    files={
+                        "file": (
+                            Path(interview.recording.name).name,
+                            recording,
+                            "application/octet-stream",
+                        )
+                    },
+                    data={"model": "whisper-1", "response_format": "json"},
                 )
-            with interview.recording.open("rb") as recording:
-                with httpx.Client(timeout=120) as client:
-                    response = client.post(
-                        "https://api.openai.com/v1/audio/transcriptions",
-                        headers={"Authorization": f"Bearer {api_key}"},
-                        files={
-                            "file": (
-                                Path(interview.recording.name).name,
-                                recording,
-                                "application/octet-stream",
-                            )
-                        },
-                        data={"model": "whisper-1", "response_format": "json"},
-                    )
-                    response.raise_for_status()
-                    data = response.json()
-            transcript.text = data.get("text", "")
-            transcript.language = data.get("language", "") or ""
-            transcript.provider = "openai-whisper"
-            transcript.status = InterviewTranscript.Status.COMPLETED
+                response.raise_for_status()
+                data = response.json()
+        transcript.text = (data.get("text", "") or "").strip()
+        transcript.language = data.get("language", "") or ""
+        transcript.provider = "openai-whisper"
+        if not transcript.text:
+            transcript.status = InterviewTranscript.Status.FAILED
+            transcript.error_message = "No speech was detected in the recording."
             transcript.save()
-            _analyze_completed_transcript(interview, answer, transcript)
             return transcript
-
-        raise RuntimeError(
-            "Speech transcription is unavailable. Configure "
-            "SPEECH_TRANSCRIPTION_PROVIDER=local or explicit OpenAI consent."
+        transcript.status = InterviewTranscript.Status.COMPLETED
+        transcript.save()
+        _analyze_completed_transcript(
+            interview,
+            answer,
+            transcript,
+            ai_consent=ai_consent,
+        )
+        return transcript
+    except TranscriptionDependencyError as exc:
+        return _mark_transcript_unavailable(
+            transcript,
+            provider=provider,
+            message=str(exc),
         )
     except Exception as exc:
         transcript.status = InterviewTranscript.Status.FAILED

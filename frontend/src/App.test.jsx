@@ -154,6 +154,7 @@ function apiFetch(url, options = {}) {
     const answerBody = JSON.parse(options.body);
     apiState.answerPayloads.push(answerBody);
     question.answer = {
+      id: 500 + question.id,
       answer_text: answerBody.answer_text,
       evaluation_source: "fallback",
       evaluation: {
@@ -202,21 +203,78 @@ function apiFetch(url, options = {}) {
     return Promise.resolve(jsonResponse({ recording: true }));
   }
   if (
+    path === `/interviews/${apiState.interview?.id}/transcript/` &&
+    method === "POST"
+  ) {
+    apiState.transcriptPayload = JSON.parse(options.body || "{}");
+    apiState.transcript = {
+      id: 1,
+      interview: apiState.interview.id,
+      answer: apiState.transcriptPayload.answer || null,
+      text: "REST uses resources and stateless HTTP methods cleanly.",
+      language: "en",
+      status: "COMPLETED",
+      provider: "local-whisper",
+      error_message: "",
+      duration_seconds: 15.0,
+    };
+    apiState.communicationMetrics = [
+      {
+        answer_id: apiState.transcriptPayload.answer || 541,
+        word_count: 8,
+        words_per_minute: 128.0,
+        filler_word_count: 0,
+        filler_word_rate: 0,
+        grammar_issue_count: 0,
+        response_completeness: 88.0,
+        speech_clarity: 96.5,
+        pronunciation_supported: true,
+        pronunciation_score: 91.2,
+      },
+    ];
+    return Promise.resolve(jsonResponse(apiState.transcript));
+  }
+  if (
+    path === `/interviews/${apiState.interview?.id}/analyze-video/` &&
+    method === "POST"
+  ) {
+    apiState.behavioralMetrics = {
+      face_visible_percentage: 100.0,
+      eye_contact_percentage: 95.0,
+      facial_engagement_percentage: 100.0,
+      attention_percentage: 100.0,
+      tracking_status: "AVAILABLE",
+      observations: {
+        eye_gaze_supported: true,
+        emotion_recognition_supported: true,
+        dominant_expression: "positive_smile",
+        emotion_summary: { positive_smile: 80.0, neutral: 20.0 },
+        disclaimer: "Eye-gaze and facial expression signals are practice indicators only.",
+      },
+    };
+    return Promise.resolve(
+      jsonResponse({
+        behavioral_metrics: apiState.behavioralMetrics,
+        assessment: { overall_score: 89.0 },
+      }),
+    );
+  }
+  if (
     path === `/interviews/${apiState.interview?.id}/assessment/`
   ) {
     return Promise.resolve(
       jsonResponse({
-        transcript: null,
-        communication_metrics: [],
-        behavioral_metrics: null,
+        transcript: apiState.transcript || null,
+        communication_metrics: apiState.communicationMetrics || [],
+        behavioral_metrics: apiState.behavioralMetrics || null,
         assessment: {
-          communication_score: null,
+          communication_score: apiState.communicationMetrics ? 92.5 : null,
           confidence_score: null,
           technical_score: 80,
           professionalism_score: 90,
-          overall_score: null,
-          rating: "",
-          missing_data: ["communication", "confidence"],
+          overall_score: apiState.communicationMetrics ? 87.5 : null,
+          rating: apiState.communicationMetrics ? "Good" : "",
+          missing_data: ["confidence"],
         },
         feedback: null,
       }),
@@ -814,5 +872,75 @@ describe("candidate milestone two workflow", () => {
     await screen.findByText("INTERVIEW ROOM");
     expect(apiState.generatePayload.domain).toBe("backend_developer");
     expect(apiState.generatePayload.time_limit_seconds).toBe(900);
+  });
+
+  it("requests speech transcription for an answer and displays updated metrics and limitations", async () => {
+    const user = userEvent.setup();
+    apiState.interview = makeInterview({
+      id: 88,
+      status: "COMPLETED",
+      total_questions: 1,
+      current_question: 1,
+      recording: "interviews/interview-88.webm",
+    });
+    apiState.interviews = [apiState.interview];
+    apiState.questions = [
+      {
+        id: 41,
+        question_text: "Explain REST API design.",
+        category: "Backend",
+        topic: "REST",
+        difficulty: "MEDIUM",
+        expected_criteria: ["resources", "methods"],
+        order: 1,
+        answer: {
+          id: 541,
+          answer_text: "Typed draft answer.",
+          evaluation_source: "fallback",
+          evaluation: {
+            correctness: { score: 4, feedback: "Good." },
+            relevance: { score: 4, feedback: "Relevant." },
+            clarity: { score: 4, feedback: "Clear." },
+            completeness: { score: 4, feedback: "Complete." },
+            overall_feedback: "Solid response.",
+            improvement_suggestions: [],
+          },
+        },
+      },
+    ];
+
+    render(<App />);
+    await user.type(screen.getByLabelText("Username"), "candidate");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await user.click(await screen.findByRole("button", { name: "Review" }));
+    expect(
+      await screen.findByText(/Camera metrics not captured yet/i),
+    ).toBeInTheDocument();
+
+    const transcribeButton = await screen.findByRole("button", {
+      name: "Generate speech transcription",
+    });
+    await user.click(transcribeButton);
+
+    expect(
+      await screen.findByText("REST uses resources and stateless HTTP methods cleanly."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Question 1: Explain REST API design\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Provider: local-whisper/i)).toBeInTheDocument();
+    expect(screen.getByText("128")).toBeInTheDocument();
+    expect(screen.getByText("96.5")).toBeInTheDocument();
+    expect(screen.getByText("91.2")).toBeInTheDocument();
+    expect(apiState.transcriptPayload.answer).toBe(541);
+    expect(apiState.transcriptPayload.ai_consent).toBe(false);
+
+    const analyzeVideoButton = screen.getByRole("button", {
+      name: "Analyze video (eye-gaze & expressions)",
+    });
+    await user.click(analyzeVideoButton);
+    expect(await screen.findByText("Eye contact (iris gaze)")).toBeInTheDocument();
+    expect(screen.getByText("95.0%")).toBeInTheDocument();
+    expect(screen.getByText(/Dominant: positive_smile/i)).toBeInTheDocument();
   });
 });

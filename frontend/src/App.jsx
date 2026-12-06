@@ -363,6 +363,8 @@ function App() {
   const [timeLimitSeconds, setTimeLimitSeconds] = useState("");
   const [recruiterCandidates, setRecruiterCandidates] = useState([]);
   const [mediaRecordingEnabled, setMediaRecordingEnabled] = useState(false);
+  const [cameraFramingOptIn, setCameraFramingOptIn] = useState(false);
+  const cameraFramingOptInRef = useRef(false);
   const [isStartingMedia, setIsStartingMedia] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [mediaError, setMediaError] = useState("");
@@ -375,6 +377,9 @@ function App() {
   const [assessmentData, setAssessmentData] = useState(null);
   const [assessmentError, setAssessmentError] = useState("");
   const [isRequestingTranscript, setIsRequestingTranscript] = useState(false);
+  const [isAnalyzingVideo, setIsAnalyzingVideo] = useState(false);
+  const [transcriptAnswerId, setTranscriptAnswerId] = useState("");
+  const [transcriptAiConsent, setTranscriptAiConsent] = useState(false);
 
   useEffect(() => {
     function handleAuthExpired() {
@@ -505,24 +510,57 @@ function App() {
     }
   }
 
-  async function requestTranscript() {
+  async function requestVideoAnalysis() {
     if (!selectedInterview) return;
-    setIsRequestingTranscript(true);
+    setIsAnalyzingVideo(true);
     setAssessmentError("");
     try {
       await requestJson(
-        `/interviews/${selectedInterview.id}/transcript/`,
+        `/interviews/${selectedInterview.id}/analyze-video/`,
         {
           method: "POST",
           token: accessToken,
-          body: JSON.stringify({}),
+          body: JSON.stringify({ ai_consent: false }),
         },
       );
       await loadAssessment(selectedInterview.id);
     } catch (error) {
       setAssessmentError(error.message);
     } finally {
+      setIsAnalyzingVideo(false);
+    }
+  }
+
+  async function requestTranscript() {
+    if (!selectedInterview) return;
+    setIsRequestingTranscript(true);
+    setAssessmentError("");
+    const answeredQuestions = interviewQuestions.filter((q) => q.answer?.id);
+    const targetAnswerId =
+      transcriptAnswerId ||
+      (answeredQuestions.length ? String(answeredQuestions[0].answer.id) : "");
+    const payload = { ai_consent: transcriptAiConsent };
+    if (targetAnswerId) {
+      payload.answer = Number(targetAnswerId);
+    }
+    try {
+      await requestJson(
+        `/interviews/${selectedInterview.id}/transcript/`,
+        {
+          method: "POST",
+          token: accessToken,
+          body: JSON.stringify(payload),
+        },
+      );
+      await Promise.all([
+        loadAssessment(selectedInterview.id),
+        loadInterview(selectedInterview.id),
+      ]);
+    } catch (error) {
+      setAssessmentError(error.message);
+    } finally {
       setIsRequestingTranscript(false);
+      setTranscriptAiConsent(false);
     }
   }
 
@@ -795,7 +833,11 @@ function App() {
   }
 
   async function sampleBehaviorFrame(video) {
-    if (!window.FaceDetector) {
+    if (!cameraFramingOptInRef.current || !window.FaceDetector) {
+      return;
+    }
+    const videoTrack = mediaStreamRef.current?.getVideoTracks?.()[0];
+    if (videoTrack && !videoTrack.enabled) {
       return;
     }
     if (!behaviorDetectorRef.current) {
@@ -2197,6 +2239,21 @@ function App() {
                         </button>
                       </div>
                     )}
+                    <label className="consent-field">
+                      <input
+                        checked={cameraFramingOptIn}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setCameraFramingOptIn(checked);
+                          cameraFramingOptInRef.current = checked;
+                        }}
+                        type="checkbox"
+                      />
+                      <span>
+                        Optional: sample local face-position framing (no raw frames stored; no emotion or true eye-gaze tracking).
+                        {typeof window !== "undefined" && !window.FaceDetector && " (Browser FaceDetector API unsupported.)"}
+                      </span>
+                    </label>
                   </div>
                   <div className="session-controls">
                     {selectedInterview.status === "IN_PROGRESS" ? (
@@ -2511,68 +2568,171 @@ function App() {
                       <p className="muted">Assessment data is being calculated.</p>
                     )}
 
-                    {assessmentData?.behavioral_metrics && (
-                      <div className="metric-grid">
-                        {[
-                          ["Face visible", assessmentData.behavioral_metrics.face_visible_percentage],
-                          ["Approx. eye contact", assessmentData.behavioral_metrics.eye_contact_percentage],
-                          ["Facial engagement", assessmentData.behavioral_metrics.facial_engagement_percentage],
-                          ["Attention", assessmentData.behavioral_metrics.attention_percentage],
-                        ].map(([label, score]) => (
-                          <article className="metric-card" key={label}>
-                            <span>{label}</span>
-                            <strong>
-                              {score == null ? "Unavailable" : `${Number(score).toFixed(1)}%`}
-                            </strong>
-                          </article>
-                        ))}
-                      </div>
+                    {assessmentData?.behavioral_metrics ? (
+                      <>
+                        <div className="metric-grid">
+                          {[
+                            ["Face visible", assessmentData.behavioral_metrics.face_visible_percentage],
+                            [
+                              assessmentData.behavioral_metrics.observations?.eye_gaze_supported
+                                ? "Eye contact (iris gaze)"
+                                : "Face centering (approx.)",
+                              assessmentData.behavioral_metrics.eye_contact_percentage,
+                            ],
+                            ["Single-face framing", assessmentData.behavioral_metrics.facial_engagement_percentage],
+                            ["Frame attention (approx.)", assessmentData.behavioral_metrics.attention_percentage],
+                          ].map(([label, score]) => (
+                            <article className="metric-card" key={label}>
+                              <span>{label}</span>
+                              <strong>
+                                {score == null ? "Unavailable" : `${Number(score).toFixed(1)}%`}
+                              </strong>
+                            </article>
+                          ))}
+                        </div>
+                        {assessmentData.behavioral_metrics.observations?.emotion_recognition_supported && (
+                          <p className="skill-summary">
+                            <strong>Facial expression summary:</strong>{" "}
+                            Dominant: {assessmentData.behavioral_metrics.observations.dominant_expression}
+                            {assessmentData.behavioral_metrics.observations.emotion_summary &&
+                              Object.keys(assessmentData.behavioral_metrics.observations.emotion_summary).length > 0 &&
+                              ` (${Object.entries(assessmentData.behavioral_metrics.observations.emotion_summary)
+                                .map(([k, v]) => `${k}: ${v}%`)
+                                .join(", ")})`}
+                          </p>
+                        )}
+                        <p className="muted">
+                          {assessmentData.behavioral_metrics.observations?.disclaimer ||
+                            "Face position in the frame is an approximate indicator only."}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="muted">
+                        Camera metrics not captured yet. Click &quot;Analyze video&quot; on an uploaded recording or enable camera framing during the session.
+                      </p>
                     )}
 
-                    {assessmentData?.communication_metrics?.map((metric) => (
-                      <div className="metric-grid" key={metric.answer_id}>
-                        <article className="metric-card">
-                          <span>Words per minute</span>
-                          <strong>{metric.words_per_minute ?? "Unavailable"}</strong>
-                        </article>
-                        <article className="metric-card">
-                          <span>Filler words</span>
-                          <strong>{metric.filler_word_count}</strong>
-                        </article>
-                        <article className="metric-card">
-                          <span>Grammar issues</span>
-                          <strong>{metric.grammar_issue_count}</strong>
-                        </article>
-                        <article className="metric-card">
-                          <span>Speech clarity</span>
-                          <strong>{metric.speech_clarity?.toFixed?.(1) ?? "Unavailable"}</strong>
-                        </article>
-                      </div>
-                    ))}
+                    {assessmentData?.communication_metrics?.map((metric, idx) => {
+                      const matchedQuestion = interviewQuestions.find(
+                        (q) => q.answer?.id === metric.answer_id,
+                      );
+                      const questionLabel = matchedQuestion
+                        ? `Question ${matchedQuestion.order}: ${matchedQuestion.question_text.slice(0, 70)}${matchedQuestion.question_text.length > 70 ? "..." : ""}`
+                        : `Answer #${idx + 1}`;
+                      return (
+                        <div key={metric.answer_id}>
+                          <h5>{questionLabel}</h5>
+                          <div className="metric-grid">
+                            <article className="metric-card">
+                              <span>Words per minute</span>
+                              <strong>{metric.words_per_minute ?? "Unavailable"}</strong>
+                            </article>
+                            <article className="metric-card">
+                              <span>Filler words</span>
+                              <strong>{metric.filler_word_count}</strong>
+                            </article>
+                            <article className="metric-card">
+                              <span>Grammar issues</span>
+                              <strong>{metric.grammar_issue_count}</strong>
+                            </article>
+                            <article className="metric-card">
+                              <span>Speech clarity</span>
+                              <strong>{metric.speech_clarity?.toFixed?.(1) ?? "Unavailable"}</strong>
+                            </article>
+                            <article className="metric-card">
+                              <span>Pronunciation / clarity</span>
+                              <strong>
+                                {metric.pronunciation_supported && metric.pronunciation_score != null
+                                  ? metric.pronunciation_score.toFixed(1)
+                                  : "Unavailable"}
+                              </strong>
+                            </article>
+                          </div>
+                        </div>
+                      );
+                    })}
 
                     {selectedInterview.recording && (
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        disabled={isRequestingTranscript}
-                        onClick={requestTranscript}
-                      >
-                        {isRequestingTranscript
-                          ? "Requesting transcription..."
-                          : "Generate speech transcription"}
-                      </button>
+                      <div className="transcript-controls">
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={isAnalyzingVideo}
+                          onClick={requestVideoAnalysis}
+                        >
+                          {isAnalyzingVideo
+                            ? "Analyzing video..."
+                            : "Analyze video (eye-gaze & expressions)"}
+                        </button>
+                        {interviewQuestions.some((q) => q.answer?.id) && (
+                          <label>
+                            Attach transcript to answer
+                            <select
+                              value={
+                                transcriptAnswerId ||
+                                String(
+                                  interviewQuestions.find((q) => q.answer?.id)
+                                    ?.answer?.id || "",
+                                )
+                              }
+                              onChange={(event) =>
+                                setTranscriptAnswerId(event.target.value)
+                              }
+                            >
+                              {interviewQuestions
+                                .filter((q) => q.answer?.id)
+                                .map((q) => (
+                                  <option key={q.answer.id} value={q.answer.id}>
+                                    Q{q.order}: {q.question_text.slice(0, 60)}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                        )}
+                        <label className="consent-field">
+                          <input
+                            checked={transcriptAiConsent}
+                            onChange={(event) =>
+                              setTranscriptAiConsent(event.target.checked)
+                            }
+                            type="checkbox"
+                          />
+                          <span>
+                            Optional: I consent to send this recording to an external transcription provider if one is configured instead of local offline Whisper.
+                          </span>
+                        </label>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={isRequestingTranscript}
+                          onClick={requestTranscript}
+                        >
+                          {isRequestingTranscript
+                            ? "Requesting transcription..."
+                            : "Generate speech transcription"}
+                        </button>
+                      </div>
                     )}
                     {assessmentData?.transcript && (
                       <div>
                         <p>
                           <strong>Transcription status:</strong>{" "}
                           {assessmentData.transcript.status}
+                          {assessmentData.transcript.provider && (
+                            <span> · Provider: {assessmentData.transcript.provider}</span>
+                          )}
+                          {assessmentData.transcript.duration_seconds != null && (
+                            <span>
+                              {" "}
+                              · Duration: {Number(assessmentData.transcript.duration_seconds).toFixed(1)}s
+                            </span>
+                          )}
                         </p>
                         {assessmentData.transcript.text && (
                           <blockquote>{assessmentData.transcript.text}</blockquote>
                         )}
                         {assessmentData.transcript.error_message && (
-                          <p className="muted">
+                          <p className="muted" role="status">
                             {assessmentData.transcript.error_message}
                           </p>
                         )}

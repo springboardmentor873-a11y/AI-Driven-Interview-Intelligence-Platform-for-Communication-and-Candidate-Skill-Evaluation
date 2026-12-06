@@ -34,6 +34,7 @@ from .models import (
 )
 from .serializers import (
     AnswerSerializer,
+    BehavioralMetricsSerializer,
     BehavioralTelemetrySerializer,
     InterviewAssessmentSerializer,
     InterviewTranscriptSerializer,
@@ -704,11 +705,20 @@ class InterviewTranscriptView(APIView):
                 pk=answer_id,
                 question__interview=interview,
             )
+        else:
+            answers = Answer.objects.filter(
+                question__interview=interview
+            ).order_by("question__order")
+            if answers.count() == 1:
+                answer = answers.first()
+
+        ai_consent = request.data.get("ai_consent") is True
         from .transcription_service import transcribe_interview_recording
 
         transcript = transcribe_interview_recording(
             interview=interview,
             answer=answer,
+            ai_consent=ai_consent,
         )
         return Response(
             InterviewTranscriptSerializer(transcript).data,
@@ -721,13 +731,45 @@ class InterviewTranscriptView(APIView):
             pk=pk,
             candidate=request.user,
         )
-        transcript = interview.transcripts.order_by("-created_at").first()
+        transcript = interview.transcripts.order_by("-updated_at", "-created_at").first()
         if transcript is None:
             return Response(
                 {"detail": "No transcription has been requested."},
                 status=404,
             )
         return Response(InterviewTranscriptSerializer(transcript).data)
+
+
+class VideoAnalysisView(APIView):
+    permission_classes = [IsCandidate]
+
+    def post(self, request, pk):
+        interview = get_object_or_404(
+            Interview,
+            pk=pk,
+            candidate=request.user,
+        )
+        ai_consent = request.data.get("ai_consent") is True
+        from .video_analysis_service import analyze_interview_video
+
+        try:
+            metrics = analyze_interview_video(interview, ai_consent=ai_consent)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        except RuntimeError as exc:
+            return Response({"detail": str(exc)}, status=503)
+
+        return Response(
+            {
+                "behavioral_metrics": BehavioralMetricsSerializer(metrics).data,
+                "assessment": (
+                    InterviewAssessmentSerializer(interview.assessment).data
+                    if hasattr(interview, "assessment")
+                    else None
+                ),
+            },
+            status=200,
+        )
 
 
 class BehavioralMetricsView(APIView):
@@ -745,8 +787,12 @@ class BehavioralMetricsView(APIView):
         observations = data.get("observations", {})
         observations.setdefault("camera_tracking", True)
         observations.setdefault(
+            "emotion_recognition",
+            "Not implemented; no emotion or psychological classification is performed.",
+        )
+        observations.setdefault(
             "disclaimer",
-            "Behavioral indicators are not psychological or confidence facts.",
+            "Behavioral indicators are limited camera-position signals, not psychological or confidence facts.",
         )
         metrics, _ = BehavioralMetrics.objects.update_or_create(
             interview=interview,
@@ -810,7 +856,7 @@ class InterviewAssessmentView(APIView):
             interview,
             ai_consent=request.query_params.get("ai_consent") == "true",
         )
-        transcript = interview.transcripts.order_by("-created_at").first()
+        transcript = interview.transcripts.order_by("-updated_at", "-created_at").first()
         communication = [
             {
                 "answer_id": metric.answer_id,
@@ -828,7 +874,7 @@ class InterviewAssessmentView(APIView):
             }
             for metric in CommunicationMetrics.objects.filter(
                 answer__question__interview=interview
-            ).select_related("answer")
+            ).select_related("answer__question").order_by("answer__question__order")
         ]
         if hasattr(interview, "behavioral_metrics"):
             behavioral = interview.behavioral_metrics

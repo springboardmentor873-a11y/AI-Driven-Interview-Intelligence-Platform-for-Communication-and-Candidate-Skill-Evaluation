@@ -31,14 +31,39 @@ practice, and consent-based answer feedback.
   Developer API. Its API key is backend-only and never exposed to the frontend.
   API responses identify whether Gemini or the deterministic local fallback
   produced them.
+- **Speech transcription, spoken clarity & communication metrics (Milestone 3):**
+  Candidates can request speech-to-text transcription of uploaded interview
+  recordings via `POST /api/interviews/<id>/transcript/`. Local offline
+  transcription uses `faster-whisper` (`SPEECH_TRANSCRIPTION_PROVIDER=local`,
+  `WHISPER_MODEL=base`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8` by
+  default, downloading the configured CTranslate2 Whisper model on first local
+  use). External OpenAI Whisper (`SPEECH_TRANSCRIPTION_PROVIDER=openai` with
+  `OPENAI_API_KEY`) is never called unless the user passes `ai_consent: true`.
+  Completed local transcripts update the linked answer, compute a practice-only
+  spoken clarity / pronunciation indicator (`pronunciation_supported: true`
+  when Whisper word-level acoustic probabilities and CMUdict lexical coverage
+  are available), recompute deterministic communication metrics (word count,
+  filler words, grammar indicators, response completeness, and words per minute
+  from recorded duration), and refresh the weighted interview assessment and
+  feedback.
+- **Eye-gaze tracking & facial expression analysis (Milestone 3):**
+  - During the live session, opting into browser `FaceDetector` sampling tracks
+    approximate face presence, frame centering, multiple-face counts, and
+    low-lighting counts without storing raw video frames.
+  - On uploaded video recordings, `POST /api/interviews/<id>/analyze-video/`
+    runs local MediaPipe `FaceLandmarker` (478 landmarks + 52 ARKit blendshapes;
+    auto-downloads `face_landmarker.task` to `~/.cache/smarthire/` on first
+    use) to measure iris-landmark eye-gaze centering and coarse facial
+    expression distribution (`neutral`, `positive_smile`, `focused`,
+    `surprised_or_alert`, `tense_or_concerned`). All signals are labeled as
+    practice indicators only and are not definitive psychological or hiring
+    judgments.
 
 ## Not implemented yet
 
-The following are project goals, not current features:
+The following are project goals or out-of-scope features, not currently implemented:
 
-- Speech transcription, communication analysis, or video assessment.
-- Interview analytics, candidate reports, recruiter workflows, or hiring
-  decisions.
+- Multi-candidate analytics dashboards, downloadable PDF reports, or automated hiring decisions.
 
 ## Project structure
 
@@ -87,6 +112,10 @@ GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_TIMEOUT_MS=30000
 AI_DETERMINISTIC_FALLBACK=True
+SPEECH_TRANSCRIPTION_PROVIDER=local
+WHISPER_MODEL=base
+WHISPER_DEVICE=cpu
+WHISPER_COMPUTE_TYPE=int8
 ```
 
 The application loads `backend/.env`; `backend/.env.example` contains

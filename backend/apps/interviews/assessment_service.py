@@ -49,7 +49,9 @@ def count_filler_words(text):
     return count
 
 
-def analyze_communication(answer, duration_seconds=None):
+def analyze_communication(answer, duration_seconds=None, word_details=None):
+    from .pronunciation_service import evaluate_spoken_clarity
+
     text = answer.answer_text or ""
     words = re.findall(r"\b[\w'-]+\b", text)
     word_count = len(words)
@@ -107,6 +109,10 @@ def analyze_communication(answer, duration_seconds=None):
         pattern = r"\b" + re.escape(filler).replace(r"\ ", r"\s+") + r"\b"
         filler_detail[filler] = len(re.findall(pattern, lowered))
 
+    pronunciation = evaluate_spoken_clarity(word_details)
+    pronunciation_supported = bool(pronunciation and pronunciation.get("pronunciation_supported"))
+    pronunciation_score = pronunciation.get("pronunciation_score") if pronunciation_supported else None
+
     metrics = {
         "word_count": word_count,
         "words_per_minute": wpm,
@@ -116,8 +122,9 @@ def analyze_communication(answer, duration_seconds=None):
         "grammar_issue_count": grammar_issue_count,
         "response_completeness": completeness,
         "speech_clarity": clarity,
-        "pronunciation_supported": False,
-        "pronunciation_score": None,
+        "pronunciation_supported": pronunciation_supported,
+        "pronunciation_score": pronunciation_score,
+        "pronunciation_details": pronunciation,
         "duration_source": "recorded_duration" if duration_seconds else "unavailable",
         "assessment_method": "deterministic_text_analysis",
         "disclaimer": (
@@ -135,8 +142,8 @@ def analyze_communication(answer, duration_seconds=None):
             "grammar_issue_count": grammar_issue_count,
             "response_completeness": completeness,
             "speech_clarity": clarity,
-            "pronunciation_supported": False,
-            "pronunciation_score": None,
+            "pronunciation_supported": pronunciation_supported,
+            "pronunciation_score": pronunciation_score,
             "response_duration_seconds": duration_seconds,
             "metrics": metrics,
         },
@@ -260,13 +267,23 @@ def calculate_communication_score(interview):
                 )
             )
         completeness = metric.response_completeness or 0
-        values.append(
-            clarity * 0.25
-            + grammar * 0.20
-            + filler * 0.20
-            + pace * 0.15
-            + completeness * 0.20
-        )
+        if metric.pronunciation_supported and metric.pronunciation_score is not None:
+            values.append(
+                clarity * 0.20
+                + grammar * 0.15
+                + filler * 0.20
+                + pace * 0.15
+                + completeness * 0.15
+                + metric.pronunciation_score * 0.15
+            )
+        else:
+            values.append(
+                clarity * 0.25
+                + grammar * 0.20
+                + filler * 0.20
+                + pace * 0.15
+                + completeness * 0.20
+            )
     return clamp_score(sum(values) / len(values))
 
 
@@ -288,10 +305,12 @@ def deterministic_feedback(interview, assessment):
         weaknesses.append("Reduce filler words and strengthen response structure.")
 
     if confidence is not None and confidence >= 70:
-        strengths.append("Camera tracking indicates consistent visible engagement.")
+        strengths.append(
+            "Camera tracking indicates consistent face-centered framing."
+        )
     elif confidence is not None:
         weaknesses.append(
-            "Improve visible attention and maintain a steadier camera-facing posture."
+            "Keep your face centered in the camera frame; this is a position indicator, not gaze or emotion detection."
         )
 
     if not strengths:
@@ -345,16 +364,28 @@ def recompute_assessment(interview, ai_consent=False):
     )
     professionalism = calculate_professionalism_score(interview)
 
+    behavioral_obs = {}
+    if hasattr(interview, "behavioral_metrics"):
+        behavioral_obs = interview.behavioral_metrics.observations or {}
+    pronunciation_supported = CommunicationMetrics.objects.filter(
+        answer__question__interview=interview,
+        pronunciation_supported=True,
+    ).exists()
+
     category_details = {
-        "communication": {"weight": 0.30, "score": communication},
-        "confidence": {"weight": 0.25, "score": confidence},
-        "technical": {"weight": 0.30, "score": technical},
-        "professionalism": {"weight": 0.15, "score": professionalism},
+        "communication": {"weight": 0.30, "score": communication, "method": "deterministic_text_metrics"},
+        "confidence": {"weight": 0.25, "score": confidence, "method": "camera_framing_and_hesitation_indicator"},
+        "technical": {"weight": 0.30, "score": technical, "method": "answer_rubric_evaluation"},
+        "professionalism": {"weight": 0.15, "score": professionalism, "method": "structure_and_time_heuristic"},
+        "formula": "0.30*communication + 0.25*confidence + 0.30*technical + 0.15*professionalism",
+        "emotion_recognition_supported": bool(behavioral_obs.get("emotion_recognition_supported")),
+        "eye_gaze_supported": bool(behavioral_obs.get("eye_gaze_supported")),
+        "pronunciation_supported": pronunciation_supported,
     }
     missing = [
         name
-        for name, details in category_details.items()
-        if details["score"] is None
+        for name in ("communication", "confidence", "technical", "professionalism")
+        if category_details[name]["score"] is None
     ]
 
     overall = None

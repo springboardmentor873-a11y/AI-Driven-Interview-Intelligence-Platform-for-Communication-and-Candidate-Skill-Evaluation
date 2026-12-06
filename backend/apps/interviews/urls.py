@@ -17,6 +17,7 @@ from .views import (
     InterviewRecordingView,
     InterviewRecordingDownloadView,
     InterviewTranscriptView,
+    VideoAnalysisView,
     BehavioralMetricsView,
     InterviewAssessmentView,
 )
@@ -92,6 +93,11 @@ urlpatterns = [
         "<int:pk>/behavioral/",
         BehavioralMetricsView.as_view(),
         name="interview-behavioral",
+    ),
+    path(
+        "<int:pk>/analyze-video/",
+        VideoAnalysisView.as_view(),
+        name="interview-analyze-video",
     ),
     path(
         "<int:pk>/assessment/",

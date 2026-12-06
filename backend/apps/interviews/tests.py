@@ -1629,3 +1629,400 @@ class CandidateInterviewAccessTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_m3_local_transcription_updates_answer_metrics_and_assessment(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+            total_questions=1,
+        )
+        interview.recording.save(
+            "interview-local-whisper.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        question = interview.questions.create(
+            question_text="Explain Django migrations.",
+            expected_criteria=["schema", "migrations", "database"],
+            order=1,
+        )
+        answer = Answer.objects.create(
+            question=question,
+            answer_text="Initial placeholder.",
+            evaluation={
+                "correctness": {"score": 4, "feedback": "Good."},
+                "relevance": {"score": 4, "feedback": "Relevant."},
+                "completeness": {"score": 4, "feedback": "Complete."},
+            },
+        )
+        fake_segment = Mock(
+            text="Django migrations track schema changes and apply them to the database cleanly.",
+            words=[],
+        )
+        fake_info = Mock(language="en", duration=12.0)
+        fake_model = Mock()
+        fake_model.transcribe.return_value = ([fake_segment], fake_info)
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch(
+                "apps.interviews.transcription_service._decode_audio_for_whisper",
+                return_value=[0.0],
+            ),
+            patch(
+                "apps.interviews.transcription_service._get_local_whisper_model",
+                return_value=fake_model,
+            ),
+        ):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {"answer": answer.pk},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["status"], "COMPLETED")
+        self.assertEqual(response.data["provider"], "local-whisper")
+        self.assertEqual(response.data["language"], "en")
+        self.assertIn("Django migrations track schema changes", response.data["text"])
+
+        answer.refresh_from_db()
+        self.assertIn("Django migrations track schema changes", answer.answer_text)
+        self.assertTrue(hasattr(answer, "communication_metrics"))
+        self.assertGreater(answer.communication_metrics.words_per_minute, 0)
+        interview.refresh_from_db()
+        self.assertIsNotNone(interview.assessment.communication_score)
+
+    def test_m3_openai_transcription_requires_explicit_consent(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "interview-openai-consent.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(
+                SPEECH_TRANSCRIPTION_PROVIDER="openai",
+                OPENAI_API_KEY="sk-test-key",
+            ),
+            patch("apps.interviews.transcription_service.httpx.Client") as httpx_client,
+        ):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {"ai_consent": False},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], "UNAVAILABLE")
+        self.assertIn("consent", response.data["error_message"].lower())
+        httpx_client.assert_not_called()
+
+    def test_m3_unsupported_transcription_provider_returns_unavailable(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "interview-bad-provider.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        self.client.force_authenticate(self.candidate)
+        with override_settings(SPEECH_TRANSCRIPTION_PROVIDER="custom-bad"):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], "UNAVAILABLE")
+        self.assertIn("Unsupported", response.data["error_message"])
+
+    def test_m3_missing_recording_file_in_storage_returns_unavailable(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.name = "interviews/missing-recording-file.webm"
+        interview.save(update_fields=["recording"])
+        self.client.force_authenticate(self.candidate)
+
+        response = self.client.post(
+            f"/api/interviews/{interview.pk}/transcript/",
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], "UNAVAILABLE")
+        self.assertIn("could not be found", response.data["error_message"].lower())
+
+    def test_m3_transcription_failure_is_visible_and_not_silent_success(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "interview-fail.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        failing_model = Mock()
+        failing_model.transcribe.side_effect = RuntimeError("corrupt audio stream")
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch(
+                "apps.interviews.transcription_service._decode_audio_for_whisper",
+                return_value=[0.0],
+            ),
+            patch(
+                "apps.interviews.transcription_service._get_local_whisper_model",
+                return_value=failing_model,
+            ),
+        ):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], "FAILED")
+        self.assertIn("corrupt audio stream", response.data["error_message"])
+
+    def test_m3_transcript_endpoint_is_candidate_isolated(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.other_candidate)
+        post_response = self.client.post(
+            f"/api/interviews/{interview.pk}/transcript/",
+            {},
+            format="json",
+        )
+        get_response = self.client.get(
+            f"/api/interviews/{interview.pk}/transcript/",
+        )
+        self.assertEqual(post_response.status_code, 404)
+        self.assertEqual(get_response.status_code, 404)
+
+    def test_m3_empty_transcript_is_marked_failed_with_clear_error(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "interview-silent.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        silent_model = Mock()
+        silent_model.transcribe.return_value = ([], Mock(language="en", duration=3.0))
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch(
+                "apps.interviews.transcription_service._decode_audio_for_whisper",
+                return_value=[0.0],
+            ),
+            patch(
+                "apps.interviews.transcription_service._get_local_whisper_model",
+                return_value=silent_model,
+            ),
+        ):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data["status"], "FAILED")
+        self.assertIn("no speech", response.data["error_message"].lower())
+
+    def test_m3_pronunciation_clarity_computed_from_whisper_words(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+            total_questions=1,
+        )
+        interview.recording.save(
+            "interview-pronunciation.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        question = interview.questions.create(
+            question_text="Explain REST.",
+            expected_criteria=["resources", "methods"],
+            order=1,
+        )
+        answer = Answer.objects.create(
+            question=question,
+            answer_text="Draft.",
+            evaluation={
+                "correctness": {"score": 4, "feedback": "Good."},
+                "relevance": {"score": 4, "feedback": "Relevant."},
+                "completeness": {"score": 4, "feedback": "Complete."},
+            },
+        )
+        fake_words = [
+            Mock(word="REST", probability=0.95),
+            Mock(word="uses", probability=0.92),
+            Mock(word="standard", probability=0.90),
+            Mock(word="methods", probability=0.94),
+        ]
+        fake_segment = Mock(text="REST uses standard methods.", words=fake_words)
+        fake_info = Mock(language="en", duration=6.0)
+        fake_model = Mock()
+        fake_model.transcribe.return_value = ([fake_segment], fake_info)
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch(
+                "apps.interviews.transcription_service._decode_audio_for_whisper",
+                return_value=[0.0],
+            ),
+            patch(
+                "apps.interviews.transcription_service._get_local_whisper_model",
+                return_value=fake_model,
+            ),
+        ):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {"answer": answer.pk},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        answer.refresh_from_db()
+        self.assertTrue(answer.communication_metrics.pronunciation_supported)
+        self.assertGreater(answer.communication_metrics.pronunciation_score, 80)
+        interview.refresh_from_db()
+        self.assertTrue(interview.assessment.category_details["pronunciation_supported"])
+
+    def test_m3_video_analysis_updates_gaze_expressions_and_assessment(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+            total_questions=1,
+        )
+        interview.recording.save(
+            "interview-video.webm",
+            SimpleUploadedFile(
+                "interview.webm",
+                RECORDING_FIXTURE.read_bytes(),
+                content_type="video/webm",
+            ),
+        )
+        question = interview.questions.create(
+            question_text="Explain REST.",
+            expected_criteria=["resources"],
+            order=1,
+        )
+        answer = Answer.objects.create(
+            question=question,
+            answer_text="REST uses resources cleanly.",
+            evaluation={
+                "correctness": {"score": 4, "feedback": "Good."},
+                "relevance": {"score": 4, "feedback": "Relevant."},
+                "completeness": {"score": 4, "feedback": "Complete."},
+            },
+        )
+        analyze_communication(answer, duration_seconds=10)
+
+        landmarks = [Mock(x=0.5, y=0.5) for _ in range(478)]
+        # Left eye: outer=33, inner=133, top=159, bottom=145, iris=468
+        landmarks[33] = Mock(x=0.30, y=0.40)
+        landmarks[133] = Mock(x=0.40, y=0.40)
+        landmarks[159] = Mock(x=0.35, y=0.38)
+        landmarks[145] = Mock(x=0.35, y=0.42)
+        landmarks[468] = Mock(x=0.35, y=0.40)
+        # Right eye: inner=362, outer=263, top=386, bottom=374, iris=473
+        landmarks[362] = Mock(x=0.60, y=0.40)
+        landmarks[263] = Mock(x=0.70, y=0.40)
+        landmarks[386] = Mock(x=0.65, y=0.38)
+        landmarks[374] = Mock(x=0.65, y=0.42)
+        landmarks[473] = Mock(x=0.65, y=0.40)
+
+        fake_blendshapes = [
+            Mock(category_name="mouthSmileLeft", score=0.70),
+            Mock(category_name="mouthSmileRight", score=0.70),
+        ]
+        fake_result = Mock(
+            face_landmarks=[landmarks],
+            face_blendshapes=[fake_blendshapes],
+        )
+        fake_landmarker = Mock()
+        fake_landmarker.detect.return_value = fake_result
+
+        self.client.force_authenticate(self.candidate)
+        with patch(
+            "apps.interviews.video_analysis_service._create_face_landmarker",
+            return_value=fake_landmarker,
+        ):
+            response = self.client.post(
+                f"/api/interviews/{interview.pk}/analyze-video/",
+                {},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        bm = response.data["behavioral_metrics"]
+        self.assertEqual(bm["tracking_status"], "AVAILABLE")
+        self.assertEqual(bm["eye_contact_percentage"], 100.0)
+        self.assertTrue(bm["observations"]["eye_gaze_supported"])
+        self.assertTrue(bm["observations"]["emotion_recognition_supported"])
+        self.assertEqual(bm["observations"]["dominant_expression"], "positive_smile")
+        self.assertIsNotNone(response.data["assessment"]["overall_score"])
+
+    def test_m3_video_analysis_missing_recording_and_isolation(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.other_candidate)
+        isolated = self.client.post(
+            f"/api/interviews/{interview.pk}/analyze-video/",
+            {},
+            format="json",
+        )
+        self.assertEqual(isolated.status_code, 404)
+
+        self.client.force_authenticate(self.candidate)
+        missing = self.client.post(
+            f"/api/interviews/{interview.pk}/analyze-video/",
+            {},
+            format="json",
+        )
+        self.assertEqual(missing.status_code, 400)
+
+

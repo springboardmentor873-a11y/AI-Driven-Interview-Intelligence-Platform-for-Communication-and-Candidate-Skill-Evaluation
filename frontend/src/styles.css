@@ -1278,6 +1278,13 @@ h1 {
   font-weight: 600;
 }
 
+.transcript-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
