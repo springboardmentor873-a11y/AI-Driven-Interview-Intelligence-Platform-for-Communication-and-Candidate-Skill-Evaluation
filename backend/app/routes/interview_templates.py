@@ -1,7 +1,7 @@
-from datetime import datetime
+
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, BackgroundTasks
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,8 @@ from app.core.dependencies import require_role
 from app.db.database import get_db
 from app.models.user import User
 from app.models.interview_template import InterviewTemplate
+from app.models.notification import Notification
+from app.services.email_service import send_notification_email
 
 
 router = APIRouter(
@@ -70,6 +72,7 @@ def serialize_template(template):
 @router.post("")
 def create_interview_template(
     request: InterviewTemplateCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("recruiter")),
 ):
@@ -83,11 +86,58 @@ def create_interview_template(
     )
 
     db.add(template)
+    db.flush()
+
+    candidates = (
+        db.query(User)
+        .filter(
+            User.role == "job_seeker",
+            User.is_active.is_(True),
+            User.is_verified.is_(True),
+        )
+        .all()
+    )
+
+    for candidate in candidates:
+        notification = Notification(
+            user_id=candidate.id,
+            title="New Interview Available",
+            message=(
+                f"Recruiter {current_user.full_name} posted "
+                f"'{template.title}'. You can now select this "
+                f"interview in your Interview Setup."
+            ),
+            notification_type="new_interview",
+            template_id=template.id,
+        )
+
+        db.add(notification)
+
     db.commit()
     db.refresh(template)
 
+    for candidate in candidates:
+        background_tasks.add_task(
+            send_notification_email,
+            candidate.email,
+            "SmartHire AI - New Interview Available",
+            (
+                f"Hello {candidate.full_name},\n\n"
+                f"Recruiter {current_user.full_name} has posted "
+                f"a new interview: {template.title}.\n\n"
+                f"Type: {template.interview_type}\n"
+                f"Difficulty: {template.difficulty}\n"
+                f"Domain: {template.domain}\n"
+                f"Questions: {template.question_count}\n\n"
+                "Log in to SmartHire AI and select this interview "
+                "in your Interview Setup.\n\n"
+                "Regards,\nSmartHire AI Team"
+            ),
+        )
+
     return {
         "message": "Interview template created successfully",
+        "notified_candidates": len(candidates),
         "template": serialize_template(template),
     }
 

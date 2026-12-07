@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Download,
   RefreshCw,
+  Bell,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -26,6 +27,12 @@ import {
   type RecruiterPerformanceAnalytics,
 } from "../services/interviewService";
 
+import {
+  getNotifications,
+  markNotificationAsRead,
+  type NotificationItem,
+} from "../services/notificationService";
+
 const domains = [
   "Java",
   "Python",
@@ -39,6 +46,10 @@ const domains = [
 
 const RecruiterDashboard = () => {
   const { user, logout } = useAuth();
+
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
+  const [notificationsError, setNotificationsError] = useState("");
 
   const [sessions, setSessions] = useState<RecruiterInterviewSession[]>([]);
   const [analytics, setAnalytics] =
@@ -78,8 +89,38 @@ const RecruiterDashboard = () => {
     }
   };
 
+  const loadNotifications = async () => {
+    try {
+      setNotificationsError("");
+      const data = await getNotifications();
+      setNotifications(data.notifications);
+    } catch (error) {
+      console.error("Notification loading failed:", error);
+      setNotificationsError("Unable to load notifications.");
+    } finally {
+      setNotificationsLoading(false);
+    }
+  };
+
+  const handleMarkAsRead = async (notificationId: number) => {
+    try {
+      await markNotificationAsRead(notificationId);
+
+      setNotifications((previous) =>
+        previous.map((item) =>
+          item.id === notificationId
+            ? { ...item, is_read: true }
+            : item
+        )
+      );
+    } catch {
+      setNotificationsError("Unable to update notification.");
+    }
+  };
+
   useEffect(() => {
     void loadDashboard();
+    void loadNotifications();
   }, []);
 
   const handleCreateTemplate = async (event: FormEvent<HTMLFormElement>) => {
@@ -227,7 +268,10 @@ const RecruiterDashboard = () => {
 
         <div className="mt-8 flex justify-end">
           <button
-            onClick={() => void loadDashboard()}
+            onClick={() => {
+              void loadDashboard();
+              void loadNotifications();
+            }}
             disabled={loading}
             className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2 text-gray-300 hover:bg-white/10 disabled:opacity-50"
           >
@@ -266,6 +310,76 @@ const RecruiterDashboard = () => {
               </h3>
             </div>
           ))}
+        </section>
+
+        {/* Recruiter notifications */}
+        <section className="mt-10 rounded-2xl border border-white/10 bg-white/5 p-6">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Bell className="text-cyan-400" size={25} />
+              <h3 className="text-xl font-semibold">Notifications</h3>
+            </div>
+
+            <span className="rounded-full bg-cyan-500/10 px-3 py-1 text-sm text-cyan-300">
+              {notifications.filter((item) => !item.is_read).length} unread
+            </span>
+          </div>
+
+          {notificationsLoading ? (
+            <p className="text-gray-400">Loading notifications...</p>
+          ) : notificationsError ? (
+            <p className="text-red-400">{notificationsError}</p>
+          ) : notifications.length === 0 ? (
+            <p className="text-gray-400">
+              No notifications yet. Candidate interview completions will
+              appear here.
+            </p>
+          ) : (
+            <div className="max-h-80 space-y-3 overflow-y-auto">
+              {notifications.map((item) => (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border p-4 ${
+                    item.is_read
+                      ? "border-white/10 bg-white/5"
+                      : "border-cyan-400/30 bg-cyan-400/5"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <h4 className="font-medium">{item.title}</h4>
+
+                    {!item.is_read && (
+                      <span className="shrink-0 rounded-full bg-cyan-500/10 px-2 py-1 text-xs text-cyan-300">
+                        New
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-2 text-sm text-gray-400">
+                    {item.message}
+                  </p>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-xs text-gray-500">
+                      {item.created_at
+                        ? new Date(item.created_at).toLocaleString()
+                        : ""}
+                    </span>
+
+                    {!item.is_read && (
+                      <button
+                        type="button"
+                        onClick={() => void handleMarkAsRead(item.id)}
+                        className="text-sm text-cyan-400 hover:text-cyan-300"
+                      >
+                        Mark as read
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Create interview template */}
@@ -516,7 +630,10 @@ const RecruiterDashboard = () => {
 
                       <td className="px-4 py-4">
                         <button
-                          disabled={!reportReady || reportLoading === session.session_id}
+                          disabled={
+                            !reportReady ||
+                            reportLoading === session.session_id
+                          }
                           onClick={() =>
                             void handleDownloadReport(session.session_id)
                           }

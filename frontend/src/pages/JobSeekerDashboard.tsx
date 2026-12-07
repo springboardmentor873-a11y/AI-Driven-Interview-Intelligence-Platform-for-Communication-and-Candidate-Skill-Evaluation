@@ -1,4 +1,9 @@
 import {
+  getNotifications,
+  markNotificationAsRead,
+  type NotificationItem,
+} from "../services/notificationService";
+import {
   getCandidatePerformanceAnalytics,
   type CandidatePerformanceAnalytics,
 } from "../services/interviewService";
@@ -45,7 +50,37 @@ const JobSeekerDashboard = () => {
   const [uploading, setUploading] = useState(false);
   const [parsingResumeId, setParsingResumeId] = useState<number | null>(null);
   const [parsedResume, setParsedResume] = useState<ParsedResume | null>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+const [notificationsLoading, setNotificationsLoading] = useState(true);
+const [notificationsError, setNotificationsError] = useState("");
 
+const loadNotifications = async () => {
+  try {
+    setNotificationsError("");
+    const data = await getNotifications();
+    setNotifications(data.notifications);
+  } catch {
+    setNotificationsError("Unable to load notifications.");
+  } finally {
+    setNotificationsLoading(false);
+  }
+};
+
+const handleMarkAsRead = async (notificationId: number) => {
+  try {
+    await markNotificationAsRead(notificationId);
+
+    setNotifications((previous) =>
+      previous.map((item) =>
+        item.id === notificationId
+          ? { ...item, is_read: true }
+          : item
+      )
+    );
+  } catch {
+    setNotificationsError("Unable to update notification.");
+  }
+};
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -92,7 +127,9 @@ const JobSeekerDashboard = () => {
   useEffect(() => {
     loadAnalytics();
   }, []);
-
+  useEffect(() => {
+  loadNotifications();
+  }, []);
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -754,13 +791,60 @@ const JobSeekerDashboard = () => {
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-white/5 p-7">
-            <Bell className="mb-4 text-cyan-400" size={28} />
-            <h3 className="text-xl font-semibold">Notifications</h3>
+  <div className="mb-4 flex items-center justify-between">
+    <Bell className="text-cyan-400" size={28} />
+    <span className="text-sm text-cyan-400">
+      {notifications.filter((item) => !item.is_read).length} unread
+    </span>
+  </div>
 
-            <p className="mt-2 text-gray-400">
-              Stay updated about your applications and opportunities.
-            </p>
+  <h3 className="text-xl font-semibold">Notifications</h3>
+
+  {notificationsLoading ? (
+    <p className="mt-4 text-gray-400">Loading notifications...</p>
+  ) : notificationsError ? (
+    <p className="mt-4 text-red-400">{notificationsError}</p>
+  ) : notifications.length === 0 ? (
+    <p className="mt-4 text-gray-400">
+      No notifications yet. New interview announcements will appear here.
+    </p>
+  ) : (
+    <div className="mt-4 max-h-72 space-y-3 overflow-y-auto">
+      {notifications.map((item) => (
+        <div
+          key={item.id}
+          className={`rounded-xl border p-4 ${
+            item.is_read
+              ? "border-white/10 bg-white/5"
+              : "border-cyan-400/30 bg-cyan-400/5"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <h4 className="font-medium text-white">{item.title}</h4>
+
+            {!item.is_read && (
+              <span className="rounded-full bg-cyan-400/20 px-2 py-1 text-xs text-cyan-300">
+                New
+              </span>
+            )}
           </div>
+
+          <p className="mt-2 text-sm text-gray-400">{item.message}</p>
+
+          {!item.is_read && (
+            <button
+              type="button"
+              onClick={() => handleMarkAsRead(item.id)}
+              className="mt-3 text-sm text-cyan-400 hover:text-cyan-300"
+            >
+              Mark as read
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  )}
+</div>
         </div>
 
         <p className="mt-8 text-sm text-gray-500">

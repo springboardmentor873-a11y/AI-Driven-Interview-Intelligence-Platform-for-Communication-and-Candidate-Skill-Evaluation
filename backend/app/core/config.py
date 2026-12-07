@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     MAIL_SERVER: str = "smtp.gmail.com"
     MAIL_STARTTLS: bool = True
     MAIL_SSL_TLS: bool = False
+    RESEND_API_KEY: str = ""
+    RESEND_FROM_EMAIL: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

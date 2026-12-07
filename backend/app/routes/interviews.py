@@ -19,7 +19,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,8 @@ from app.models.resume import Resume
 from app.models.interview import InterviewSession, InterviewAnswer
 from app.models.interview_evaluation import InterviewEvaluation
 from app.models.interview_template import InterviewTemplate
+from app.models.notification import Notification
+from app.services.email_service import send_notification_email
 
 from app.services.interview_scoring import evaluate_interview_answers
 from app.services.interview_generator import generate_interview_questions
@@ -341,12 +343,12 @@ def generate_interview(
         "questions": result["questions"],
     }
 
-
 # Submit interview answer and generate evaluation
 @router.post("/sessions/{session_id}/answers")
 def submit_interview_answer(
     session_id: int,
     request: AnswerSubmissionRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("job_seeker")),
 ):
@@ -521,6 +523,70 @@ def submit_interview_answer(
             db.rollback()
             evaluation_status = "failed"
 
+    # Notify recruiter when a template-based interview is completed.
+    if interview_completed and session.template_id:
+        try:
+            template = (
+                db.query(InterviewTemplate)
+                .filter(
+                    InterviewTemplate.id == session.template_id
+                )
+                .first()
+            )
+
+            if template is not None:
+                recruiter = (
+                    db.query(User)
+                    .filter(
+                        User.id == template.recruiter_id,
+                        User.role == "recruiter",
+                    )
+                    .first()
+                )
+
+                if recruiter is not None:
+                    notification = Notification(
+                        user_id=recruiter.id,
+                        title="Candidate Completed Interview",
+                        message=(
+                            f"{current_user.full_name} completed "
+                            f"the interview '{template.title}'. "
+                            "Review it in your Recruiter Dashboard."
+                        ),
+                        notification_type="interview_completed",
+                        template_id=template.id,
+                        session_id=session.id,
+                    )
+
+                    db.add(notification)
+                    db.commit()
+
+                    background_tasks.add_task(
+                        send_notification_email,
+                        recruiter.email,
+                        "SmartHire AI - Interview Completed",
+                        (
+                            f"Hello {recruiter.full_name},\n\n"
+                            f"{current_user.full_name} has completed "
+                            f"your interview: {template.title}.\n\n"
+                            f"Session ID: {session.id}\n\n"
+                            "Log in to SmartHire AI and open your "
+                            "Recruiter Dashboard to review the session.\n\n"
+                            "Regards,\nSmartHire AI Team"
+                        ),
+                    )
+
+        except Exception:
+            import logging
+
+            logging.exception(
+                "Could not create recruiter notification "
+                "for session_id=%s",
+                session.id,
+            )
+            db.rollback()
+
+    # Return response after notification processing.
     return {
         "message": "Answer submitted successfully",
         "session_id": session_id,
@@ -530,6 +596,8 @@ def submit_interview_answer(
         "status": session.status,
         "evaluation_status": evaluation_status,
     }
+
+
 
 # Get interview history
 @router.get("/history")

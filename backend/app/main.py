@@ -20,7 +20,7 @@ from app.models.recruiter_candidate_assignment import (
 )
 
 from app.models.interview_template import InterviewTemplate
-
+from app.models.notification import Notification
 
 # Import routers
 from app.routes.auth import router as auth_router
@@ -31,7 +31,7 @@ from app.routes.recordings import router as recordings_router
 from app.routes.emotion import router as emotion_router
 from app.routes.admin import router as admin_router
 from app.routes.interview_templates import router as interview_templates_router
-
+from app.routes.notifications import router as notifications_router
 app = FastAPI(
     title="SmartHire AI",
     description="AI-powered recruitment platform",
@@ -65,6 +65,7 @@ app.include_router(recordings_router)
 app.include_router(emotion_router)
 app.include_router(admin_router)
 app.include_router(interview_templates_router)
+app.include_router(notifications_router)
 
 
 @app.get("/")
