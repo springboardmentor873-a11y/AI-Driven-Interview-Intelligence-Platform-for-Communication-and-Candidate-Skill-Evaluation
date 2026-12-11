@@ -1,4 +1,3 @@
-
 from app.database.database import Base, engine
 
 # Register all SQLAlchemy models
@@ -23,7 +22,3 @@ def create_tables():
 
 if __name__ == "__main__":
     create_tables()
-
-    InterviewReport,
-
-    InterviewReport,

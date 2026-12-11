@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import Auth from './Auth'
@@ -1146,7 +1146,7 @@ setSuccess('Gemini AI resume analysis completed successfully!')
         <span>PDF files  |  Maximum size 5 MB</span>
 
         <label className="primary-btn resume-upload-button">
-          {uploading ? 'Uploading...' : 'ï¼‹ Browse PDF'}
+          {uploading ? 'Uploading...' : '＋ Browse PDF'}
           <input
             type="file"
             accept=".pdf,application/pdf"
@@ -1374,6 +1374,7 @@ setSuccess('Gemini AI resume analysis completed successfully!')
     </section>
   )
 }
+
 
 
 function CandidateInterviewPage() {
@@ -4411,6 +4412,42 @@ function RecruiterSessionsPage() {
       }
 
       setSuccess('Interview posting archived. Existing attempts are preserved.')
+      setRefreshKey((value) => value + 1)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
+
+  async function deleteSession(sessionId) {
+    const confirmed = window.confirm(
+      'Permanently delete this interview session and all its answers? This action cannot be undone.'
+    )
+
+    if (!confirmed) return
+
+    setUpdatingId(sessionId)
+    setError('')
+    setSuccess('')
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/recruiter/sessions/${sessionId}/permanent`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Unable to delete interview session')
+      }
+
+      setSuccess('Interview session permanently deleted.')
       setRefreshKey((value) => value + 1)
     } catch (err) {
       setError(err.message)

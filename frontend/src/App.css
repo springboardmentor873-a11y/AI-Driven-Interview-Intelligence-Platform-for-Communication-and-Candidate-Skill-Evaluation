@@ -1,4 +1,4 @@
-
+﻿
 /* SMART HIRE AI - MAIN DASHBOARD */
 
 .app-shell {
@@ -3113,3 +3113,67 @@ button:disabled {
     flex: 1;
   }
 }
+
+
+/* Dark theme for Interview Session statistics */
+.session-stats .session-stat {
+  background: #191c2d !important;
+  color: #e6e3f5 !important;
+  border: 1px solid #30334b !important;
+  border-radius: 12px;
+  box-shadow: none !important;
+  transition: background .2s ease, border-color .2s ease;
+}
+
+.session-stats .session-stat strong {
+  color: #ffffff !important;
+}
+
+.session-stats .session-stat span {
+  color: #aaa8c2 !important;
+}
+
+.session-stats .session-stat:hover {
+  background: #25213b !important;
+  border-color: #7657d5 !important;
+}
+
+.session-stats .session-stat.active {
+  background: #30264d !important;
+  border-color: #9272ed !important;
+}
+
+.session-stats .session-stat.active strong,
+.session-stats .session-stat.active span {
+  color: #d8caff !important;
+}
+
+/* Permanent interview session deletion */
+.session-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.session-delete-btn {
+  padding: 10px 18px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.session-delete-btn:hover:not(:disabled) {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.session-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+

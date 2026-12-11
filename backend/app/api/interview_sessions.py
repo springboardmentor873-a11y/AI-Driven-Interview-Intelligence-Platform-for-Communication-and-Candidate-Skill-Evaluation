@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -544,6 +544,7 @@ def submit_candidate_interview(
         "status": interview.status,
         "answers_saved": answers_count
     }
+
 
 
 
