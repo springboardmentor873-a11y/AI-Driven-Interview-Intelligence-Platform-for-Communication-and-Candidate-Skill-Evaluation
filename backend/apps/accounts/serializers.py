@@ -66,6 +66,48 @@ class UserProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "username", "email", "role"]
 
 
+class AdminCreateRecruiterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, min_length=8)
+
+    class Meta:
+        model = User
+        fields = [
+            "username",
+            "email",
+            "password",
+            "first_name",
+            "last_name",
+        ]
+
+    def validate_email(self, value):
+        normalized = str(value or "").strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("A user with this email already exists.")
+        return normalized
+
+    def validate(self, attrs):
+        user = User(
+            **{
+                key: value
+                for key, value in attrs.items()
+                if key != "password"
+            }
+        )
+        try:
+            validate_password(attrs["password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"password": list(exc.messages)}) from exc
+        return attrs
+
+    def create(self, validated_data):
+        password = validated_data.pop("password")
+        return User.objects.create_user(
+            password=password,
+            role=User.Role.RECRUITER,
+            **validated_data,
+        )
+
+
 class ResumeSerializer(serializers.ModelSerializer):
     max_file_size = 10 * 1024 * 1024
 

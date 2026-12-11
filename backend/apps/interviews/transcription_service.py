@@ -63,17 +63,19 @@ def _analyze_completed_transcript(
     *,
     ai_consent=False,
     word_details=None,
+    preserve_answer_text=False,
 ):
     from .assessment_service import analyze_communication, recompute_assessment
 
     if answer is not None:
-        if transcript.text.strip():
+        if transcript.text.strip() and (not preserve_answer_text or not (answer.answer_text or "").strip()):
             answer.answer_text = transcript.text.strip()
             answer.save(update_fields=["answer_text"])
         analyze_communication(
             answer,
             duration_seconds=transcript.duration_seconds,
             word_details=word_details,
+            text_override=transcript.text.strip() if preserve_answer_text else None,
         )
     recompute_assessment(interview, ai_consent=ai_consent)
 
@@ -93,6 +95,7 @@ def transcribe_interview_recording(
     interview,
     answer=None,
     ai_consent=False,
+    preserve_answer_text=False,
 ):
     transcript = InterviewTranscript.objects.filter(
         interview=interview,
@@ -195,7 +198,12 @@ def transcribe_interview_recording(
             transcript.text = text
             transcript.language = getattr(info, "language", "") or ""
             transcript.provider = "local-whisper"
-            transcript.duration_seconds = getattr(info, "duration", None)
+            decoded_duration = (
+                round(len(audio_input) / 16000.0, 2)
+                if getattr(audio_input, "__len__", None) and len(audio_input) > 0
+                else None
+            )
+            transcript.duration_seconds = getattr(info, "duration", None) or decoded_duration
             if not text.strip():
                 transcript.status = InterviewTranscript.Status.FAILED
                 transcript.error_message = "No speech was detected in the recording."
@@ -209,6 +217,7 @@ def transcribe_interview_recording(
                 transcript,
                 ai_consent=ai_consent,
                 word_details=word_details,
+                preserve_answer_text=preserve_answer_text,
             )
             return transcript
 
@@ -250,6 +259,7 @@ def transcribe_interview_recording(
             answer,
             transcript,
             ai_consent=ai_consent,
+            preserve_answer_text=preserve_answer_text,
         )
         return transcript
     except TranscriptionDependencyError as exc:

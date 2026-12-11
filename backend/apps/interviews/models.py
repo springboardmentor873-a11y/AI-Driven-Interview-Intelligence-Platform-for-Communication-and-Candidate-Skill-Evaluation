@@ -293,7 +293,120 @@ class AssessmentFeedback(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"Answer for Question {self.question.order}"
+        return f"Assessment feedback for Interview {self.interview_id}"
+
+
+class Notification(models.Model):
+    class Category(models.TextChoices):
+        INTERVIEW = "INTERVIEW", "Interview"
+        ASSESSMENT = "ASSESSMENT", "Assessment"
+        ALERT = "ALERT", "Alert"
+
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    interview = models.ForeignKey(
+        Interview,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    title = models.CharField(max_length=160)
+    message = models.TextField()
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.INTERVIEW,
+    )
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Notification({self.recipient_id}): {self.title}"
+
+
+class InterviewTemplate(models.Model):
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True, default="")
+    interview_type = models.CharField(
+        max_length=20,
+        choices=Interview.InterviewType.choices,
+        default=Interview.InterviewType.TECHNICAL,
+    )
+    difficulty = models.CharField(
+        max_length=10,
+        choices=Interview.Difficulty.choices,
+        default=Interview.Difficulty.MEDIUM,
+    )
+    total_questions = models.PositiveSmallIntegerField(default=5)
+    time_limit_seconds = models.PositiveIntegerField(null=True, blank=True, default=900)
+    domain = models.CharField(max_length=60, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_templates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class PlatformSettings(models.Model):
+    """Singleton configurable platform and AI generation/assessment settings (no secrets stored)."""
+
+    ai_provider = models.CharField(max_length=32, default="gemini")
+    gemini_model = models.CharField(max_length=64, default="gemini-2.5-flash")
+    allow_ai_fallback = models.BooleanField(default=True)
+    default_question_count = models.PositiveSmallIntegerField(default=5)
+    default_time_limit_seconds = models.PositiveIntegerField(default=900)
+    max_recording_mb = models.PositiveSmallIntegerField(default=250)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="updated_platform_settings",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class ActivityLog(models.Model):
+    """Audit trail of important platform, authentication, and administrative events."""
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="activity_logs",
+    )
+    action = models.CharField(max_length=80)
+    target = models.CharField(max_length=120, blank=True, default="")
+    details = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.action} ({self.target})"
 
 
 @receiver(post_delete, sender=Interview)

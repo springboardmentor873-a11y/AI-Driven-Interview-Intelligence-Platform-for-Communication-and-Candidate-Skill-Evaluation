@@ -1,10 +1,11 @@
 from django.urls import path
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from .views import (
+    AdminUserDetailView,
+    AdminUserListView,
+    EmailOrUsernameTokenObtainPairView,
+    GoogleOAuthView,
     ProfileView,
     RegisterView,
     ResumeDetailView,
@@ -22,7 +23,7 @@ urlpatterns = [
     ),
     path(
         "login/",
-        TokenObtainPairView.as_view(),
+        EmailOrUsernameTokenObtainPairView.as_view(),
         name="login",
     ),
     path(
@@ -34,6 +35,21 @@ urlpatterns = [
         "profile/",
         ProfileView.as_view(),
         name="profile",
+    ),
+    path(
+        "oauth/google/",
+        GoogleOAuthView.as_view(),
+        name="google-oauth",
+    ),
+    path(
+        "admin/users/",
+        AdminUserListView.as_view(),
+        name="admin-users",
+    ),
+    path(
+        "admin/users/<int:pk>/",
+        AdminUserDetailView.as_view(),
+        name="admin-user-detail",
     ),
     path(
         "resumes/",

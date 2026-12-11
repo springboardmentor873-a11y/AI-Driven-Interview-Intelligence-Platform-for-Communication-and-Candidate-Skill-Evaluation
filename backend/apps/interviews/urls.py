@@ -7,27 +7,72 @@ from .views import (
     InterviewListCreateView,
     GenerateInterviewView,
     InterviewTemplateListView,
+    InterviewTemplateDetailView,
     QuestionListCreateView,
     RecruiterCandidateListView,
+    RecruiterSessionListView,
     RecruiterInterviewDetailView,
     StartInterviewView,
     PauseInterviewView,
     ResumeInterviewView,
     AbandonInterviewView,
     InterviewRecordingView,
+    InterviewRecordingChunkView,
     InterviewRecordingDownloadView,
     InterviewTranscriptView,
     VideoAnalysisView,
     BehavioralMetricsView,
     InterviewAssessmentView,
+    CandidateAnalyticsView,
+    InterviewReportDownloadView,
+    NotificationListView,
+    NotificationReadView,
+    AdminPlatformOverviewView,
+    AdminPlatformSettingsView,
+    AdminActivityLogView,
 )
 
 
 urlpatterns = [
     path(
+        "analytics/",
+        CandidateAnalyticsView.as_view(),
+        name="candidate-analytics",
+    ),
+    path(
+        "notifications/",
+        NotificationListView.as_view(),
+        name="notifications-list",
+    ),
+    path(
+        "notifications/read/",
+        NotificationReadView.as_view(),
+        name="notifications-read",
+    ),
+    path(
+        "admin/overview/",
+        AdminPlatformOverviewView.as_view(),
+        name="admin-overview",
+    ),
+    path(
+        "admin/settings/",
+        AdminPlatformSettingsView.as_view(),
+        name="admin-settings",
+    ),
+    path(
+        "admin/activity/",
+        AdminActivityLogView.as_view(),
+        name="admin-activity",
+    ),
+    path(
         "templates/",
         InterviewTemplateListView.as_view(),
         name="interview-templates",
+    ),
+    path(
+        "templates/<int:pk>/",
+        InterviewTemplateDetailView.as_view(),
+        name="interview-template-detail",
     ),
     path(
         "domains/",
@@ -38,6 +83,11 @@ urlpatterns = [
         "recruiter/candidates/",
         RecruiterCandidateListView.as_view(),
         name="recruiter-candidates",
+    ),
+    path(
+        "recruiter/sessions/",
+        RecruiterSessionListView.as_view(),
+        name="recruiter-sessions",
     ),
     path(
         "recruiter/interviews/<int:pk>/",
@@ -80,6 +130,11 @@ urlpatterns = [
         name="interview-recording",
     ),
     path(
+        "<int:pk>/recording/chunk/",
+        InterviewRecordingChunkView.as_view(),
+        name="interview-recording-chunk",
+    ),
+    path(
         "<int:pk>/recording/download/",
         InterviewRecordingDownloadView.as_view(),
         name="interview-recording-download",
@@ -103,6 +158,11 @@ urlpatterns = [
         "<int:pk>/assessment/",
         InterviewAssessmentView.as_view(),
         name="interview-assessment",
+    ),
+    path(
+        "<int:pk>/report/",
+        InterviewReportDownloadView.as_view(),
+        name="interview-report",
     ),
     path(
         "<int:pk>/",

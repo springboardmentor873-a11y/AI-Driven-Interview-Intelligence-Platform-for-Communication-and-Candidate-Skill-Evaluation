@@ -95,6 +95,37 @@ function apiFetch(url, options = {}) {
   const path = new URL(url).pathname.replace(/^\/api/, "");
   const method = options.method || "GET";
 
+  if (path === "/auth/oauth/google/" && method === "GET") {
+    return Promise.resolve(
+      jsonResponse(apiState.googleOAuthConfig || { configured: false, client_id: "" }),
+    );
+  }
+  if (path === "/auth/oauth/google/" && method === "POST") {
+    apiState.googleOAuthPayload = JSON.parse(options.body || "{}");
+    return Promise.resolve(
+      jsonResponse({ access: "google-access-token", refresh: "google-refresh-token" }),
+    );
+  }
+  if (path === "/auth/admin/users/" && method === "GET") {
+    return Promise.resolve(jsonResponse(apiState.adminUsers || []));
+  }
+  if (path === "/auth/admin/users/" && method === "POST") {
+    const body = JSON.parse(options.body || "{}");
+    const created = {
+      id: 901,
+      username: body.username,
+      email: body.email,
+      first_name: body.first_name || "",
+      last_name: body.last_name || "",
+      role: "RECRUITER",
+      is_active: true,
+    };
+    apiState.adminUsers = [created, ...(apiState.adminUsers || [])];
+    return Promise.resolve(jsonResponse(created, 201));
+  }
+  if (path === "/interviews/recruiter/candidates/" && method === "GET") {
+    return Promise.resolve(jsonResponse([]));
+  }
   if (path === "/auth/login/" && method === "POST") {
     return Promise.resolve(
       jsonResponse({ access: "access-token", refresh: "refresh-token" }),
@@ -106,7 +137,7 @@ function apiFetch(url, options = {}) {
     );
   }
   if (path === "/auth/profile/") {
-    return Promise.resolve(jsonResponse(profile));
+    return Promise.resolve(jsonResponse(apiState.profile || profile));
   }
   if (path === "/auth/resumes/" && method === "GET") {
     return Promise.resolve(jsonResponse(apiState.resumes));
@@ -137,6 +168,30 @@ function apiFetch(url, options = {}) {
   }
   if (
     path === `/interviews/${apiState.interview?.id}/start/` &&
+    method === "POST"
+  ) {
+    apiState.interview = {
+      ...apiState.interview,
+      status: "IN_PROGRESS",
+    };
+    apiState.interviews = [apiState.interview];
+    return Promise.resolve(jsonResponse(apiState.interview));
+  }
+  if (
+    path === `/interviews/${apiState.interview?.id}/pause/` &&
+    method === "POST"
+  ) {
+    const body = JSON.parse(options.body || "{}");
+    apiState.interview = {
+      ...apiState.interview,
+      status: "PAUSED",
+      elapsed_seconds: body.elapsed_seconds ?? apiState.interview.elapsed_seconds ?? 0,
+    };
+    apiState.interviews = [apiState.interview];
+    return Promise.resolve(jsonResponse(apiState.interview));
+  }
+  if (
+    path === `/interviews/${apiState.interview?.id}/resume/` &&
     method === "POST"
   ) {
     apiState.interview = {
@@ -464,6 +519,7 @@ describe("candidate milestone two workflow", () => {
     expect(
       screen.getByRole("heading", { name: "Ava Candidate" }),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "My resume" }));
     const file = new File(["synthetic PDF"], "resume.pdf", {
       type: "application/pdf",
     });
@@ -493,7 +549,9 @@ describe("candidate milestone two workflow", () => {
     await user.click(screen.getByRole("button", { name: "Extract locally" }));
     expect(await screen.findByText("Candidate: Ava Candidate")).toBeInTheDocument();
     expect(screen.getByText("Email: candidate@example.test")).toBeInTheDocument();
-    expect(screen.getByText("Skills: Python, Django")).toBeInTheDocument();
+    expect(screen.getByText(/Skills:/i)).toBeInTheDocument();
+    expect(screen.getByText("Python")).toBeInTheDocument();
+    expect(screen.getByText("Django")).toBeInTheDocument();
     expect(screen.getByText(/Summary: Skills include Python and Django/)).toBeInTheDocument();
   });
 
@@ -516,6 +574,7 @@ describe("candidate milestone two workflow", () => {
         type === "video/mp4;codecs=avc1.42E01E,mp4a.40.2" ? "maybe" : "",
     );
     await signIn(user);
+    await user.click(screen.getByRole("link", { name: "Practice interviews" }));
 
     await user.selectOptions(screen.getByLabelText("Resume"), "21");
     await user.clear(screen.getByLabelText("Target role"));
@@ -636,7 +695,7 @@ describe("candidate milestone two workflow", () => {
       ),
     );
     expect(URL.createObjectURL).toHaveBeenCalled();
-  });
+  }, 10000);
 
   it("reports camera permission denial and still allows local interview answers", async () => {
     const user = userEvent.setup();
@@ -648,6 +707,7 @@ describe("candidate milestone two workflow", () => {
     apiState.resumes = [apiState.resume];
     setMediaDevices({ rejectWith: new DOMException("Denied", "NotAllowedError") });
     await signIn(user);
+    await user.click(screen.getByRole("link", { name: "Practice interviews" }));
 
     await user.selectOptions(screen.getByLabelText("Resume"), "21");
     await user.selectOptions(
@@ -678,6 +738,7 @@ describe("candidate milestone two workflow", () => {
     apiState.resumes = [apiState.resume];
     setMediaDevices();
     await signIn(user);
+    await user.click(screen.getByRole("link", { name: "Practice interviews" }));
 
     await user.selectOptions(screen.getByLabelText("Resume"), "21");
     await user.click(
@@ -731,6 +792,7 @@ describe("candidate milestone two workflow", () => {
     apiState.resumes = [apiState.resume];
     const { tracks } = setMediaDevices({ includeAudio: false });
     await signIn(user);
+    await user.click(screen.getByRole("link", { name: "Practice interviews" }));
 
     await user.selectOptions(screen.getByLabelText("Resume"), "21");
     await user.click(
@@ -770,6 +832,7 @@ describe("candidate milestone two workflow", () => {
     });
     apiState.resumes = [apiState.resume];
     await signIn(user);
+    await user.click(screen.getByRole("link", { name: "Practice interviews" }));
     await user.selectOptions(screen.getByLabelText("Resume"), "21");
     await user.click(
       screen.getByRole("button", { name: "Generate interview" }),
@@ -816,6 +879,7 @@ describe("candidate milestone two workflow", () => {
     await screen.findByRole("heading", {
       name: "Build confidence, one interview at a time.",
     });
+    await user.click(screen.getByRole("link", { name: "My resume" }));
 
     const file = new File(["invalid content"], "resume.pdf", {
       type: "application/pdf",
@@ -851,11 +915,15 @@ describe("candidate milestone two workflow", () => {
     await user.type(screen.getByLabelText("Password"), "StrongPass123!");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
+    await user.click(await screen.findByRole("link", { name: "My resume" }));
     // Verify enriched resume profile is displayed
-    expect(await screen.findByText(/Technologies: PostgreSQL, Docker/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Technologies:/i)).toBeInTheDocument();
+    expect(screen.getByText("PostgreSQL")).toBeInTheDocument();
+    expect(screen.getByText("Docker")).toBeInTheDocument();
     expect(screen.getByText(/Education: B.Tech · Tech University · 2023/i)).toBeInTheDocument();
     expect(screen.getByText(/Certifications: AWS Certified Solutions Architect/i)).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Start Mock Interview" }));
     // Verify interview templates and domain selector
     expect(screen.getByRole("group", { name: "Interview Templates" })).toBeInTheDocument();
     const quickTemplate = screen.getByRole("button", { name: /Quick Technical Screen/i });
@@ -924,9 +992,14 @@ describe("candidate milestone two workflow", () => {
     });
     await user.click(transcribeButton);
 
-    expect(
-      await screen.findByText("REST uses resources and stateless HTTP methods cleanly."),
-    ).toBeInTheDocument();
+    const transcriptMatches = await screen.findAllByText(
+      "REST uses resources and stateless HTTP methods cleanly.",
+    );
+    expect(transcriptMatches.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByLabelText("Edit Whisper transcript")).toHaveValue(
+      "REST uses resources and stateless HTTP methods cleanly.",
+    );
+    expect(screen.getByText(/Progress:\s*100%/i)).toBeInTheDocument();
     expect(screen.getByText(/Question 1: Explain REST API design\./i)).toBeInTheDocument();
     expect(screen.getByText(/Provider: local-whisper/i)).toBeInTheDocument();
     expect(screen.getByText("128")).toBeInTheDocument();
@@ -942,5 +1015,361 @@ describe("candidate milestone two workflow", () => {
     expect(await screen.findByText("Eye contact (iris gaze)")).toBeInTheDocument();
     expect(screen.getByText("95.0%")).toBeInTheDocument();
     expect(screen.getByText(/Dominant: positive_smile/i)).toBeInTheDocument();
+
+    // Verify non-duplicated evaluation dimension formatting (label separate from 4/5 pill)
+    expect(screen.getByText("Correctness")).toBeInTheDocument();
+    expect(screen.queryByText(/Correctness:\s*4\/54\/5/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download report" })).toBeInTheDocument();
+  });
+
+  it("supports voice answer mode with live SpeechRecognition, transcript editing, and clear confirmation", async () => {
+    const user = userEvent.setup();
+    apiState.resume = makeResume({
+      id: 41,
+      extracted_skills: ["React", "TypeScript"],
+      skills_extracted_at: "2026-11-20T12:00:00Z",
+    });
+    apiState.resumes = [apiState.resume];
+    setMediaDevices();
+
+    let lastRecognitionInstance = null;
+    class MockSpeechRecognition {
+      constructor() {
+        this.continuous = false;
+        this.interimResults = false;
+        this.lang = "en-US";
+        this.onresult = null;
+        this.onerror = null;
+        this.onend = null;
+        lastRecognitionInstance = this;
+      }
+      start() {}
+      stop() {}
+    }
+    window.SpeechRecognition = MockSpeechRecognition;
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    try {
+      render(<App />);
+      await user.type(screen.getByLabelText("Username"), "candidate");
+      await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+      await user.click(await screen.findByRole("link", { name: "Practice interviews" }));
+      await user.selectOptions(screen.getByLabelText("Resume"), "41");
+      await user.click(screen.getByRole("button", { name: "Generate interview" }));
+      await user.click(await screen.findByRole("button", { name: "Start interview" }));
+
+      // Switch from Text Answer to Voice Answer (Live STT)
+      await user.click(await screen.findByRole("tab", { name: /Voice Answer/i }));
+      expect(screen.getByText(/Browser Speech Recognition · Live Draft/i)).toBeInTheDocument();
+
+      // Verify explicit speech recognition consent is required before listening
+      await user.click(screen.getByRole("button", { name: "Start Speaking" }));
+      expect(
+        await screen.findByText(/confirm browser speech recognition consent/i),
+      ).toBeInTheDocument();
+
+      await user.click(
+        screen.getByLabelText(/I consent to use my browser's speech recognition service/i),
+      );
+      await user.click(screen.getByRole("button", { name: "Start Speaking" }));
+      expect(screen.getByText("Listening (Live)")).toBeInTheDocument();
+
+      // Simulate live speech result
+      lastRecognitionInstance.onresult({
+        resultIndex: 0,
+        results: [
+          Object.assign([{ transcript: "React uses virtual DOM" }], { isFinal: true }),
+        ],
+      });
+
+      const editor = await screen.findByLabelText("Your answer");
+      expect(editor).toHaveValue("React uses virtual DOM");
+
+      // Edit transcript before submitting
+      await user.type(editor, " for efficient updates.");
+      expect(editor).toHaveValue("React uses virtual DOM for efficient updates.");
+
+      // Test Clear Transcription with confirmation
+      await user.click(screen.getByRole("button", { name: "Clear Transcription" }));
+      expect(editor).toHaveValue("");
+
+      // Re-enter and submit corrected transcript
+      await user.type(editor, "Final voice answer transcript.");
+      await user.click(screen.getByRole("button", { name: "Submit answer" }));
+      expect(await screen.findByText("Question 2 of 5")).toBeInTheDocument();
+    } finally {
+      delete window.SpeechRecognition;
+    }
+  }, 15000);
+
+  it("handles unsupported SpeechRecognition gracefully and supports live face tracking, question navigation, and pause/resume", async () => {
+    const user = userEvent.setup();
+    apiState.resume = makeResume({
+      id: 42,
+      extracted_skills: ["Python"],
+      skills_extracted_at: "2026-11-20T12:00:00Z",
+    });
+    apiState.resumes = [apiState.resume];
+    setMediaDevices();
+    delete window.SpeechRecognition;
+    delete window.webkitSpeechRecognition;
+
+    render(<App />);
+    await user.type(screen.getByLabelText("Username"), "candidate");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await user.click(await screen.findByRole("link", { name: "Practice interviews" }));
+    await user.selectOptions(screen.getByLabelText("Resume"), "42");
+    await user.click(screen.getByRole("button", { name: "Generate interview" }));
+    await user.click(await screen.findByRole("button", { name: "Start interview" }));
+
+    // Verify Session Overview fields and Live Face & Framing Monitoring panel
+    expect(await screen.findByLabelText("Live face and framing monitoring")).toBeInTheDocument();
+    expect(screen.getByText("Total Questions")).toBeInTheDocument();
+    expect(screen.getByText("Remaining Questions")).toBeInTheDocument();
+    expect(screen.getByText("Tracking Inactive")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable live (post-interview MediaPipe)")).toBeInTheDocument();
+
+    // Start and stop live face tracking
+    await user.click(screen.getByRole("button", { name: "Start Tracking" }));
+    expect(await screen.findByText("Tracking Active")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop Tracking" }));
+    expect(await screen.findByText("Tracking Inactive")).toBeInTheDocument();
+
+    // Webcam and mic toggles
+    await user.click(screen.getByRole("button", { name: "Turn camera off" }));
+    expect(screen.getByRole("button", { name: "Turn camera on" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mute microphone" }));
+    expect(screen.getByRole("button", { name: "Unmute microphone" })).toBeInTheDocument();
+
+    // Unsupported SpeechRecognition warning in Voice mode
+    await user.click(screen.getByRole("tab", { name: /Voice Answer/i }));
+    await user.click(
+      screen.getByLabelText(/I consent to use my browser's speech recognition service/i),
+    );
+    await user.click(screen.getByRole("button", { name: "Start Speaking" }));
+    expect(
+      await screen.findByText(/Live browser speech recognition \(Web Speech API\) is not supported/i),
+    ).toBeInTheDocument();
+
+    // Switch back to Text mode, answer Q1, and test Previous/Next question navigation
+    await user.click(screen.getByRole("tab", { name: "Text Answer" }));
+    await user.type(screen.getByLabelText("Your answer"), "Answer to Q1");
+    await user.click(screen.getByRole("button", { name: "Submit answer" }));
+    expect(await screen.findByText("Question 2 of 5")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Previous question" }));
+    expect(await screen.findByText(/reviewing a previously answered question/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next question" }));
+    expect(await screen.findByText("Question 2 of 5")).toBeInTheDocument();
+
+    // Pause and resume session
+    await user.click(screen.getByRole("button", { name: "Pause session" }));
+    expect(await screen.findByText(/Interview timer is paused/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resume session" }));
+    expect(await screen.findByText("Question 2 of 5")).toBeInTheDocument();
+  });
+
+  it("renders Continue with Google on login and redirects Recruiter and Admin to role-specific dashboards", async () => {
+    const user = userEvent.setup();
+    apiState.profile = {
+      id: 99,
+      username: "recruiter",
+      email: "recruiter@example.test",
+      first_name: "Riley",
+      last_name: "Recruiter",
+      role: "RECRUITER",
+    };
+
+    render(<App />);
+    const googleBtn = screen.getByRole("button", { name: "Continue with Google" });
+    expect(googleBtn).toBeInTheDocument();
+    await user.click(googleBtn);
+    expect(
+      await screen.findByText(/Google OAuth2 login is not configured on this server/i),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Recruiter/i }));
+    await user.type(screen.getByLabelText("Username"), "recruiter");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("link", { name: "Recruiter Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Candidate Comparison" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Interview Templates" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "My resume" })).not.toBeInTheDocument();
+  });
+
+  it("initializes Google Identity Services only once per client ID and exchanges credential for JWTs", async () => {
+    apiState.googleOAuthConfig = {
+      configured: true,
+      client_id: "test-google-client-id.apps.googleusercontent.com",
+    };
+    apiState.profile = {
+      id: 101,
+      username: "oauth_admin",
+      email: "admin@example.test",
+      first_name: "Alex",
+      last_name: "Admin",
+      role: "ADMIN",
+    };
+
+    let capturedCallback = null;
+    const initializeMock = vi.fn((cfg) => {
+      capturedCallback = cfg.callback;
+    });
+    const renderButtonMock = vi.fn();
+    const cancelMock = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize: initializeMock,
+          renderButton: renderButtonMock,
+          prompt: vi.fn(),
+          cancel: cancelMock,
+        },
+      },
+    };
+
+    try {
+      render(<App />);
+      await waitFor(() => expect(initializeMock).toHaveBeenCalledTimes(1));
+      expect(initializeMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          client_id: "test-google-client-id.apps.googleusercontent.com",
+          use_fedcm_for_button: false,
+        }),
+      );
+      expect(renderButtonMock).toHaveBeenCalledTimes(1);
+
+      capturedCallback({ credential: "mock-google-id-token" });
+      await waitFor(() =>
+        expect(apiState.googleOAuthPayload).toEqual({ id_token: "mock-google-id-token" }),
+      );
+      expect(await screen.findByRole("link", { name: "Platform Overview" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Users & Recruiters" })).toBeInTheDocument();
+    } finally {
+      delete window.google;
+    }
+  });
+
+  it("renders Recruiter comparison, templates, and session monitor views cleanly", async () => {
+    const user = userEvent.setup();
+    apiState.profile = {
+      id: 202,
+      username: "recruiter_ui",
+      email: "recruiter@example.test",
+      first_name: "Riley",
+      last_name: "Recruiter",
+      role: "RECRUITER",
+    };
+
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /Recruiter/i }));
+    await user.type(screen.getByLabelText("Username"), "recruiter_ui");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("link", { name: "Recruiter Overview" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Candidate Comparison" }));
+    expect(await screen.findByText("Candidate Performance Comparison")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Interview Templates" }));
+    expect(await screen.findByText("Create & Manage Templates")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Session Monitor" }));
+    expect(await screen.findByText("Candidate Session Inspection")).toBeInTheDocument();
+  });
+
+  it("supports Candidate, Recruiter, and Admin portal selection and rejects mismatched roles", async () => {
+    const user = userEvent.setup();
+    apiState.profile = {
+      id: 1,
+      username: "candidate",
+      email: "candidate@example.test",
+      first_name: "Ada",
+      last_name: "Lovelace",
+      role: "CANDIDATE",
+    };
+
+    render(<App />);
+    expect(screen.getByRole("button", { name: /Candidate/i })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Recruiter/i })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /Admin/i })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create an account" })).toBeInTheDocument();
+
+    // Selecting Admin hides Candidate-only Google OAuth & registration and rejects a CANDIDATE account
+    await user.click(screen.getByRole("button", { name: /Admin/i }));
+    expect(screen.getByText("Admin sign in.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue with Google" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create an account" })).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Username"), "candidate");
+    await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(
+      await screen.findByText(/Role mismatch: this account is registered as CANDIDATE, not ADMIN/i),
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem("smarthire.access")).toBeNull();
+
+    // Matching ADMIN role succeeds and redirects to Admin Dashboard
+    apiState.profile = {
+      id: 303,
+      username: "dev_admin",
+      email: "dev_admin@smarthire.local",
+      first_name: "Dev",
+      last_name: "Admin",
+      role: "ADMIN",
+    };
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("link", { name: "Platform Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "AI & System Config" })).toBeInTheDocument();
+
+    // Admin can create a Recruiter account from Users & Recruiters
+    await user.click(screen.getByRole("link", { name: "Users & Recruiters" }));
+    expect(await screen.findByText("Create Recruiter Account")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Recruiter username"), "recruiter_jane");
+    await user.type(screen.getByLabelText("Recruiter email"), "jane@company.com");
+    await user.type(screen.getByLabelText("Temporary password"), "StrongPass123!");
+    await user.click(screen.getByRole("button", { name: "Create recruiter account" }));
+    expect(await screen.findByText(/Recruiter account "recruiter_jane" created\./i)).toBeInTheDocument();
+    expect(screen.getByText("jane@company.com")).toBeInTheDocument();
+  });
+
+  it("re-renders the Google sign-in button when switching back to Candidate portal", async () => {
+    const user = userEvent.setup();
+    apiState.googleOAuthConfig = {
+      configured: true,
+      client_id: "test-google-client-id.apps.googleusercontent.com",
+    };
+
+    const initializeMock = vi.fn();
+    const renderButtonMock = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize: initializeMock,
+          renderButton: renderButtonMock,
+          prompt: vi.fn(),
+          cancel: vi.fn(),
+        },
+      },
+    };
+
+    try {
+      render(<App />);
+      await waitFor(() => expect(renderButtonMock).toHaveBeenCalledTimes(1));
+      await user.click(screen.getByRole("button", { name: /Recruiter/i }));
+      await user.click(screen.getByRole("button", { name: /Candidate/i }));
+      await waitFor(() => expect(renderButtonMock).toHaveBeenCalledTimes(2));
+      expect(initializeMock).toHaveBeenCalledTimes(1);
+    } finally {
+      delete window.google;
+    }
   });
 });

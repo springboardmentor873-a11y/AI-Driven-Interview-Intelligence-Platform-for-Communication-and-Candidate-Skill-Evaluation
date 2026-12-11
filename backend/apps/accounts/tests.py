@@ -507,3 +507,152 @@ class ResumeApiTests(TestCase):
         self.assertTrue(any("Bachelor" in e.get("degree", "") for e in data["extracted_education"]))
         self.assertTrue(any("AWS Certified" in c for c in data["extracted_certifications"]))
 
+    def test_create_dev_role_accounts_command(self):
+        import os
+        from io import StringIO
+        from unittest.mock import patch
+        from django.core.management import CommandError, call_command
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            with self.assertRaises(CommandError):
+                call_command("create_dev_role_accounts")
+
+        out = StringIO()
+        with (
+            override_settings(DEBUG=True),
+            patch.dict(
+                os.environ,
+                {
+                    "DEV_RECRUITER_PASSWORD": "TestRecruiter!Pass99",
+                    "DEV_ADMIN_PASSWORD": "TestAdmin!Pass99",
+                },
+            ),
+        ):
+            call_command("create_dev_role_accounts", stdout=out)
+            # Re-running must be idempotent and leave existing accounts untouched
+            call_command("create_dev_role_accounts", stdout=out)
+
+        recruiter = User.objects.get(username="dev_recruiter")
+        admin = User.objects.get(username="dev_admin")
+        self.assertEqual(recruiter.role, User.Role.RECRUITER)
+        self.assertEqual(admin.role, User.Role.ADMIN)
+        self.assertTrue(recruiter.check_password("TestRecruiter!Pass99"))
+        self.assertTrue(admin.check_password("TestAdmin!Pass99"))
+        # Existing candidate remains untouched
+        self.candidate.refresh_from_db()
+        self.assertEqual(self.candidate.role, User.Role.CANDIDATE)
+
+        # Verify JWT login + /api/auth/profile/ + role-protected endpoints
+        rec_login = self.client.post(
+            "/api/auth/login/",
+            {"username": "dev_recruiter", "password": "TestRecruiter!Pass99"},
+            format="json",
+        )
+        self.assertEqual(rec_login.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {rec_login.data['access']}")
+        self.assertEqual(self.client.get("/api/auth/profile/").data["role"], "RECRUITER")
+        self.assertEqual(self.client.get("/api/interviews/recruiter/candidates/").status_code, 200)
+        self.assertEqual(self.client.get("/api/interviews/admin/overview/").status_code, 403)
+
+        adm_login = self.client.post(
+            "/api/auth/login/",
+            {"username": "dev_admin", "password": "TestAdmin!Pass99"},
+            format="json",
+        )
+        self.assertEqual(adm_login.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {adm_login.data['access']}")
+        self.assertEqual(self.client.get("/api/auth/profile/").data["role"], "ADMIN")
+        self.assertEqual(self.client.get("/api/interviews/admin/overview/").status_code, 200)
+
+    def test_admin_create_recruiter_account_and_public_registration_rbac(self):
+        # Public registration always creates CANDIDATE even if role=ADMIN is supplied
+        reg_res = self.client.post(
+            "/api/auth/register/",
+            {
+                "username": "public_user_check",
+                "email": "public.check@example.com",
+                "password": "StrongPassword123!",
+                "first_name": "Public",
+                "last_name": "User",
+                "role": "ADMIN",
+            },
+            format="json",
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        self.assertEqual(
+            User.objects.get(username="public_user_check").role,
+            User.Role.CANDIDATE,
+        )
+
+        # Candidate and Recruiter are forbidden from creating recruiter accounts
+        self.client.force_authenticate(self.candidate)
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/admin/users/",
+                {
+                    "username": "blocked_rec",
+                    "email": "blocked.rec@example.com",
+                    "password": "StrongPassword123!",
+                },
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        recruiter_actor = User.objects.create_user(
+            username="existing_rec_actor",
+            email="existing.rec@example.com",
+            password="StrongPassword123!",
+            role=User.Role.RECRUITER,
+        )
+        self.client.force_authenticate(recruiter_actor)
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/admin/users/",
+                {
+                    "username": "blocked_rec2",
+                    "email": "blocked.rec2@example.com",
+                    "password": "StrongPassword123!",
+                },
+                format="json",
+            ).status_code,
+            403,
+        )
+
+        # Authenticated Admin creates a Recruiter account cleanly
+        admin_actor = User.objects.create_user(
+            username="admin_creator",
+            email="admin.creator@example.com",
+            password="StrongPassword123!",
+            role=User.Role.ADMIN,
+        )
+        self.client.force_authenticate(admin_actor)
+        create_res = self.client.post(
+            "/api/auth/admin/users/",
+            {
+                "username": "recruiter_jane",
+                "email": "jane.recruiter@example.com",
+                "password": "StrongPassword123!",
+                "first_name": "Jane",
+                "last_name": "Doe",
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 201)
+        self.assertEqual(create_res.data["role"], User.Role.RECRUITER)
+        self.assertEqual(create_res.data["username"], "recruiter_jane")
+
+        # Duplicate email is rejected with 400
+        dup_res = self.client.post(
+            "/api/auth/admin/users/",
+            {
+                "username": "recruiter_jane_2",
+                "email": "JANE.RECRUITER@example.com",
+                "password": "StrongPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(dup_res.status_code, 400)
+
+

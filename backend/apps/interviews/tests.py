@@ -2025,4 +2025,533 @@ class CandidateInterviewAccessTests(TestCase):
         )
         self.assertEqual(missing.status_code, 400)
 
+    def test_chunked_recording_upload_assembles_without_duplicates(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.candidate)
+        chunk1 = SimpleUploadedFile(
+            "chunk0.webm",
+            b"\x1a\x45\xdf\xa3" + b"a" * 32,
+            content_type="video/webm",
+        )
+        chunk2 = SimpleUploadedFile(
+            "chunk1.webm",
+            b"b" * 32,
+            content_type="video/webm",
+        )
+        res1 = self.client.post(
+            f"/api/interviews/{interview.pk}/recording/chunk/",
+            {
+                "upload_id": "rec_test_1234",
+                "chunk_index": 0,
+                "total_chunks": 2,
+                "content_type": "video/webm",
+                "chunk": chunk1,
+            },
+            format="multipart",
+        )
+        self.assertEqual(res1.status_code, 202)
+        res2 = self.client.post(
+            f"/api/interviews/{interview.pk}/recording/chunk/",
+            {
+                "upload_id": "rec_test_1234",
+                "chunk_index": 1,
+                "total_chunks": 2,
+                "content_type": "video/webm",
+                "chunk": chunk2,
+            },
+            format="multipart",
+        )
+        self.assertEqual(res2.status_code, 200)
+        interview.refresh_from_db()
+        self.assertTrue(bool(interview.recording))
+        with interview.recording.open("rb") as saved:
+            self.assertEqual(saved.read(), b"\x1a\x45\xdf\xa3" + b"a" * 32 + b"b" * 32)
+
+    def test_interview_list_includes_historical_overall_scores_and_null_when_missing(self):
+        from .models import InterviewAssessment
+
+        scored = self.candidate.interviews.create(
+            target_role="Backend Engineer",
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        InterviewAssessment.objects.create(
+            interview=scored,
+            communication_score=80,
+            confidence_score=90,
+            technical_score=85,
+            professionalism_score=88,
+            overall_score=85.2,
+            rating="Good",
+        )
+        unscored = self.candidate.interviews.create(
+            target_role="Frontend Engineer",
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.candidate)
+        res = self.client.get("/api/interviews/")
+        self.assertEqual(res.status_code, 200)
+        by_id = {item["id"]: item for item in res.data}
+        self.assertEqual(by_id[scored.pk]["overall_score"], 85.2)
+        self.assertEqual(by_id[scored.pk]["rating"], "Good")
+        self.assertIsNone(by_id[unscored.pk]["overall_score"])
+
+    def test_framing_only_does_not_fabricate_confidence_and_pipeline_stages_are_accurate(self):
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        self.client.force_authenticate(self.candidate)
+        behav = self.client.post(
+            f"/api/interviews/{interview.pk}/behavioral/",
+            {
+                "face_visible_percentage": 95,
+                "eye_contact_percentage": None,
+                "facial_engagement_percentage": 95,
+                "attention_percentage": 95,
+                "face_detected_samples": 19,
+                "multiple_face_samples": 0,
+                "poor_lighting_samples": 0,
+                "tracking_status": "PARTIAL",
+                "observations": {"framing_only": True, "eye_gaze_supported": False},
+            },
+            format="json",
+        )
+        self.assertEqual(behav.status_code, 200)
+        assessment_res = self.client.get(f"/api/interviews/{interview.pk}/assessment/")
+        self.assertEqual(assessment_res.status_code, 200)
+        self.assertIsNone(assessment_res.data["assessment"]["confidence_score"])
+        self.assertIn("confidence", assessment_res.data["assessment"]["missing_data"])
+        stages = assessment_res.data["pipeline_stages"]
+        self.assertEqual(stages["interview_completion"], "completed")
+        self.assertEqual(stages["recording_upload"], "unavailable")
+        self.assertEqual(stages["whisper_transcription"], "unavailable")
+        self.assertEqual(stages["video_analysis"], "unavailable")
+
+    def test_pending_whisper_does_not_mark_communication_metrics_completed(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "pending-whisper.webm",
+            SimpleUploadedFile("pending-whisper.webm", b"\x1a\x45\xdf\xa3" + b"x" * 32, content_type="video/webm"),
+        )
+        q = interview.questions.create(order=1, question_text="Explain REST.", topic="REST")
+        ans = Answer.objects.create(question=q, answer_text="REST is stateless.")
+        from .assessment_service import analyze_communication
+
+        analyze_communication(ans)
+        self.client.force_authenticate(self.candidate)
+        res = self.client.get(f"/api/interviews/{interview.pk}/assessment/")
+        self.assertEqual(res.status_code, 200)
+        stages = res.data["pipeline_stages"]
+        self.assertEqual(stages["recording_upload"], "completed")
+        self.assertEqual(stages["whisper_transcription"], "pending")
+        self.assertEqual(stages["communication_metrics"], "pending")
+
+    def test_mediapipe_gaze_direction_classification_and_invalid_landmark_guards(self):
+        from types import SimpleNamespace
+        from .video_analysis_service import _classify_eye_gaze, _iris_gaze_centered
+
+        def make_landmarks(left_iris, right_iris, count=478):
+            pts = [SimpleNamespace(x=0.5, y=0.5) for _ in range(count)]
+            if count > 473:
+                # Left eye box: x in [0.30, 0.40], y in [0.40, 0.44]
+                pts[33] = SimpleNamespace(x=0.30, y=0.42)
+                pts[133] = SimpleNamespace(x=0.40, y=0.42)
+                pts[159] = SimpleNamespace(x=0.35, y=0.40)
+                pts[145] = SimpleNamespace(x=0.35, y=0.44)
+                pts[468] = SimpleNamespace(x=left_iris[0], y=left_iris[1])
+                # Right eye box: x in [0.60, 0.70], y in [0.40, 0.44]
+                pts[362] = SimpleNamespace(x=0.60, y=0.42)
+                pts[263] = SimpleNamespace(x=0.70, y=0.42)
+                pts[386] = SimpleNamespace(x=0.65, y=0.40)
+                pts[374] = SimpleNamespace(x=0.65, y=0.44)
+                pts[473] = SimpleNamespace(x=right_iris[0], y=right_iris[1])
+            return pts
+
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.35, 0.42), (0.65, 0.42))), "center")
+        self.assertTrue(_iris_gaze_centered(make_landmarks((0.35, 0.42), (0.65, 0.42))))
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.31, 0.42), (0.61, 0.42))), "left")
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.39, 0.42), (0.69, 0.42))), "right")
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.35, 0.402), (0.65, 0.402))), "up")
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.35, 0.438), (0.65, 0.438))), "down")
+        # Missing iris landmarks (468-point mesh without iris refinement)
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.35, 0.42), (0.65, 0.42), count=468)), "invalid")
+        # Out-of-bounds corrupted iris coordinate
+        self.assertEqual(_classify_eye_gaze(make_landmarks((0.95, 0.42), (0.65, 0.42))), "invalid")
+
+    def test_video_analysis_excludes_missing_faces_and_dark_frames_and_returns_unavailable_when_empty(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import numpy as np
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "gaze-audit.mp4",
+            SimpleUploadedFile("gaze-audit.mp4", b"\x00\x00\x00\x18ftypmp42" + b"0" * 32, content_type="video/mp4"),
+        )
+
+        # Case 1: 3 frames -> 1 bright centered, 1 bright looking left, 1 dark (<35 brightness) + 1 missing face
+        bright_frame = np.full((32, 32, 3), 120, dtype=np.uint8)
+        dark_frame = np.full((32, 32, 3), 10, dtype=np.uint8)
+        frames = [bright_frame, bright_frame, dark_frame, bright_frame]
+
+        def make_pts(lx, rx):
+            pts = [SimpleNamespace(x=0.5, y=0.5) for _ in range(478)]
+            pts[33], pts[133], pts[159], pts[145] = (
+                SimpleNamespace(x=0.30, y=0.42), SimpleNamespace(x=0.40, y=0.42),
+                SimpleNamespace(x=0.35, y=0.40), SimpleNamespace(x=0.35, y=0.44),
+            )
+            pts[468] = SimpleNamespace(x=lx, y=0.42)
+            pts[362], pts[263], pts[386], pts[374] = (
+                SimpleNamespace(x=0.60, y=0.42), SimpleNamespace(x=0.70, y=0.42),
+                SimpleNamespace(x=0.65, y=0.40), SimpleNamespace(x=0.65, y=0.44),
+            )
+            pts[473] = SimpleNamespace(x=rx, y=0.42)
+            return pts
+
+        detections = [
+            SimpleNamespace(face_landmarks=[make_pts(0.35, 0.65)], face_blendshapes=[]),
+            SimpleNamespace(face_landmarks=[make_pts(0.31, 0.61)], face_blendshapes=[]),
+            SimpleNamespace(face_landmarks=[make_pts(0.35, 0.65)[:468]], face_blendshapes=[]),  # dark/occluded frame missing iris landmarks
+            SimpleNamespace(face_landmarks=[], face_blendshapes=[]),  # missing face excluded
+        ]
+
+        class FakeCap:
+            def __init__(self, _path):
+                self.idx = 0
+            def isOpened(self):
+                return True
+            def get(self, prop):
+                return len(frames) if prop == 7 else float(self.idx * 1000)
+            def read(self):
+                if self.idx >= len(frames):
+                    return False, None
+                f = frames[self.idx]
+                self.idx += 1
+                return True, f
+            def release(self):
+                pass
+
+        class FakeLandmarker:
+            def __init__(self):
+                self.call = 0
+            def detect(self, _img):
+                res = detections[self.call]
+                self.call += 1
+                return res
+            def close(self):
+                pass
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            patch("cv2.VideoCapture", FakeCap),
+            patch("apps.interviews.video_analysis_service._create_face_landmarker", return_value=FakeLandmarker()),
+        ):
+            res = self.client.post(f"/api/interviews/{interview.pk}/analyze-video/", {}, format="json")
+
+        self.assertEqual(res.status_code, 200)
+        bm = res.data["behavioral_metrics"]
+        self.assertEqual(bm["tracking_status"], "AVAILABLE")
+        # 2 valid gaze frames (1 center, 1 left) -> 50.0% (dark & missing-face frames excluded)
+        self.assertEqual(bm["eye_contact_percentage"], 50.0)
+        self.assertEqual(bm["observations"]["valid_gaze_samples"], 2)
+        self.assertTrue(bm["observations"]["low_lighting_warning"])
+        self.assertEqual(bm["observations"]["gaze_direction_summary"], {"center": 50.0, "left": 50.0})
+
+        # Case 2: No faces detected -> UNAVAILABLE and eye_contact_percentage is None
+        frames_empty = [bright_frame, bright_frame]
+        detections_empty = [
+            SimpleNamespace(face_landmarks=[], face_blendshapes=[]),
+            SimpleNamespace(face_landmarks=[], face_blendshapes=[]),
+        ]
+
+        class FakeCapEmpty(FakeCap):
+            def get(self, prop):
+                return len(frames_empty) if prop == 7 else float(self.idx * 1000)
+            def read(self):
+                if self.idx >= len(frames_empty):
+                    return False, None
+                f = frames_empty[self.idx]
+                self.idx += 1
+                return True, f
+
+        class FakeLandmarkerEmpty(FakeLandmarker):
+            def detect(self, _img):
+                res = detections_empty[self.call]
+                self.call += 1
+                return res
+
+        with (
+            patch("cv2.VideoCapture", FakeCapEmpty),
+            patch("apps.interviews.video_analysis_service._create_face_landmarker", return_value=FakeLandmarkerEmpty()),
+        ):
+            res_empty = self.client.post(f"/api/interviews/{interview.pk}/analyze-video/", {}, format="json")
+
+        self.assertEqual(res_empty.status_code, 200)
+        bm_empty = res_empty.data["behavioral_metrics"]
+        self.assertEqual(bm_empty["tracking_status"], "UNAVAILABLE")
+        self.assertIsNone(bm_empty["eye_contact_percentage"])
+        self.assertFalse(bm_empty["observations"]["eye_gaze_supported"])
+
+    def test_m4_analytics_report_notifications_and_admin_rbac(self):
+        from apps.accounts.models import User
+        from .models import InterviewAssessment, Notification
+
+        interview = self.candidate.interviews.create(
+            target_role="Backend Engineer",
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        InterviewAssessment.objects.create(
+            interview=interview,
+            communication_score=80,
+            confidence_score=85,
+            technical_score=90,
+            professionalism_score=88,
+            overall_score=85.7,
+            rating="Good",
+        )
+        Notification.objects.create(
+            recipient=self.candidate,
+            interview=interview,
+            title="Interview completed",
+            message="Ready for review.",
+        )
+
+        # Candidate analytics & report & notifications
+        self.client.force_authenticate(self.candidate)
+        analytics_res = self.client.get("/api/interviews/analytics/")
+        self.assertEqual(analytics_res.status_code, 200)
+        self.assertEqual(analytics_res.data["completed_interviews"], 1)
+        self.assertEqual(analytics_res.data["average_overall_score"], 85.7)
+
+        report_res = self.client.get(f"/api/interviews/{interview.pk}/report/")
+        self.assertEqual(report_res.status_code, 200)
+        self.assertIn("text/html", report_res["Content-Type"])
+        self.assertIn(b"SmartHire AI", report_res.content)
+
+        notes_res = self.client.get("/api/interviews/notifications/")
+        self.assertEqual(notes_res.status_code, 200)
+        self.assertEqual(len(notes_res.data), 1)
+        read_res = self.client.post("/api/interviews/notifications/read/", {}, format="json")
+        self.assertEqual(read_res.status_code, 200)
+        self.assertEqual(read_res.data["marked_read"], 1)
+
+        # Candidate isolation on report and admin endpoints
+        self.client.force_authenticate(self.other_candidate)
+        self.assertEqual(self.client.get(f"/api/interviews/{interview.pk}/report/").status_code, 403)
+        self.assertEqual(self.client.get("/api/interviews/admin/overview/").status_code, 403)
+        self.assertEqual(self.client.get("/api/auth/admin/users/").status_code, 403)
+
+        # Admin access + Profile PATCH + unconfigured OAuth2
+        admin = User.objects.create_user(
+            username="platform_admin",
+            email="admin@example.com",
+            password="StrongPassword123!",
+            role=User.Role.ADMIN,
+        )
+        self.client.force_authenticate(admin)
+        self.assertEqual(self.client.get("/api/interviews/admin/overview/").status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/admin/users/").status_code, 200)
+        patch_res = self.client.patch("/api/auth/profile/", {"first_name": "Platform"}, format="json")
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data["first_name"], "Platform")
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID=""):
+            oauth_res = self.client.post("/api/auth/oauth/google/", {"id_token": "x"}, format="json")
+            self.assertEqual(oauth_res.status_code, 501)
+
+    def test_transcript_preserve_and_edit_keeps_original_whisper_text(self):
+        from unittest.mock import Mock, patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        interview = self.candidate.interviews.create(
+            target_role="Backend Engineer",
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "preserve-test.webm",
+            SimpleUploadedFile("preserve-test.webm", b"\x1a\x45\xdf\xa3" + b"z" * 32, content_type="video/webm"),
+        )
+        q = interview.questions.create(order=1, question_text="Explain caching.", topic="Caching")
+        ans = Answer.objects.create(question=q, answer_text="Candidate edited response.")
+
+        fake_segment = Mock(text="Original Whisper raw text.", words=[])
+        fake_info = Mock(language="en", duration=10.0)
+        fake_model = Mock()
+        fake_model.transcribe.return_value = ([fake_segment], fake_info)
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch("apps.interviews.transcription_service._decode_audio_for_whisper", return_value=[0.0] * 16000),
+            patch("apps.interviews.transcription_service._get_local_whisper_model", return_value=fake_model),
+        ):
+            post_res = self.client.post(
+                f"/api/interviews/{interview.pk}/transcript/",
+                {"answer": ans.pk, "preserve_answer_text": True},
+                format="json",
+            )
+        self.assertEqual(post_res.status_code, 200)
+        ans.refresh_from_db()
+        self.assertEqual(ans.answer_text, "Candidate edited response.")
+
+        patch_res = self.client.patch(
+            f"/api/interviews/{interview.pk}/transcript/",
+            {"answer": ans.pk, "edited_text": "Corrected Whisper technical answer."},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        ans.refresh_from_db()
+        self.assertEqual(ans.answer_text, "Corrected Whisper technical answer.")
+        get_res = self.client.get(f"/api/interviews/{interview.pk}/transcript/")
+        self.assertEqual(get_res.data["text"], "Original Whisper raw text.")
+
+        assess_res = self.client.get(f"/api/interviews/{interview.pk}/assessment/")
+        self.assertEqual(assess_res.status_code, 200)
+        self.assertEqual(assess_res.data["speech_metrics_scope"], "recording_aggregate")
+
+    def test_email_login_google_oauth_config_and_recruiter_templates(self):
+        from unittest.mock import Mock, patch
+        from apps.accounts.models import User
+
+        # Email login works via /api/auth/login/
+        email_user = User.objects.create_user(
+            username="email_login_user",
+            email="email.login@example.com",
+            password="StrongPassword123!",
+            role=User.Role.CANDIDATE,
+        )
+        login_res = self.client.post(
+            "/api/auth/login/",
+            {"username": email_user.email, "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertIn("access", login_res.data)
+
+        # GET /api/auth/oauth/google/ reports unconfigured when GOOGLE_OAUTH_CLIENT_ID is empty
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID=""):
+            oauth_get = self.client.get("/api/auth/oauth/google/")
+            self.assertEqual(oauth_get.status_code, 200)
+            self.assertFalse(oauth_get.data["configured"])
+
+        # Configured Google OAuth2 verifies tokeninfo and issues JWTs
+        fake_resp = Mock()
+        fake_resp.json.return_value = {
+            "aud": "test-client-id",
+            "email": "oauth.user@example.com",
+            "email_verified": True,
+            "given_name": "OAuth",
+            "family_name": "User",
+        }
+        fake_resp.raise_for_status = Mock()
+        with (
+            override_settings(GOOGLE_OAUTH_CLIENT_ID="test-client-id"),
+            patch("apps.accounts.views.httpx.get", return_value=fake_resp),
+        ):
+            oauth_post = self.client.post(
+                "/api/auth/oauth/google/",
+                {"id_token": "valid-token"},
+                format="json",
+            )
+        self.assertEqual(oauth_post.status_code, 200)
+        self.assertIn("access", oauth_post.data)
+
+        # Candidate cannot create interview templates; Recruiter can
+        self.client.force_authenticate(self.candidate)
+        self.assertEqual(
+            self.client.post("/api/interviews/templates/", {"name": "Blocked"}, format="json").status_code,
+            403,
+        )
+        recruiter = User.objects.create_user(
+            username="recruiter_tpl_user",
+            email="recruiter.tpl@example.com",
+            password="StrongPassword123!",
+            role=User.Role.RECRUITER,
+        )
+        self.client.force_authenticate(recruiter)
+        tpl_res = self.client.post(
+            "/api/interviews/templates/",
+            {"name": "Staff Systems Round", "interview_type": "TECHNICAL", "difficulty": "HARD", "total_questions": 4},
+            format="json",
+        )
+        self.assertEqual(tpl_res.status_code, 201)
+        self.assertEqual(tpl_res.data["name"], "Staff Systems Round")
+        cand_list = self.client.get("/api/interviews/recruiter/candidates/")
+        self.assertEqual(cand_list.status_code, 200)
+        self.assertIn("average_score", cand_list.data[0])
+        self.assertIn("skills", cand_list.data[0])
+        self.assertIn("category_scores", cand_list.data[0])
+
+        # Recruiter can update and delete custom templates; Candidate cannot
+        tpl_id = tpl_res.data["db_id"]
+        self.client.force_authenticate(self.candidate)
+        self.assertEqual(
+            self.client.patch(f"/api/interviews/templates/{tpl_id}/", {"name": "Blocked"}, format="json").status_code,
+            403,
+        )
+        self.client.force_authenticate(recruiter)
+        tpl_patch = self.client.patch(
+            f"/api/interviews/templates/{tpl_id}/",
+            {"name": "Updated Systems Round", "total_questions": 6},
+            format="json",
+        )
+        self.assertEqual(tpl_patch.status_code, 200)
+        self.assertEqual(tpl_patch.data["name"], "Updated Systems Round")
+        self.assertEqual(tpl_patch.data["total_questions"], 6)
+
+        sessions_res = self.client.get("/api/interviews/recruiter/sessions/")
+        self.assertEqual(sessions_res.status_code, 200)
+        self.assertIsInstance(sessions_res.data, list)
+
+        tpl_del = self.client.delete(f"/api/interviews/templates/{tpl_id}/")
+        self.assertEqual(tpl_del.status_code, 204)
+
+        # Admin platform settings & activity logs; Recruiter/Candidate rejected with 403
+        self.assertEqual(self.client.get("/api/interviews/admin/settings/").status_code, 403)
+        self.assertEqual(self.client.get("/api/interviews/admin/activity/").status_code, 403)
+
+        admin_user = User.objects.create_user(
+            username="platform_admin_test",
+            email="admin.test@example.com",
+            password="StrongPassword123!",
+            role=User.Role.ADMIN,
+        )
+        self.client.force_authenticate(admin_user)
+        settings_get = self.client.get("/api/interviews/admin/settings/")
+        self.assertEqual(settings_get.status_code, 200)
+        self.assertIn("ai_provider", settings_get.data)
+
+        settings_patch = self.client.patch(
+            "/api/interviews/admin/settings/",
+            {"ai_provider": "local", "default_question_count": 7, "max_recording_mb": 120},
+            format="json",
+        )
+        self.assertEqual(settings_patch.status_code, 200)
+        self.assertEqual(settings_patch.data["ai_provider"], "local")
+        self.assertEqual(settings_patch.data["default_question_count"], 7)
+
+        activity_res = self.client.get("/api/interviews/admin/activity/")
+        self.assertEqual(activity_res.status_code, 200)
+        actions = [entry["action"] for entry in activity_res.data]
+        self.assertIn("platform_settings_updated", actions)
+        self.assertIn("template_deleted", actions)
+
+
 

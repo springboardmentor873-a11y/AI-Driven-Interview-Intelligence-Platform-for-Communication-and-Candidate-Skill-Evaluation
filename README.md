@@ -279,11 +279,41 @@ SQLite-only test settings (the configured PostgreSQL database is not reset):
 python manage.py test --settings=config.test_settings
 ```
 
-The tests cover account authentication, resume handling/profile extraction,
-Gemini structured output, local fallback behavior, interview generation,
-answer evaluation, consent, session progress, and candidate access rules.
-Provider calls are mocked in tests; using the live provider requires your own
-`GEMINI_API_KEY`. Do not paste the key into chat or commit it.
+The tests cover account authentication, RBAC (Candidate/Recruiter/Admin),
+resume handling/profile extraction, Gemini structured output, local fallback
+behavior, interview generation, answer evaluation, consent, chunked recording
+upload, Whisper transcription, MediaPipe iris gaze & expression analysis,
+weighted assessment scoring (`0.30*Communication + 0.25*Confidence + 0.30*Technical + 0.15*Professionalism`),
+candidate analytics, notifications, and downloadable HTML/JSON reports.
+Provider calls are mocked in tests; using live Gemini requires `GEMINI_API_KEY`.
 
-The frontend has no automated test runner configured. From `frontend/`, run
-`npm run build` to validate the production bundle.
+### Frontend Tests & Production Build
+
+From `frontend/`:
+
+```powershell
+npm test -- --run
+npm run build
+```
+
+### Milestone 3 & 4 API Endpoints
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `PATCH` | `/api/auth/profile/` | Update authenticated user profile |
+| `POST` | `/api/auth/oauth/google/` | Optional Google OAuth2 ID-token login (`GOOGLE_OAUTH_CLIENT_ID`) |
+| `GET` / `PATCH` | `/api/auth/admin/users/`, `/api/auth/admin/users/<id>/` | Admin user & role management |
+| `POST` | `/api/interviews/<id>/recording/chunk/` | Chunked recording upload (up to 250 MB) |
+| `POST` / `GET` | `/api/interviews/<id>/transcript/` | Whisper speech transcription & communication metrics |
+| `POST` | `/api/interviews/<id>/analyze-video/` | Post-interview MediaPipe iris gaze & expression analysis |
+| `GET` | `/api/interviews/<id>/assessment/` | Weighted assessment, feedback, and `pipeline_stages` |
+| `GET` | `/api/interviews/<id>/report/` | Downloadable HTML report (`?format=json` for JSON) |
+| `GET` | `/api/interviews/analytics/` | Candidate dashboard analytics & score trends |
+| `GET` / `POST` | `/api/interviews/notifications/`, `/api/interviews/notifications/read/` | In-app notifications (optional SMTP via `EMAIL_HOST`) |
+| `GET` | `/api/interviews/admin/overview/` | Admin platform overview & integration status |
+
+### Known Local Dependencies & Limitations
+
+- **Local Offline Whisper**: Requires `pip install faster-whisper` (and `av`, `numpy`) when `SPEECH_TRANSCRIPTION_PROVIDER=local`.
+- **MediaPipe Video Analysis**: Requires `mediapipe` and `opencv-python-headless` and runs post-interview on uploaded recordings (live browser tracking estimates framing only).
+- **Optional External Services**: Google OAuth2 (`GOOGLE_OAUTH_CLIENT_ID`) and SMTP email notifications (`EMAIL_HOST`) are disabled gracefully when unconfigured.

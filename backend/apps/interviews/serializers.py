@@ -19,6 +19,16 @@ class InterviewSerializer(serializers.ModelSerializer):
         source="candidate.username",
         read_only=True,
     )
+    overall_score = serializers.SerializerMethodField()
+    rating = serializers.SerializerMethodField()
+
+    def get_overall_score(self, obj):
+        assessment = getattr(obj, "assessment", None)
+        return assessment.overall_score if assessment else None
+
+    def get_rating(self, obj):
+        assessment = getattr(obj, "assessment", None)
+        return assessment.rating if assessment else ""
 
     class Meta:
         model = Interview
@@ -42,6 +52,8 @@ class InterviewSerializer(serializers.ModelSerializer):
             "elapsed_seconds",
             "time_limit_seconds",
             "recording",
+            "overall_score",
+            "rating",
         ]
 
         read_only_fields = [
@@ -60,6 +72,8 @@ class InterviewSerializer(serializers.ModelSerializer):
             "elapsed_seconds",
             "time_limit_seconds",
             "recording",
+            "overall_score",
+            "rating",
         ]
 
 
@@ -218,7 +232,13 @@ class BehavioralMetricsSerializer(serializers.ModelSerializer):
 
 class BehavioralTelemetrySerializer(serializers.Serializer):
     face_visible_percentage = serializers.FloatField(min_value=0, max_value=100)
-    eye_contact_percentage = serializers.FloatField(min_value=0, max_value=100)
+    eye_contact_percentage = serializers.FloatField(
+        min_value=0,
+        max_value=100,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     facial_engagement_percentage = serializers.FloatField(
         min_value=0,
         max_value=100,

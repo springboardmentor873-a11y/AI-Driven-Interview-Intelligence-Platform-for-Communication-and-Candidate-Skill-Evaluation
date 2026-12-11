@@ -56,40 +56,73 @@ def _create_face_landmarker():
     return vision.FaceLandmarker.create_from_options(options)
 
 
-def _iris_gaze_centered(landmarks):
-    """Return True when both iris centers fall within the central eye region."""
+def _normalize_eye_iris(landmarks, outer_idx, inner_idx, top_idx, bottom_idx, iris_idx):
+    outer = landmarks[outer_idx]
+    inner = landmarks[inner_idx]
+    top = landmarks[top_idx]
+    bottom = landmarks[bottom_idx]
+    iris = landmarks[iris_idx]
+    width = abs(inner.x - outer.x)
+    height = abs(bottom.y - top.y)
+    if width < 1e-4 or height < 1e-4:
+        return None
+    h_ratio = (iris.x - min(outer.x, inner.x)) / width
+    v_ratio = (iris.y - min(top.y, bottom.y)) / height
+    if not (-0.2 <= h_ratio <= 1.2 and -0.2 <= v_ratio <= 1.2):
+        return None
+    return h_ratio, v_ratio
+
+
+def _classify_eye_gaze(landmarks):
+    """Classify gaze direction ('center', 'left', 'right', 'up', 'down', or 'invalid') from 478-point iris landmarks."""
     if len(landmarks) <= _RIGHT_IRIS_CENTER:
-        return False
+        return "invalid"
 
-    def _eye_centered(outer_idx, inner_idx, top_idx, bottom_idx, iris_idx):
-        outer = landmarks[outer_idx]
-        inner = landmarks[inner_idx]
-        top = landmarks[top_idx]
-        bottom = landmarks[bottom_idx]
-        iris = landmarks[iris_idx]
-        width = abs(inner.x - outer.x)
-        height = abs(bottom.y - top.y)
-        if width < 1e-4 or height < 1e-4:
-            return False
-        h_ratio = (iris.x - min(outer.x, inner.x)) / width
-        v_ratio = (iris.y - min(top.y, bottom.y)) / height
-        return 0.30 <= h_ratio <= 0.70 and 0.22 <= v_ratio <= 0.78
-
-    left_ok = _eye_centered(
+    left = _normalize_eye_iris(
+        landmarks,
         _LEFT_EYE_OUTER,
         _LEFT_EYE_INNER,
         _LEFT_EYE_TOP,
         _LEFT_EYE_BOTTOM,
         _LEFT_IRIS_CENTER,
     )
-    right_ok = _eye_centered(
+    right = _normalize_eye_iris(
+        landmarks,
         _RIGHT_EYE_INNER,
         _RIGHT_EYE_OUTER,
         _RIGHT_EYE_TOP,
         _RIGHT_EYE_BOTTOM,
         _RIGHT_IRIS_CENTER,
     )
-    return left_ok and right_ok
+    if left is None or right is None:
+        return "invalid"
+
+    left_h, left_v = left
+    right_h, right_v = right
+    h_avg = (left_h + right_h) / 2.0
+    v_avg = (left_v + right_v) / 2.0
+
+    if (
+        0.30 <= left_h <= 0.70
+        and 0.30 <= right_h <= 0.70
+        and 0.22 <= left_v <= 0.78
+        and 0.22 <= right_v <= 0.78
+    ):
+        return "center"
+    if h_avg < 0.30:
+        return "left"
+    if h_avg > 0.70:
+        return "right"
+    if v_avg < 0.22:
+        return "up"
+    if v_avg > 0.78:
+        return "down"
+    return "off_center"
+
+
+def _iris_gaze_centered(landmarks):
+    """Return True when both iris centers fall within the central eye region."""
+    return _classify_eye_gaze(landmarks) == "center"
 
 
 def _classify_blendshapes(blendshapes):
@@ -142,7 +175,18 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
     face_samples = 0
     multiple_face_samples = 0
     poor_lighting_samples = 0
+    valid_gaze_samples = 0
     gaze_centered_samples = 0
+    gaze_direction_counts = {
+        "center": 0,
+        "left": 0,
+        "right": 0,
+        "up": 0,
+        "down": 0,
+        "off_center": 0,
+    }
+    seen_frame_indices = set()
+    sampled_timestamps_seconds = []
     expression_counts = {
         "neutral": 0,
         "positive_smile": 0,
@@ -162,22 +206,33 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
             frame_idx = 0
             while samples < max_samples:
                 ok, frame = cap.read()
-                if not ok:
+                if not ok or frame is None or getattr(frame, "size", 0) == 0:
                     break
-                if frame_idx % step == 0:
+                if frame_idx % step == 0 and frame_idx not in seen_frame_indices:
+                    seen_frame_indices.add(frame_idx)
                     samples += 1
+                    pos_msec = cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0
+                    sampled_timestamps_seconds.append(round(float(pos_msec) / 1000.0, 2))
                     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    if float(gray.mean()) < 55.0:
+                    mean_brightness = float(gray.mean())
+                    if mean_brightness < 55.0:
                         poor_lighting_samples += 1
                     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                     result = landmarker.detect(mp_image)
-                    num_faces = len(result.face_landmarks)
+                    landmarks_list = getattr(result, "face_landmarks", None) or []
+                    num_faces = len(landmarks_list)
                     if num_faces == 1:
                         face_samples += 1
-                        if _iris_gaze_centered(result.face_landmarks[0]):
-                            gaze_centered_samples += 1
-                        if result.face_blendshapes:
+                        gaze_dir = _classify_eye_gaze(landmarks_list[0])
+                        if gaze_dir != "invalid":
+                            valid_gaze_samples += 1
+                            gaze_direction_counts[gaze_dir] = (
+                                gaze_direction_counts.get(gaze_dir, 0) + 1
+                            )
+                            if gaze_dir == "center":
+                                gaze_centered_samples += 1
+                        if getattr(result, "face_blendshapes", None):
                             label = _classify_blendshapes(result.face_blendshapes[0])
                             expression_counts[label] += 1
                     elif num_faces > 1:
@@ -193,8 +248,29 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
         raise RuntimeError("No video frames could be decoded from the recording.")
 
     face_visible_pct = round((face_samples / samples) * 100, 2)
-    eye_contact_pct = round((gaze_centered_samples / face_samples) * 100, 2) if face_samples else 0.0
+    eye_gaze_supported = valid_gaze_samples > 0
+    eye_contact_pct = (
+        round((gaze_centered_samples / valid_gaze_samples) * 100, 2)
+        if eye_gaze_supported
+        else None
+    )
     attention_pct = round(max(0.0, ((face_samples - multiple_face_samples) / samples) * 100), 2)
+    tracking_status = (
+        "AVAILABLE"
+        if face_samples > 0 and eye_gaze_supported
+        else "PARTIAL"
+        if face_samples > 0
+        else "UNAVAILABLE"
+    )
+    gaze_direction_summary = (
+        {
+            k: round((v / valid_gaze_samples) * 100, 1)
+            for k, v in gaze_direction_counts.items()
+            if v > 0
+        }
+        if valid_gaze_samples > 0
+        else {}
+    )
 
     emotion_summary = {}
     dominant_expression = "unavailable"
@@ -209,16 +285,20 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
     observations = {
         "camera_tracking": True,
         "sampled_frames": samples,
+        "valid_gaze_samples": valid_gaze_samples,
+        "sampled_timestamps_seconds": sampled_timestamps_seconds,
         "gaze_method": "mediapipe_iris_landmarks",
-        "eye_gaze_supported": True,
+        "eye_gaze_supported": eye_gaze_supported,
+        "gaze_direction_summary": gaze_direction_summary,
+        "low_lighting_warning": poor_lighting_samples > 0,
         "emotion_method": "mediapipe_face_blendshapes",
-        "emotion_recognition_supported": True,
+        "emotion_recognition_supported": face_samples > 0,
         "dominant_expression": dominant_expression,
         "emotion_summary": emotion_summary,
         "disclaimer": (
             "Eye-gaze and facial expression signals are computed locally from MediaPipe "
-            "iris landmarks and ARKit blendshapes as practice indicators only; they are "
-            "not definitive measures of emotion, honesty, or hiring suitability."
+            "iris landmarks and ARKit blendshapes as practice indicators only; glasses glare, "
+            "low lighting, or head angles can reduce accuracy."
         ),
     }
 
@@ -232,7 +312,7 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
             "face_detected_samples": face_samples,
             "multiple_face_samples": multiple_face_samples,
             "poor_lighting_samples": poor_lighting_samples,
-            "tracking_status": "AVAILABLE",
+            "tracking_status": tracking_status,
             "observations": observations,
         },
     )

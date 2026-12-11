@@ -29,6 +29,7 @@ WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base").strip() or "base"
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu").strip() or "cpu"
 WHISPER_COMPUTE_TYPE = os.getenv("WHISPER_COMPUTE_TYPE", "int8").strip() or "int8"
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
 
 ALLOWED_HOSTS = [
     host.strip()

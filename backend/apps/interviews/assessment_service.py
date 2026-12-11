@@ -49,10 +49,10 @@ def count_filler_words(text):
     return count
 
 
-def analyze_communication(answer, duration_seconds=None, word_details=None):
+def analyze_communication(answer, duration_seconds=None, word_details=None, text_override=None):
     from .pronunciation_service import evaluate_spoken_clarity
 
-    text = answer.answer_text or ""
+    text = text_override if text_override is not None else (answer.answer_text or "")
     words = re.findall(r"\b[\w'-]+\b", text)
     word_count = len(words)
     filler_count = count_filler_words(text)
@@ -209,10 +209,15 @@ def calculate_confidence_score(interview):
         return None
     if behavioral.tracking_status not in {"AVAILABLE", "PARTIAL"}:
         return None
+    observations = behavioral.observations or {}
+    if observations.get("framing_only") and not observations.get("eye_gaze_supported"):
+        return None
 
     components = [
         (
-            behavioral.eye_contact_percentage,
+            behavioral.eye_contact_percentage
+            if observations.get("eye_gaze_supported") or behavioral.eye_contact_percentage is not None
+            else None,
             0.40,
         ),
         (
@@ -374,7 +379,17 @@ def recompute_assessment(interview, ai_consent=False):
 
     category_details = {
         "communication": {"weight": 0.30, "score": communication, "method": "deterministic_text_metrics"},
-        "confidence": {"weight": 0.25, "score": confidence, "method": "camera_framing_and_hesitation_indicator"},
+        "confidence": {
+            "weight": 0.25,
+            "score": confidence,
+            "method": (
+                "mediapipe_iris_and_expression"
+                if behavioral_obs.get("eye_gaze_supported")
+                else "framing_only_unavailable"
+                if behavioral_obs.get("framing_only")
+                else "camera_framing_and_hesitation_indicator"
+            ),
+        },
         "technical": {"weight": 0.30, "score": technical, "method": "answer_rubric_evaluation"},
         "professionalism": {"weight": 0.15, "score": professionalism, "method": "structure_and_time_heuristic"},
         "formula": "0.30*communication + 0.25*confidence + 0.30*technical + 0.15*professionalism",
