@@ -11,12 +11,49 @@ from app.schemas.interview_template import (
     InterviewTemplateUpdate,
     InterviewTemplateResponse,
 )
+from app.schemas.interview_template import (
+    GenerateQuestionsRequest,
+    GenerateQuestionsResponse,
+)
+from app.services.gemini_service import generate_interview_questions
 
 
 router = APIRouter(
     prefix="/recruiter/templates",
     tags=["Interview Templates"]
 )
+
+
+@router.post(
+    "/generate-questions",
+    response_model=GenerateQuestionsResponse
+)
+def generate_questions(
+    request: GenerateQuestionsRequest,
+    recruiter: User = Depends(get_approved_recruiter)
+):
+    try:
+        questions = generate_interview_questions(
+            job_role=request.job_role,
+            required_skills=request.required_skills,
+            category=request.category,
+            difficulty=request.difficulty,
+            question_count=request.question_count,
+        )
+
+        return {"questions": questions}
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc)
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="AI question generation failed. Please try again."
+        )
 
 
 @router.post(

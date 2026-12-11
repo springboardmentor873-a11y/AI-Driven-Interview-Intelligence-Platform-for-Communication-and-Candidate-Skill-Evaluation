@@ -52,6 +52,11 @@ class InterviewSession(Base):
         String(30), default="scheduled", nullable=False, index=True
     )
 
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
     notes: Mapped[str | None] = mapped_column(
         Text, nullable=True
     )
@@ -68,3 +73,4 @@ class InterviewSession(Base):
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False
     )
+

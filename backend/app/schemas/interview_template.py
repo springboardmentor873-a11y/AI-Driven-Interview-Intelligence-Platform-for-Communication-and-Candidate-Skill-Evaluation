@@ -9,6 +9,34 @@ ALLOWED_DIFFICULTIES = ["Easy", "Medium", "Hard"]
 
 class InterviewQuestion(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
+    suggested_answer: str = Field(default="", max_length=3000)
+    evaluation_criteria: list[str] = Field(default_factory=list)
+
+
+class GenerateQuestionsRequest(BaseModel):
+    job_role: str = Field(min_length=2, max_length=150)
+    required_skills: list[str] = Field(default_factory=list)
+    category: str
+    difficulty: str
+    question_count: int = Field(default=10, ge=1, le=20)
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, value):
+        if value not in ALLOWED_CATEGORIES:
+            raise ValueError("Invalid interview category")
+        return value
+
+    @field_validator("difficulty")
+    @classmethod
+    def validate_difficulty(cls, value):
+        if value not in ALLOWED_DIFFICULTIES:
+            raise ValueError("Invalid difficulty level")
+        return value
+
+
+class GenerateQuestionsResponse(BaseModel):
+    questions: list[InterviewQuestion]
 
 
 class InterviewTemplateCreate(BaseModel):

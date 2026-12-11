@@ -9,6 +9,10 @@ from app.models import (
     Resume,
     InterviewTemplate,
     InterviewSession,
+    InterviewPosting,
+    InterviewAttempt,
+    InterviewAnswer,
+    InterviewReport,
 )
 
 
@@ -20,4 +24,6 @@ def create_tables():
 if __name__ == "__main__":
     create_tables()
 
+    InterviewReport,
 
+    InterviewReport,
