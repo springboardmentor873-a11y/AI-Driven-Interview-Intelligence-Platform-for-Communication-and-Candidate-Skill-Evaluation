@@ -1,0 +1,37 @@
+
+from app.database.database import Base, engine
+
+# Register all SQLAlchemy models
+from app.models import (
+    User,
+    CandidateProfile,
+    RecruiterProfile,
+    Resume,
+    InterviewTemplate,
+    InterviewSession,
+<<<<<<< HEAD
+    InterviewPosting,
+    InterviewAttempt,
+    InterviewAnswer,
+    InterviewReport,
+=======
+    InterviewAnswer,
+>>>>>>> b1ceb3cb50c5e8bc352011e077c6c87b62460282
+)
+
+
+def create_tables():
+    Base.metadata.create_all(bind=engine)
+    print("SmartHire AI database tables created successfully!")
+
+
+if __name__ == "__main__":
+    create_tables()
+
+    InterviewReport,
+
+<<<<<<< HEAD
+    InterviewReport,
+=======
+
+>>>>>>> b1ceb3cb50c5e8bc352011e077c6c87b62460282

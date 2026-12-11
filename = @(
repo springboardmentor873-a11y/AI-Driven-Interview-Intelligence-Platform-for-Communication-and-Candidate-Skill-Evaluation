@@ -1,0 +1,10 @@
+warning: in the working copy of 'backend/app/models/__init__.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/app/models/interview_answer.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/create_tables.py', LF will be replaced by CRLF the next time Git touches it
+backend/app/api/interview_sessions.py
+backend/app/models/__init__.py
+backend/app/models/interview_answer.py
+backend/create_tables.py
+backend/main.py
+frontend/src/App.css
+frontend/src/App.jsx
