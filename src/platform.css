@@ -1,0 +1,50 @@
+.reports-page { max-width:1100px; display:grid; gap:22px; }
+.reports-page .page-heading { margin-bottom:4px; }
+.section-line { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.stat-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.stat-row .card { display:grid; gap:14px; }
+.stat-row span { font-size:12px; color:#bbc5dc; }
+.stat-row strong { font-size:32px; font-weight:600; letter-spacing:-1px; }
+.stat-row small, .report-score small { font-size:13px; color:#b7bdd0; margin-left:5px; }
+.reports-page h2, .recorder-panel h3 { font-size:17px; line-height:1.5; }
+.reports-page .card>h2 { margin-bottom:18px; }
+.reports-page p, .reports-page li { line-height:1.8; font-size:13px; }
+.reports-page ul { padding-left:20px; color:#c1cadd; }
+.reports-page li+li { margin-top:10px; }
+.report-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+.report-summary { display:flex; align-items:center; gap:25px; }
+.report-summary p { color:#c1cadd; }
+.report-score { font-size:45px; font-weight:600; color:#d4bdfb; flex-shrink:0; }
+.score-badge { border:1px solid #9480bd55; background:#ad89e31c; border-radius:10px; padding:10px 12px; font-size:14px; white-space:nowrap; }
+.dimension { display:grid; grid-template-columns:140px 1fr 75px; align-items:center; gap:14px; padding:16px 0; font-size:13px; border-bottom:1px solid var(--border); }
+.dimension span { text-transform:capitalize; }
+.dimension meter { width:100%; height:14px; accent-color:#b293e6; }
+.score-chart { display:flex; align-items:flex-end; justify-content:space-around; gap:12px; min-height:170px; padding:18px 0; }
+.score-column { display:flex; align-items:center; flex-direction:column; gap:10px; flex:1; max-width:60px; font-size:11px; }
+.score-column>div { width:100%; border-radius:6px 6px 2px 2px; background:linear-gradient(#c4a7fa,#7859ab); min-height:3px; }
+.notification-row, .admin-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:17px 0; border-bottom:1px solid var(--border); font-size:13px; }
+.notification-row p { color:#b7bdd0; font-size:11px; }
+.admin-row>div { flex:1; min-width:0; }
+.admin-row small { display:block; overflow-wrap:anywhere; font-size:10px; color:#a9b4cc; margin-top:6px; }
+.reports-page select { padding:10px; border-radius:9px; background:#151a29; color:#eee; border:1px solid #596480; max-width:100%; }
+.reports-page form .field, .reports-page form .checkbox-row { margin:15px 0; }
+.recorder-panel { padding:25px; border:1px solid var(--glass-edge); border-radius:16px; background:var(--glass-surface); margin:22px 0; }
+.recorder-options { display:grid; gap:14px; margin:18px 0; }
+.camera-preview { display:block; width:100%; max-width:640px; aspect-ratio:16/9; object-fit:contain; background:#0b0e17; border-radius:12px; margin:20px auto; }
+.camera-preview[hidden] { display:none; }
+.recorder-panel audio { max-width:100%; width:100%; margin-top:15px; }
+.feedback-action { margin:24px 0; }
+.feedback-action .checkbox-row { margin-bottom:20px; }
+.review-note { white-space:pre-wrap; padding:16px; background:#ffffff04; border-left:2px solid #b99ae9; margin:12px 0; }
+.interview-room { margin-top:20px; }
+.notification-popover .subtle-link { display:inline-block; margin-top:10px; }
+@media(max-width:900px){.report-grid{grid-template-columns:1fr}.stat-row{gap:10px}.stat-row strong{font-size:26px}}
+@media(max-width:680px){.stat-row{grid-template-columns:1fr}.stat-row .card{grid-template-columns:1fr auto;align-items:center}.dimension{grid-template-columns:100px 1fr 58px;font-size:11px;gap:8px}.report-summary{align-items:flex-start;flex-direction:column;gap:12px}.admin-row{flex-wrap:wrap}.admin-row>div{flex-basis:100%}.score-chart{gap:6px}.section-line{align-items:flex-start;flex-direction:column}.recorder-panel{padding:20px}}
+@media print {
+ :root,body,.app-layout,.app-content{background:white!important;color:#111!important}
+ .sidebar,.app-header,.app-footer,.no-print,.skip-link{display:none!important}
+ .app-content{margin:0!important}.main-content{padding:0!important;max-width:none!important}
+ .report-document .card{background:white!important;color:#111!important;border:1px solid #ccc!important;box-shadow:none!important;break-inside:avoid}
+ .report-document p,.report-document li,.report-document .interview-help,.report-score{color:#222!important}
+ .report-grid{display:block}.report-grid .card{margin-bottom:15px}.workspace-page{animation:none!important}
+}

@@ -22,13 +22,13 @@ def test_setup_bounds():
 def test_structured_generation_and_no_storage():
     questions = [f'Explain concept {n}?' for n in range(5)]
     client = AsyncMock()
-    client.post.return_value = httpx.Response(200, json={'status': 'completed', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': json.dumps({'questions': questions})}]}]})
+    client.post.return_value = httpx.Response(200, json={'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': json.dumps({'questions': questions})}]}}]})
     result = asyncio.run(generate_questions(client, 'test-key', 'test-model', InterviewSetup(**SETUP)))
     assert result['questions'] == questions
     payload = client.post.call_args.kwargs['json']
-    assert payload['store'] is False
-    assert payload['text']['format']['strict'] is True
-    assert json.loads(payload['input']) == SETUP
+    assert client.post.call_args.kwargs['headers'] == {'x-goog-api-key': 'test-key'}
+    assert payload['generationConfig']['responseMimeType'] == 'application/json'
+    assert json.loads(payload['contents'][0]['parts'][0]['text']) == SETUP
 
 
 @pytest.mark.parametrize('payload', [
@@ -44,9 +44,10 @@ def test_incomplete_or_invalid_questions_fail(payload):
 
 
 def test_candidate_role_and_throttle(monkeypatch):
+    monkeypatch.setattr(settings, 'supabase_service_role_key', '')
     monkeypatch.setattr(settings, 'supabase_url', 'https://test.supabase.co')
     monkeypatch.setattr(settings, 'supabase_publishable_key', 'public')
-    monkeypatch.setattr(settings, 'openai_api_key', 'test-key')
+    monkeypatch.setattr(settings, 'gemini_api_key', 'test-key')
     generate = AsyncMock(return_value={'questions': ['a', 'b', 'c', 'd', 'e']})
     monkeypatch.setattr('app.main.generate_questions', generate)
     identity = httpx.Response(200, json={'id': '5aee38f0-17c2-40da-a0dd-5383c5e8cf6a'})

@@ -1,0 +1,21 @@
+services:
+  frontend:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    env_file: backend/.env
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+  email-worker:
+    build: ./backend
+    env_file: backend/.env
+    command: ["python", "-m", "app.email_worker"]
+    profiles: ["email"]
+    restart: on-failure

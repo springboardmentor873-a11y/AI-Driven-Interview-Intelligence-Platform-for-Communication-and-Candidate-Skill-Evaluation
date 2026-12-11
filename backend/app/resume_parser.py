@@ -51,7 +51,7 @@ def parse_resume(data: bytes) -> dict:
     text = '\n'.join(parts).strip()
     if len(text) < 30:
         raise ValueError('No readable text found. Upload a text-based PDF; scanned images need OCR, which is not available yet.')
-    return {'skills': extract_skills(text), 'pages': len(parts), 'method': 'keyword_matching',
+    return {'text': text, 'skills': extract_skills(text), 'pages': len(parts), 'method': 'keyword_matching',
             'note': 'Suggested skills are matched from resume text. Review them before saving; mentions do not prove proficiency.'}
 
 

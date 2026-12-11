@@ -6,7 +6,7 @@ import { InterviewSetup } from './Interviews';
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), insert: vi.fn(), single: vi.fn(), role: 'candidate' }));
 vi.mock('../lib/api', () => ({ api: { post: mocks.post } }));
-vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ insert: mocks.insert }) } }));
+vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ insert: mocks.insert, select: () => Promise.resolve({ data: [], error: null }) }) } }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ profileLoading: false, session: { user: { id: 'owner' } }, profile: { role: mocks.role, preferred_role: 'Developer', skills: ['Python'] } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.role = 'candidate'; });
 

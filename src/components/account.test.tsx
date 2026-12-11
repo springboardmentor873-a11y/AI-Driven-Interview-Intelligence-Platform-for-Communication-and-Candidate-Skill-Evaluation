@@ -39,7 +39,7 @@ describe('Account and privacy boundaries', () => {
   it('renders only empty interview data for a new account', () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     expect(screen.getByText('Your practice history')).toBeTruthy();
-    expect(screen.getByText('Resume upload · Available')).toBeTruthy();
+    expect(screen.getByText('Your next steps')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Your interview statistics' })).toBeNull();
     expect(screen.getByRole('link', { name: /Manage resume/ }).getAttribute('href')).toBe('/resume');
     expect(screen.getByRole('link', { name: /Explore mock interviews/ }).getAttribute('href')).toBe('/interview');

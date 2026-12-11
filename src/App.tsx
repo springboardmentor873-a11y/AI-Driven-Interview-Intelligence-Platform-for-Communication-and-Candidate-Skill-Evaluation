@@ -9,7 +9,11 @@ import { AuthCallback, AuthPage, ForgotPassword, ResetPassword } from './pages/A
 
 const AppLayout = lazy(() => import('./components/AppLayout'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
-const UpcomingPage = lazy(() => import('./pages/Dashboard').then(module => ({ default: module.UpcomingPage })));
+const Reports = lazy(() => import('./pages/Reports'));
+const ReportDetail = lazy(() => import('./pages/Reports').then(m => ({ default: m.ReportDetail })));
+const Evaluator = lazy(() => import('./pages/Evaluator'));
+const Admin = lazy(() => import('./pages/Admin'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 const InterviewSetup = lazy(() => import('./pages/Interviews').then(m => ({ default: m.InterviewSetup })));
 const InterviewHistory = lazy(() => import('./pages/Interviews').then(m => ({ default: m.InterviewHistory })));
 const InterviewRoom = lazy(() => import('./pages/Interviews').then(m => ({ default: m.InterviewRoom })));
@@ -55,9 +59,12 @@ export default function App() {
                   <Route path="/resume" element={<Resume />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/settings" element={<Settings />} />
-                  {(['analytics', 'reports'] as const).map(page => (
-                    <Route key={page} path={`/${page}`} element={<UpcomingPage page={page} />} />
-                  ))}
+                  <Route path="/analytics" element={<Reports analytics />} />
+                  <Route path="/reports" element={<Reports />} />
+                  <Route path="/reports/:id" element={<ReportDetail />} />
+                  <Route path="/evaluator" element={<Evaluator />} />
+                  <Route path="/admin" element={<Admin />} />
+                  <Route path="/notifications" element={<Notifications />} />
                 </Route>
               </Route>
               <Route path="*" element={

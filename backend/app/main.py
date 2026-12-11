@@ -1,6 +1,8 @@
 """SmartHire API foundation. Supabase owns credentials, sessions, and user identity."""
 import asyncio
 import time
+from app.platform import install_platform
+from app.gemini import resolve_model
 from app.interviews import InterviewSetup, generate_questions
 from contextlib import asynccontextmanager
 from app.resume_service import fetch_resume, analyze_pdf
@@ -16,8 +18,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    openai_api_key: str = ""
-    openai_model: str = "gpt-6-astra"
+    supabase_service_role_key: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-4-hydrogen"
+    gemini_feedback_model: str = "gemini-2.5-flash"
+    gemini_transcription_model: str = "gemini-2.5-flash"
     supabase_url: str = ""
     supabase_publishable_key: str = ""
     frontend_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
@@ -97,11 +102,11 @@ async def me(user: Annotated[VerifiedUser, Depends(current_user)]):
 @app.get("/api/capabilities")
 async def capabilities(user: Annotated[VerifiedUser, Depends(current_user)]):
     return {
-        "interviews": bool(settings.openai_api_key),
-        "resume_analysis": False,
+        "interviews": bool(settings.gemini_api_key),
+        "resume_analysis": bool(settings.gemini_api_key and settings.supabase_service_role_key),
         "resume_skill_extraction": True,
-        "speech_analysis": False,
-        "reports": False,
+        "speech_analysis": bool(settings.gemini_api_key and settings.supabase_service_role_key),
+        "reports": bool(settings.gemini_api_key and settings.supabase_service_role_key),
     }
 
 
@@ -118,7 +123,9 @@ async def analyze_resume(
     async with slots:
         data = await fetch_resume(request.app.state.http, settings.supabase_url,
                                   settings.supabase_publishable_key, credentials.credentials, str(user.id))
-        return await analyze_pdf(data)
+        result = await analyze_pdf(data)
+        result.pop('text', None)
+        return result
 
 
 @app.post('/api/interviews/questions')
@@ -129,7 +136,7 @@ async def interview_questions(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ):
     assert credentials is not None
-    if not settings.openai_api_key:
+    if not settings.gemini_api_key:
         raise HTTPException(503, 'AI question generation is not configured yet.')
     try:
         profile = await request.app.state.http.get(
@@ -143,6 +150,13 @@ async def interview_questions(
             raise HTTPException(403, 'Interview practice is available to candidate accounts.')
     except (httpx.RequestError, ValueError) as exc:
         raise HTTPException(503, 'Could not verify candidate account.') from exc
+    model = settings.gemini_model
+    if settings.supabase_service_role_key:
+        config = await request.app.state.http.get(f"{settings.supabase_url.rstrip('/')}/rest/v1/platform_settings", headers={'apikey': settings.supabase_service_role_key, 'Authorization': f'Bearer {settings.supabase_service_role_key}'})
+        if config.status_code != 200: raise HTTPException(503, 'Apply the platform migration before using AI features.')
+        rows = config.json()
+        if not rows or not rows[0]['ai_enabled']: raise HTTPException(503, 'AI features are paused by the administrator.')
+        model = resolve_model(rows[0]['model'], settings.gemini_model)
     now = time.monotonic()
     recent = request.app.state.generation_times
     for identity, stamp in list(recent.items()):
@@ -152,4 +166,7 @@ async def interview_questions(
         raise HTTPException(429, 'Please wait a minute before generating another interview.')
     recent[str(user.id)] = now
     async with request.app.state.generation_slots:
-        return await generate_questions(request.app.state.http, settings.openai_api_key, settings.openai_model, setup)
+        return await generate_questions(request.app.state.http, settings.gemini_api_key, model, setup)
+
+
+install_platform(app, settings, current_user, bearer)

@@ -1,0 +1,100 @@
+/* Compact navigation fits laptop viewports. Overflow remains usable at zoom
+   and on short screens, without the distracting second scrollbar. */
+.app-layout { color-scheme: dark; background: radial-gradient(ellipse at 35% 0%, #65519d1b, transparent 55%), #111520; }
+.sidebar { width: 224px; padding: 22px 14px 14px; scrollbar-width: none; overscroll-behavior: contain; background: linear-gradient(165deg, #232637, #191d2b 70%); }
+.sidebar::-webkit-scrollbar { display: none; }
+.sidebar > * { flex-shrink: 0; }
+.sidebar-brand { padding: 0 10px 25px; }
+.sidebar-brand .brand { font-size: 22px; }
+.sidebar-brand .brand-mark { font-size: 34px; }
+.workspace-label { font-size: 8px; letter-spacing: 1.5px; margin: 0 12px 12px; color: #a2a5bb; }
+.sidebar .nav-link { min-height: 39px; padding: 9px 12px; margin-bottom: 4px; font-size: 12px; color: #adb1c6; }
+.sidebar .nav-link.active { color: #f1eaff; background: linear-gradient(110deg, #a98bdf26, #a98bdf0a); border: 1px solid #c6a4f52a; box-shadow: inset 2px 0 #c8a6ff; }
+.sidebar-bottom { padding-top: 18px; }
+.sidebar-user { padding-top: 13px; margin-top: 9px; }
+.app-content { margin-left: 224px; min-width: 0; }
+.app-header { height: 66px; padding: 0 32px; background: #151a27d9; }
+.main-content { padding: 26px 32px 32px; max-width: 1280px; }
+.app-footer { padding: 0 32px 18px; opacity: .7; }
+.overview { gap: 24px; }
+.overview .page-heading h1 { font-size: clamp(25px, 2.4vw, 32px); letter-spacing: -1px; margin-top: 7px; }
+.overview .page-heading p { margin-top: 7px; color: #a8afc2; }
+.overview .small-eyebrow { font-size: 8px; letter-spacing: 2px; color: #b39bd9; }
+.overview-profile { padding: 9px 13px; border: 1px solid #ccd6ff20; border-radius: 9px; background: #ffffff03; }
+.practice-intro { position: relative; grid-template-columns: 1.35fr 1fr; padding: 25px 30px; gap: 16px; border-radius: 20px; border-color: #d4c3ff30; background: radial-gradient(ellipse at 85% 65%, #af8fe91a, transparent 55%), linear-gradient(115deg, #302c4575, #222c3b90); box-shadow: inset 0 1px #ffffff0d, 0 12px 32px #05081520; }
+.practice-copy { max-width: 460px; position: relative; z-index: 1; }
+.feature-status { display: inline-flex; align-items: center; gap: 8px; font-size: 8px; letter-spacing: 1.5px; color: #c0b4d8; }
+.practice-status-dot { width: 5px; height: 5px; border-radius: 50%; background: #c4a0f6; box-shadow: 0 0 0 4px #c4a0f610; }
+.practice-intro h2 { font-size: clamp(28px, 2.8vw, 38px); letter-spacing: -1.3px; line-height: 1.14; margin: 16px 0 13px; }
+.practice-intro h2 span { color: #cbb4ee; }
+.practice-intro p { max-width: 375px; line-height: 1.7; font-size: 12px; margin-bottom: 20px; }
+.practice-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.practice-actions > span { font-size: 9px; color: #a8abc0; }
+.practice-intro .button { min-height: 40px; padding: 10px 16px; font-size: 11px; background: linear-gradient(135deg, #a181da, #7e5cbd); }
+.practice-visual { display: grid; justify-items: center; align-self: center; }
+.practice-intro img { max-width: 275px; max-height: 205px; object-fit: contain; filter: drop-shadow(0 14px 20px #080e2020); }
+.practice-caption { display: flex; align-items: center; gap: 7px; color: #c5bdd8; font-size: 9px; margin-top: 7px; padding: 7px 11px; border: 1px solid #d4c3ff1c; border-radius: 20px; background: #ffffff04; }
+.overview-section-heading { margin-bottom: 12px; }
+.overview-section-heading h2 { font-size: 14px; font-weight: 600; }
+.overview-section-heading > span { font-size: 10px; }
+.preparation-grid { gap: 14px; }
+.preparation-step { padding: 18px; border-radius: 15px; background: linear-gradient(135deg, #ffffff05, #ffffff01), #202634a6; border-color: #cdd9ff20; box-shadow: inset 0 1px #ffffff05; }
+.step-top { margin-bottom: 15px; }
+.step-top .step-icon { width: 36px; height: 36px; display: grid; place-items: center; color: #c9b3f1; border-radius: 10px; background: #ba98ef13; border: 1px solid #c2a2ed18; }
+.preparation-step:nth-child(2) .step-icon { color: #96c9d2; background: #67abb413; border-color: #67abb41f; }
+.preparation-step:nth-child(3) .step-icon { color: #e1bfa3; background: #cb9f7413; border-color: #cb9f741f; }
+.preparation-step h3 { font-size: 13px; margin-bottom: 7px; }
+.preparation-step p { font-size: 11px; line-height: 1.65; margin-bottom: 17px; max-width: 270px; }
+.step-link { padding-top: 12px; border-top: 1px solid #cdd9ff12; font-size: 10px; }
+.session-empty { padding: 17px 20px; background: #ffffff02; border: 1px solid #cdd9ff1b; border-radius: 14px; }
+.session-empty h3 { font-size: 12px; }
+.session-empty p { font-size: 11px; }
+.session-icon { width: 36px; height: 36px; }
+@media (prefers-reduced-motion: no-preference) {
+  .overview > section { animation: workspace-enter 420ms cubic-bezier(.2,.7,.3,1) both; }
+  .overview > section:nth-of-type(2) { animation-delay: 65ms; }
+  .overview > section:nth-of-type(3) { animation-delay: 120ms; }
+  .workspace-page:has(.overview) { animation: none; }
+}
+@media (hover: hover) {
+  .preparation-step:hover { background: linear-gradient(135deg, #ffffff08, #ffffff02), #262b3b; border-color: #bc9ae65c; transform: translateY(-3px); }
+  .sidebar .nav-link:hover { color: #eee8ff; background-color: #ffffff05; }
+}
+@media (max-height: 700px) {
+  .sidebar { padding-top: 17px; }
+  .sidebar-brand { padding-bottom: 18px; }
+  .sidebar .nav-link { min-height: 35px; padding-block: 7px; margin-bottom: 3px; }
+  .sidebar-bottom { padding-top: 12px; }
+  .sidebar-user { padding-top: 10px; }
+}
+@media (max-width: 1000px) {
+  .sidebar { width: 204px; }
+  .app-content { margin-left: 204px; }
+  .main-content { padding: 24px; }
+  .practice-intro { padding: 24px; grid-template-columns: 1.3fr 1fr; }
+  .practice-intro img { max-width: 220px; }
+  .practice-caption { display: none; }
+}
+@media (max-width: 800px) {
+  .practice-intro { grid-template-columns: 1fr; }
+  .practice-visual { display: none; }
+  .preparation-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  .sidebar { width: 248px; }
+  .app-content { margin-left: 0; }
+  .app-header { padding-inline: 18px; height: 60px; }
+  .main-content { padding: 22px 18px; }
+  .overview { gap: 22px; }
+  .overview-profile { font-size: 10px; padding: 8px; }
+  .overview .page-heading { align-items: flex-start; gap: 10px; }
+  .overview .page-heading h1 { font-size: 25px; }
+  .overview .page-heading p { font-size: 11px; }
+  .overview .small-eyebrow { font-size: 7px; }
+  .practice-intro h2 { font-size: 31px; }
+  .overview-section-heading > span { display: none; }
+  .app-footer { padding-inline: 18px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .practice-intro, .preparation-step, .sidebar, .app-header { background: #202638; border-color: #727d99; }
+}
