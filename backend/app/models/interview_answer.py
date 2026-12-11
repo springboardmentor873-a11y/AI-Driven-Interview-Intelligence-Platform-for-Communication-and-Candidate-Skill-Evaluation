@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -18,38 +17,39 @@ class InterviewAnswer(Base):
 
     __table_args__ = (
         UniqueConstraint(
-            "session_id",
+            "attempt_id",
             "question_index",
-            name="uq_interview_session_question",
+            name="uq_interview_attempt_question",
         ),
     )
 
     id: Mapped[int] = mapped_column(
-        Integer,
-        primary_key=True,
+        Integer, primary_key=True, index=True
+    )
+
+    attempt_id: Mapped[int | None] = mapped_column(
+        ForeignKey("interview_attempts.id", ondelete="CASCADE"),
+        nullable=True,
         index=True,
     )
 
-    session_id: Mapped[int] = mapped_column(
+    # Retained temporarily for legacy data migration.
+    session_id: Mapped[int | None] = mapped_column(
         ForeignKey("interview_sessions.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
 
     question_index: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
+        Integer, nullable=False
     )
 
     question_text: Mapped[str] = mapped_column(
-        Text,
-        nullable=False,
+        Text, nullable=False
     )
 
     answer_text: Mapped[str] = mapped_column(
-        Text,
-        default="",
-        nullable=False,
+        Text, default="", nullable=False
     )
 
     created_at: Mapped[datetime] = mapped_column(

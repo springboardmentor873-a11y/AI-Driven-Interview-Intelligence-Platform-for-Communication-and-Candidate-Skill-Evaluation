@@ -60,7 +60,7 @@ const navigationByRole = {
       title: 'SYSTEM',
       items: [
         { id: 'activity', icon: '◷', label: 'System Activity' },
-        { id: 'ai-settings', icon: '✦', label: 'AI Settings' },
+        { id: 'ai-settings', icon: '⚙', label: 'AI Settings' },
         { id: 'profile', icon: '♙', label: 'My Profile' },
       ],
     },
@@ -297,7 +297,7 @@ function App() {
             className="close-sidebar"
             onClick={() => setSidebarOpen(false)}
           >
-            ×
+            x
           </button>
         </div>
 
@@ -313,7 +313,7 @@ function App() {
             <small>{workspaceDescription}</small>
           </div>
 
-          <span>⌄</span>
+          <span>●</span>
         </div>
 
         <nav className="sidebar-nav">
@@ -346,7 +346,7 @@ function App() {
 
         <div className="sidebar-bottom">
           <div className="help-card">
-            <div className="help-icon">✦</div>
+            <div className="help-icon">❓</div>
             <strong>Need assistance?</strong>
             <p>
               {user.role === 'admin'
@@ -367,7 +367,7 @@ function App() {
                 )
               }
             >
-              Explore insights →
+              Explore insights {'?'}
             </button>
           </div>
 
@@ -385,7 +385,7 @@ function App() {
               title="Profile"
               onClick={() => setActivePage('profile')}
             >
-              •••
+              ...
             </button>
           </div>
         </div>
@@ -397,7 +397,7 @@ function App() {
             className="menu-toggle"
             onClick={() => setSidebarOpen(true)}
           >
-            ☰
+            *
           </button>
 
           <div className="breadcrumb">
@@ -412,7 +412,7 @@ function App() {
             </div>
 
             <button className="icon-button" title="Notifications">
-              ♧
+              *
             </button>
 
             <button
@@ -429,7 +429,7 @@ function App() {
           {renderPage()}
 
           <footer className="footer">
-            <span>© 2026 SmartHire AI</span>
+            <span>(c) 2026 SmartHire AI</span>
             <span>
               Built for smarter interviews <b>✦</b>
             </span>
@@ -480,7 +480,7 @@ function QuickAction({ icon, title, description, onClick }) {
   )
 }
 
-function EmptyState({ icon = '◷', title, description }) {
+function EmptyState({ icon = '*', title, description }) {
   return (
     <div className="empty-state">
       <span>{icon}</span>
@@ -539,6 +539,152 @@ function CandidateDashboard({ user, setActivePage }) {
   const firstName =
     user?.full_name?.trim().split(/\s+/)[0] || 'Candidate'
 
+  const [attempts, setAttempts] = useState([])
+  const [resumes, setResumes] = useState([])
+  const [reports, setReports] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadDashboard() {
+      try {
+        setLoading(true)
+        setDashboardError('')
+
+        const [attemptResponse, resumeResponse] = await Promise.all([
+          fetch(`${API_BASE}/candidate/attempts`, {
+            headers: getAuthHeaders(),
+          }),
+          fetch(`${API_BASE}/resumes/my-resumes`, {
+            headers: getAuthHeaders(),
+          }),
+        ])
+
+        const [attemptData, resumeData] = await Promise.all([
+          attemptResponse.json().catch(() => []),
+          resumeResponse.json().catch(() => []),
+        ])
+
+        if (!attemptResponse.ok) {
+          throw new Error(
+            attemptData.detail || 'Unable to load interview history.'
+          )
+        }
+
+        if (!resumeResponse.ok) {
+          throw new Error(
+            resumeData.detail || 'Unable to load uploaded resumes.'
+          )
+        }
+
+        const attemptList = Array.isArray(attemptData) ? attemptData : []
+        const resumeList = Array.isArray(resumeData) ? resumeData : []
+
+        const completedAttempts = attemptList.filter(
+          (attempt) => attempt.status === 'completed'
+        )
+
+        const reportResults = await Promise.all(
+          completedAttempts.map(async (attempt) => {
+            try {
+              const response = await fetch(
+                `${API_BASE}/candidate/attempts/${attempt.attempt_id}/report`,
+                { headers: getAuthHeaders() }
+              )
+
+              if (!response.ok) return null
+
+              const report = await response.json()
+
+              return {
+                attempt,
+                report,
+              }
+            } catch {
+              return null
+            }
+          })
+        )
+
+        if (!cancelled) {
+          setAttempts(attemptList)
+          setResumes(resumeList)
+          setReports(reportResults.filter(Boolean))
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setDashboardError(
+            error.message || 'Unable to load dashboard information.'
+          )
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadDashboard()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const completedCount = attempts.filter(
+    (attempt) => attempt.status === 'completed'
+  ).length
+
+  const averageScore = reports.length
+    ? Math.round(
+        reports.reduce(
+          (total, item) =>
+            total + (Number(item.report.percentage) || 0),
+          0
+        ) / reports.length
+      )
+    : null
+
+  const answeredQuestions = attempts.reduce(
+    (total, attempt) =>
+      total + (Number(attempt.answered_count) || 0),
+    0
+  )
+
+  const practiceMinutes = attempts.reduce((total, attempt) => {
+    if (!attempt.started_at || !attempt.completed_at) return total
+
+    const elapsed =
+      (new Date(attempt.completed_at) - new Date(attempt.started_at)) /
+      60000
+
+    return total + (Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0)
+  }, 0)
+
+  const recentActivities = [
+    ...attempts.map((attempt) => ({
+      id: `attempt-${attempt.attempt_id}`,
+      title: attempt.title || 'Interview',
+      description:
+        attempt.status === 'completed'
+          ? 'Interview completed'
+          : `Interview ${attempt.status || 'in progress'}`,
+      date: attempt.completed_at || attempt.created_at || attempt.started_at,
+      type: 'interview',
+    })),
+    ...resumes.map((resume, index) => ({
+      id: `resume-${resume.id ?? index}`,
+      title: resume.filename || resume.file_name || 'Resume uploaded',
+      description: 'Resume added to your profile',
+      date: resume.uploaded_at || resume.created_at,
+      type: 'resume',
+    })),
+  ]
+    .sort((a, b) => {
+      return new Date(b.date || 0) - new Date(a.date || 0)
+    })
+    .slice(0, 5)
+
   return (
     <>
       <section className="welcome-row">
@@ -548,7 +694,7 @@ function CandidateDashboard({ user, setActivePage }) {
           </div>
 
           <h1>
-            Welcome back, <span>{firstName}</span> 👋
+            Welcome back, <span>{firstName}</span> !
           </h1>
 
           <p>
@@ -560,14 +706,14 @@ function CandidateDashboard({ user, setActivePage }) {
           className="primary-btn"
           onClick={() => setActivePage('interview')}
         >
-          <span>✦</span> Start AI Interview
+          <span>▶</span> Start AI Interview
         </button>
       </section>
 
       <section className="hero-banner">
         <div className="hero-content">
           <span className="hero-tag">
-            ✦ AI-POWERED PREPARATION
+            * AI-POWERED PREPARATION
           </span>
 
           <h2>
@@ -582,50 +728,62 @@ function CandidateDashboard({ user, setActivePage }) {
           </p>
 
           <button onClick={() => setActivePage('interview')}>
-            Explore AI Interview <span>→</span>
+            Explore AI Interview <span>?</span>
           </button>
         </div>
 
         <div className="hero-art">
           <div className="orbit orbit-one" />
           <div className="orbit orbit-two" />
-          <div className="hero-core">✦</div>
+          <div className="hero-core">AI</div>
           <div className="floating-chip chip-one">AI Analysis</div>
           <div className="floating-chip chip-two">Smart Feedback</div>
           <div className="floating-chip chip-three">Skill Growth</div>
         </div>
       </section>
 
+      {dashboardError && (
+        <div className="sample-note">
+          {dashboardError}
+        </div>
+      )}
+
       <section className="stats-grid">
         <StatCard
-          icon="◉"
+          icon="✓"
           label="Interviews completed"
-          value="0"
-          change="Start your first session"
+          value={loading ? '...' : String(completedCount)}
+          change="Completed interview attempts"
           tone="purple"
         />
 
         <StatCard
           icon="▤"
           label="Resumes uploaded"
-          value="0"
-          change="Upload your resume"
+          value={loading ? '...' : String(resumes.length)}
+          change="Your uploaded resumes"
           tone="blue"
         />
 
         <StatCard
-          icon="★"
+          icon="◉"
           label="Average score"
-          value="—"
-          change="Awaiting first assessment"
+          value={
+            loading
+              ? '...'
+              : averageScore === null
+                ? '-'
+                : `${averageScore}%`
+          }
+          change={`${reports.length} assessment reports`}
           tone="orange"
         />
 
         <StatCard
           icon="◷"
           label="Practice time"
-          value="0 min"
-          change="Your journey starts here"
+          value={loading ? '...' : `${Math.round(practiceMinutes)} min`}
+          change="Based on recorded interview duration"
           tone="green"
         />
       </section>
@@ -634,37 +792,70 @@ function CandidateDashboard({ user, setActivePage }) {
         <div className="content-card performance-card">
           <PageHeading
             title="Performance overview"
-            description="Your interview skill breakdown"
+            description="Your actual interview assessment metrics"
           >
             <button
               className="text-button"
               onClick={() => setActivePage('performance')}
             >
-              View details →
+              View details ?
             </button>
           </PageHeading>
 
           <div className="performance-content">
             <div className="score-circle">
               <div className="score-inner">
-                <strong>—</strong>
-                <span>NO SCORE</span>
+                <strong>
+                  {loading
+                    ? '...'
+                    : averageScore === null
+                      ? '-'
+                      : `${averageScore}%`}
+                </strong>
+                <span>
+                  {averageScore === null ? 'NO SCORE' : 'AVERAGE'}
+                </span>
               </div>
             </div>
 
             <div className="score-breakdown">
-              {scores.map((score) => (
-                <div className="score-item" key={score.label}>
-                  <span style={{ background: score.color }} />
-                  <p>{score.label}</p>
-                  <strong>—</strong>
+              {[
+                {
+                  label: 'Completed interviews',
+                  value: completedCount,
+                  color: '#9275ff',
+                },
+                {
+                  label: 'Assessment reports',
+                  value: reports.length,
+                  color: '#4ba9f5',
+                },
+                {
+                  label: 'Questions answered',
+                  value: answeredQuestions,
+                  color: '#35c9a1',
+                },
+                {
+                  label: 'Average score',
+                  value: averageScore === null ? '-' : `${averageScore}%`,
+                  color: '#f1ad59',
+                },
+              ].map((item) => (
+                <div className="score-item" key={item.label}>
+                  <span style={{ background: item.color }} />
+                  <p>{item.label}</p>
+                  <strong>{loading ? '...' : item.value}</strong>
                 </div>
               ))}
             </div>
           </div>
 
           <div className="sample-note">
-            Complete your first interview to generate real performance metrics.
+            {loading
+              ? 'Loading your assessment information...'
+              : reports.length
+                ? 'Metrics are calculated from your saved assessment reports.'
+                : 'Complete an interview and generate an assessment report to see your score.'}
           </div>
         </div>
 
@@ -674,13 +865,40 @@ function CandidateDashboard({ user, setActivePage }) {
             description="Your latest workspace updates"
           />
 
-          <div className="empty-activity">
-            <span>◷</span>
-            <h3>No recent activity</h3>
-            <p>
-              Your uploads and completed interviews will appear here.
-            </p>
-          </div>
+          {loading ? (
+            <div className="empty-activity">
+              <span>◷</span>
+              <h3>Loading activity...</h3>
+            </div>
+          ) : recentActivities.length === 0 ? (
+            <div className="empty-activity">
+              <span>◷</span>
+              <h3>No recent activity</h3>
+              <p>
+                Your uploads and interview attempts will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="activity-list">
+              {recentActivities.map((activity) => (
+                <div className="activity-item" key={activity.id}>
+                  <span>
+                    {activity.type === 'resume' ? '▤' : '✓'}
+                  </span>
+                  <div>
+                    <strong>{activity.title}</strong>
+                    <p>{activity.description}</p>
+                    <small>
+                      {activity.date &&
+                        !Number.isNaN(new Date(activity.date).getTime())
+                        ? new Date(activity.date).toLocaleString()
+                        : 'Date unavailable'}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -692,7 +910,7 @@ function CandidateDashboard({ user, setActivePage }) {
 
         <div className="quick-grid">
           <QuickAction
-            icon="▤"
+            icon="↑"
             title="Upload resume"
             description="Add your latest CV"
             onClick={() => setActivePage('resume')}
@@ -716,6 +934,7 @@ function CandidateDashboard({ user, setActivePage }) {
     </>
   )
 }
+
 
 // ==========================================
 // CANDIDATE PAGES
@@ -921,10 +1140,10 @@ setSuccess('Gemini AI resume analysis completed successfully!')
       {success && <div className="resume-message resume-success">{success}</div>}
 
       <div className="upload-area resume-upload-area">
-        <div className="upload-icon">↑</div>
+        <div className="upload-icon">^</div>
         <h3>{uploading ? 'Uploading resume...' : 'Upload your resume'}</h3>
         <p>Choose a PDF resume from your computer.</p>
-        <span>PDF files · Maximum size 5 MB</span>
+        <span>PDF files  |  Maximum size 5 MB</span>
 
         <label className="primary-btn resume-upload-button">
           {uploading ? 'Uploading...' : '＋ Browse PDF'}
@@ -1007,7 +1226,7 @@ setSuccess('Gemini AI resume analysis completed successfully!')
     <div className="section-heading">
       <div>
         <h2>AI Resume Analysis</h2>
-        <p>Powered by Gemini AI · Resume intelligence report</p>
+        <p>Powered by Gemini AI  |  Resume intelligence report</p>
       </div>
       <span className="status-pill">
         <i /> Analysis Complete
@@ -1070,7 +1289,7 @@ setSuccess('Gemini AI resume analysis completed successfully!')
                         <strong>
                           {item.degree || item.title || 'Education'}
                         </strong>
-                        {item.institution && ` — ${item.institution}`}
+                        {item.institution && ` - ${item.institution}`}
                         {item.year && ` (${item.year})`}
                       </>
                     )}
@@ -1095,7 +1314,7 @@ setSuccess('Gemini AI resume analysis completed successfully!')
                         <strong>
                           {item.role || item.title || 'Experience'}
                         </strong>
-                        {item.company && ` — ${item.company}`}
+                        {item.company && ` - ${item.company}`}
                         {item.duration && ` (${item.duration})`}
                         {item.description && (
                           <p>{item.description}</p>
@@ -1159,43 +1378,90 @@ setSuccess('Gemini AI resume analysis completed successfully!')
 
 
 function CandidateInterviewPage() {
-  const [assignedSessions, setAssignedSessions] = useState([])
+  const [postings, setPostings] = useState([])
   const [selectedSession, setSelectedSession] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [openingId, setOpeningId] = useState(null)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    async function fetchAssignedSessions() {
-      try {
-        setLoading(true)
-        setError('')
+  async function fetchPostings() {
+    try {
+      setLoading(true)
+      setError('')
 
+      const response = await fetch(
+        `${API_BASE}/candidate/postings`,
+        { headers: getAuthHeaders() }
+      )
+
+      if (!response.ok) {
+        throw new Error(`Unable to load interview opportunities (${response.status})`)
+      }
+
+      const data = await response.json()
+      setPostings(Array.isArray(data) ? data : [])
+    } catch (err) {
+      setError(err.message || 'Failed to load interview opportunities.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchPostings()
+  }, [])
+
+  async function openInterview(posting) {
+    try {
+      setOpeningId(posting.id)
+      setError('')
+
+      let attemptId = posting.attempt_id
+
+      if (!attemptId) {
         const response = await fetch(
-          `${API_BASE}/candidate/sessions`,
-          { headers: getAuthHeaders() }
+          `${API_BASE}/candidate/postings/${posting.id}/attempts`,
+          {
+            method: 'POST',
+            headers: getAuthHeaders(),
+          }
         )
 
+        const data = await response.json()
+
         if (!response.ok) {
-          throw new Error(`Unable to load assigned interviews (${response.status})`)
+          throw new Error(data.detail || 'Unable to create interview attempt.')
         }
 
-        const data = await response.json()
-        setAssignedSessions(Array.isArray(data) ? data : [])
-      } catch (err) {
-        setError(err.message || 'Failed to load assigned interviews.')
-      } finally {
-        setLoading(false)
+        attemptId = data.attempt_id
       }
-    }
 
-    fetchAssignedSessions()
-  }, [])
+      if (!attemptId) {
+        throw new Error('The server did not return a valid interview attempt ID.')
+      }
+
+      setSelectedSession({
+        id: attemptId,
+        posting_id: posting.id,
+        title: posting.title,
+        duration_minutes: posting.duration_minutes,
+        status: posting.attempt_status || 'scheduled',
+      })
+    } catch (err) {
+      setError(err.message || 'Unable to open interview.')
+    } finally {
+      setOpeningId(null)
+    }
+  }
 
   if (selectedSession) {
     return (
       <CandidateInterviewRoom
         session={selectedSession}
-        onBack={() => setSelectedSession(null)}
+        onBack={() => {
+          setSelectedSession(null)
+          fetchPostings()
+        }}
       />
     )
   }
@@ -1203,8 +1469,8 @@ function CandidateInterviewPage() {
   return (
     <section className="content-card">
       <PageHeading
-        title="My Interviews"
-        description="View and attend interviews assigned to you by recruiters."
+        title="Interview Opportunities"
+        description="Explore published interview opportunities and complete your own independent interview attempts."
       >
         <span className="status-pill"><i /> AI READY</span>
       </PageHeading>
@@ -1212,57 +1478,77 @@ function CandidateInterviewPage() {
       <div className="assigned-interviews-section">
         <div className="interview-domain-heading">
           <div>
-            <h2>My Assigned Interviews</h2>
-            <p>Only interviews scheduled for you are displayed here.</p>
+            <h2>Available Interviews</h2>
+            <p>Published opportunities available to all registered candidates.</p>
           </div>
-          <span>{assignedSessions.length} Assigned</span>
+
+          <span>{postings.length} Available</span>
         </div>
 
-        {loading && <p>Loading your assigned interviews...</p>}
+        {loading && <p>Loading interview opportunities...</p>}
 
         {error && <p className="error-message">{error}</p>}
 
-        {!loading && !error && assignedSessions.length === 0 && (
+        {!loading && postings.length === 0 && !error && (
           <EmptyState
-            title="No interviews assigned"
-            description="Your recruiter-assigned interviews will appear here."
+            title="No interview opportunities available"
+            description="Published recruiter interview opportunities will appear here."
           />
         )}
 
-        {!loading && !error && assignedSessions.length > 0 && (
+        {!loading && postings.length > 0 && (
           <div className="interview-grid">
-            {assignedSessions.map((session) => (
-              <div className="interview-card" key={session.id}>
-                <div className="interview-icon">◈</div>
-                <h3>{session.title}</h3>
-                <p>{session.category || 'Interview'}</p>
-                <p>
-                  {session.duration_minutes} minutes
-                  {' · '}
-                  {session.questions_count ?? 0} questions
-                </p>
-                <p>
-                  Status: {session.status?.replace('_', ' ')}
-                </p>
+            {postings.map((posting) => {
+              const status = posting.attempt_status || 'not_started'
 
-                <button
-                  className="primary-btn"
-                  disabled={
-                    session.status === 'completed' ||
-                    session.status === 'cancelled'
-                  }
-                  onClick={() => setSelectedSession(session)}
-                >
-                  {session.status === 'in_progress'
-                    ? 'Resume Interview'
-                    : session.status === 'completed'
-                      ? 'Completed'
-                      : session.status === 'cancelled'
-                        ? 'Cancelled'
-                        : 'Open Interview'}
-                </button>
-              </div>
-            ))}
+              const completed = status === 'completed'
+              const expired = status === 'expired'
+              const inProgress = status === 'in_progress'
+
+              return (
+                <div className="interview-card" key={posting.id}>
+                  <div className="interview-icon">◉</div>
+
+                  <h3>{posting.title}</h3>
+
+                  <p>Public Interview Opportunity</p>
+
+                  <p>
+                    {posting.duration_minutes} minutes
+                    {'  | '}
+                    {posting.question_count} questions
+                  </p>
+
+                  <p>
+                    Scheduled:{' '}
+                    {new Date(posting.scheduled_at).toLocaleString()}
+                  </p>
+
+                  {posting.notes && <p>{posting.notes}</p>}
+
+                  <p>
+                    Status:{' '}
+                    {status.replace('_', ' ').toUpperCase()}
+                  </p>
+
+                  <button
+                    className="primary-btn"
+                    disabled={completed || expired || openingId === posting.id}
+                    onClick={() => openInterview(posting)}
+                  >
+                    {openingId === posting.id
+                      ? 'Opening...'
+                      : completed
+                        ? 'Completed'
+                        : expired
+                          ? 'Expired'
+                          : inProgress
+                            ? 'Resume Interview'
+                            : 'Start Interview'}
+                  </button>
+                </div>
+              )
+            })}
           </div>
         )}
       </div>
@@ -1464,7 +1750,7 @@ function startDictation() {
         setError('')
 
         let response = await fetch(
-          `${API_BASE}/candidate/sessions/${session.id}/room`,
+          `${API_BASE}/candidate/attempts/${session.id}/room`,
           { headers: getAuthHeaders() }
         )
 
@@ -1476,7 +1762,7 @@ function startDictation() {
 
         if (data.status === 'scheduled') {
           const startResponse = await fetch(
-            `${API_BASE}/candidate/sessions/${session.id}/start`,
+            `${API_BASE}/candidate/attempts/${session.id}/start`,
             {
               method: 'POST',
               headers: getAuthHeaders(),
@@ -1489,7 +1775,7 @@ function startDictation() {
           }
 
           response = await fetch(
-            `${API_BASE}/candidate/sessions/${session.id}/room`,
+            `${API_BASE}/candidate/attempts/${session.id}/room`,
             { headers: getAuthHeaders() }
           )
 
@@ -1566,7 +1852,7 @@ function startDictation() {
       setSaving(true)
 
       const response = await fetch(
-        `${API_BASE}/candidate/sessions/${session.id}/answers/${currentIndex}`,
+        `${API_BASE}/candidate/attempts/${session.id}/answers/${currentIndex}`,
         {
           method: 'PUT',
           headers: getAuthHeaders(),
@@ -1615,7 +1901,7 @@ function startDictation() {
       setSaving(true)
 
       const response = await fetch(
-        `${API_BASE}/candidate/sessions/${session.id}/submit`,
+        `${API_BASE}/candidate/attempts/${session.id}/submit`,
         {
           method: 'POST',
           headers: getAuthHeaders(),
@@ -1679,7 +1965,7 @@ function startDictation() {
     <section className="content-card interview-room">
       <PageHeading
         title={room.title}
-        description={`${room.category} · ${room.difficulty} · ${room.duration_minutes} minutes`}
+        description={`${room.category}  |  ${room.difficulty}  |  ${room.duration_minutes} minutes`}
       >
         <span className="status-pill">
           <i /> {room.status.toUpperCase()}
@@ -1759,7 +2045,7 @@ function startDictation() {
                   disabled={currentIndex === 0 || saving}
                   onClick={() => goToQuestion(currentIndex - 1)}
                 >
-                  ← Previous
+                  ? Previous
                 </button>
 
                 <span>
@@ -1772,7 +2058,7 @@ function startDictation() {
                     disabled={saving}
                     onClick={() => goToQuestion(currentIndex + 1)}
                   >
-                    Next →
+                    Next ?
                   </button>
                 )}
               </div>
@@ -1800,7 +2086,7 @@ function startDictation() {
                 />
               ) : (
                 <div className="interview-video-placeholder">
-                  <span>📷</span>
+                  <span>[Camera]</span>
                   <p>Camera is off</p>
                 </div>
               )}
@@ -1824,7 +2110,7 @@ function startDictation() {
               </button>
 
               <p>
-                Camera: {cameraOn ? 'On' : 'Off'} · Microphone: {micOn ? 'On' : 'Off'}
+                Camera: {cameraOn ? 'On' : 'Off'}  |  Microphone: {micOn ? 'On' : 'Off'}
               </p>
 
               {mediaError && (
@@ -1867,178 +2153,994 @@ function startDictation() {
 }
 
 function CandidateHistoryPage() {
+  const [attempts, setAttempts] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [reports, setReports] = useState({})
+const [reportLoading, setReportLoading] = useState({})
+const [reportErrors, setReportErrors] = useState({})
+
+  const loadHistory = async () => {
+    setLoading(true)
+    setError("")
+
+    try {
+      const response = await fetch(`${API_BASE}/candidate/attempts`, {
+        headers: getAuthHeaders(),
+      })
+
+      const data = await response.json().catch(() => [])
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to load interview history.")
+      }
+
+      setAttempts(Array.isArray(data) ? data : [])
+    } catch (err) {
+      setError(err.message || "Something went wrong.")
+    } finally {
+      setLoading(false)
+    }
+  }
+  const loadAssessmentReport = async (attemptId) => {
+  setReportLoading((prev) => ({ ...prev, [attemptId]: true }))
+  setReportErrors((prev) => ({ ...prev, [attemptId]: "" }))
+
+  try {
+    const response = await fetch(
+      `${API_BASE}/candidate/attempts/${attemptId}/report`,
+      { headers: getAuthHeaders() }
+    )
+
+    const data = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Unable to load assessment report.")
+    }
+
+    setReports((prev) => ({ ...prev, [attemptId]: data }))
+  } catch (err) {
+    setReportErrors((prev) => ({
+      ...prev,
+      [attemptId]: err.message || "Unable to load report.",
+    }))
+  } finally {
+    setReportLoading((prev) => ({ ...prev, [attemptId]: false }))
+  }
+}
+
+  useEffect(() => {
+    loadHistory()
+  }, [])
+
+  const formatDate = (value) => {
+    if (!value) return "Not started"
+
+    const date = new Date(value)
+
+    if (Number.isNaN(date.getTime())) return "Date unavailable"
+
+    return date.toLocaleString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  }
+
+  const getStatusColor = (status) => {
+    switch ((status || "").toLowerCase()) {
+      case "completed":
+        return { background: "#dcfce7", color: "#166534" }
+      case "in_progress":
+        return { background: "#dbeafe", color: "#1d4ed8" }
+      case "expired":
+        return { background: "#fee2e2", color: "#b91c1c" }
+      default:
+        return { background: "#f1f5f9", color: "#475569" }
+    }
+  }
+
   return (
     <section className="content-card">
       <PageHeading
         title="Interview History"
-        description="Review your previous interview sessions."
+        description="Review your previous interview attempts and their progress."
       />
-      <EmptyState
-        title="No interviews recorded yet"
-        description="Your completed interview sessions will appear here."
-      />
+
+      {loading ? (
+        <p>Loading your interview history...</p>
+      ) : error ? (
+        <div className="empty-state">
+          <p>{error}</p>
+          <button className="primary-btn" onClick={loadHistory}>
+            Try Again
+          </button>
+        </div>
+      ) : attempts.length === 0 ? (
+        <EmptyState
+          icon="?"
+          title="No interviews recorded yet"
+          description="Your interview attempts will appear here when you join an interview opportunity."
+        />
+      ) : (
+        <div style={{
+          display: "grid",
+          gap: "16px",
+          marginTop: "24px",
+        }}>
+          {attempts.map((attempt) => {
+            const statusStyle = getStatusColor(attempt.status)
+            const answered = attempt.answered_count || 0
+            const total = attempt.question_count || 0
+            const progress = total > 0
+              ? Math.min(100, Math.round((answered / total) * 100))
+              : 0
+
+            return (
+              <article
+                key={attempt.attempt_id}
+                className="interview-card"
+                style={{ padding: "22px" }}
+              >
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                }}>
+                  <div>
+                    <h3 style={{ margin: "0 0 8px" }}>
+                      {attempt.title}
+                    </h3>
+                    <p style={{ margin: 0, opacity: 0.75 }}>
+                      Interview date: {formatDate(attempt.scheduled_at)}
+                    </p>
+                  </div>
+
+                  <span style={{
+                    ...statusStyle,
+                    padding: "6px 12px",
+                    borderRadius: "20px",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    textTransform: "capitalize",
+                  }}>
+                    {(attempt.status || "scheduled").replace("_", " ")}
+                  </span>
+                </div>
+
+                <div style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "20px",
+                  marginTop: "20px",
+                }}>
+                  <span>Duration: {attempt.duration_minutes} minutes</span>
+                  <span>Questions answered: {answered}/{total}</span>
+                  <span>Started: {formatDate(attempt.started_at)}</span>
+                </div>
+
+                <div style={{ marginTop: "18px" }}>
+                  <div style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    marginBottom: "7px",
+                    fontSize: "13px",
+                  }}>
+                    <span>Answer progress</span>
+                    <strong>{progress}%</strong>
+                  </div>
+
+                  <div style={{
+                    height: "7px",
+                    background: "var(--border-color, #e5e7eb)",
+                    borderRadius: "10px",
+                    overflow: "hidden",
+                  }}>
+                    <div style={{
+                      width: `${progress}%`,
+                      height: "100%",
+                      background: "var(--primary, #7657e8)",
+                      borderRadius: "10px",
+                    }} />
+                  </div>
+                </div>
+
+                {attempt.status === "completed" && (
+  <div style={{ marginTop: "18px" }}>
+    <button
+      className="primary-btn"
+      onClick={() => loadAssessmentReport(attempt.attempt_id)}
+      disabled={!!reportLoading[attempt.attempt_id]}
+    >
+      {reportLoading[attempt.attempt_id]
+        ? "Loading Report..."
+        : reports[attempt.attempt_id]
+          ? "Refresh Report"
+          : "View Assessment Report"}
+    </button>
+
+    <button
+      className="secondary-btn"
+      style={{ marginTop: "10px", marginLeft: "8px" }}
+      onClick={async () => {
+        try {
+          const response = await fetch(
+            `${API_BASE}/candidate/attempts/${attempt.attempt_id}/report/download`,
+            { headers: getAuthHeaders() }
+          )
+
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}))
+            throw new Error(data.detail || "Unable to download PDF.")
+          }
+
+          const blob = await response.blob()
+          const url = window.URL.createObjectURL(blob)
+          const link = document.createElement("a")
+          link.href = url
+          link.download = `smarthire_assessment_${attempt.attempt_id}.pdf`
+          document.body.appendChild(link)
+          link.click()
+          link.remove()
+          window.URL.revokeObjectURL(url)
+        } catch (err) {
+          setReportErrors(prev => ({
+            ...prev,
+            [attempt.attempt_id]: err.message || "PDF download failed."
+          }))
+        }
+      }}
+    >
+      Download Assessment PDF
+    </button>
+
+    {reportErrors[attempt.attempt_id] && (
+      <p style={{ color: "#dc2626" }}>
+        {reportErrors[attempt.attempt_id]}
+      </p>
+    )}
+
+    {reports[attempt.attempt_id] && (
+      <div style={{
+        marginTop: "18px",
+        padding: "20px",
+        border: "1px solid var(--border-color, #e5e7eb)",
+        borderRadius: "12px",
+      }}>
+        <h3>Assessment Results</h3>
+
+        <h2>
+          {reports[attempt.attempt_id].score}/
+          {reports[attempt.attempt_id].max_score}
+        </h2>
+
+        <p>
+          Overall Score: {reports[attempt.attempt_id].percentage}%
+        </p>
+
+        <p>{reports[attempt.attempt_id].summary}</p>
+
+        <h4>Question-wise Feedback</h4>
+
+        {(reports[attempt.attempt_id].question_results || []).map(
+          (result, index) => (
+            <div
+              key={index}
+              style={{
+                padding: "14px 0",
+                borderTop: "1px solid var(--border-color, #e5e7eb)",
+              }}
+            >
+              <strong>
+                Question {index + 1}: {result.question}
+              </strong>
+
+              <p>
+                Your answer: {result.candidate_answer || "Not answered"}
+              </p>
+
+              <p>
+                Score: {result.score}/10
+              </p>
+
+              <p>Feedback: {result.feedback}</p>
+
+              {result.improvement_suggestion && (
+                <p>
+                  Improvement: {result.improvement_suggestion}
+                </p>
+              )}
+            </div>
+          )
+        )}
+
+        <h4>Strengths</h4>
+        {(reports[attempt.attempt_id].strengths || []).length > 0 ? (
+          <ul>
+            {reports[attempt.attempt_id].strengths.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>No strengths identified yet.</p>
+        )}
+
+        <h4>Areas for Improvement</h4>
+        {(reports[attempt.attempt_id].improvement_areas || []).length > 0 ? (
+          <ul>
+            {reports[attempt.attempt_id].improvement_areas.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>No improvement areas listed.</p>
+        )}
+      </div>
+    )}
+  </div>
+)}
+              </article>
+            )
+          })}
+        </div>
+      )}
     </section>
   )
 }
 
 function CandidatePerformancePage() {
+  const [results, setResults] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selectedReport, setSelectedReport] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPerformance() {
+      setLoading(true)
+      setError('')
+
+      try {
+        const response = await fetch(
+          `${API_BASE}/candidate/attempts`,
+          { headers: getAuthHeaders() }
+        )
+
+        const attempts = await response.json().catch(() => [])
+
+        if (!response.ok) {
+          throw new Error(
+            attempts.detail || 'Unable to load interview history.'
+          )
+        }
+
+        const completed = (Array.isArray(attempts) ? attempts : [])
+          .filter((attempt) => attempt.status === 'completed')
+
+        const reportResults = await Promise.all(
+          completed.map(async (attempt) => {
+            const reportResponse = await fetch(
+              `${API_BASE}/candidate/attempts/${attempt.attempt_id}/report`,
+              { headers: getAuthHeaders() }
+            )
+
+            const report = await reportResponse.json().catch(() => ({}))
+
+            if (!reportResponse.ok) {
+              throw new Error(
+                report.detail ||
+                `Unable to load report for ${attempt.title}.`
+              )
+            }
+
+            return { attempt, report }
+          })
+        )
+
+        if (!cancelled) setResults(reportResults)
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Unable to load performance analytics.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadPerformance()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const averageScore = results.length
+    ? Math.round(
+        results.reduce(
+          (sum, item) => sum + (Number(item.report.percentage) || 0),
+          0
+        ) / results.length
+      )
+    : 0
+
+  const highestScore = results.length
+    ? Math.max(
+        ...results.map((item) => Number(item.report.percentage) || 0)
+      )
+    : 0
+
+  const strengths = [
+    ...new Set(
+      results.flatMap((item) => item.report.strengths || [])
+    ),
+  ]
+
+  const improvements = [
+    ...new Set(
+      results.flatMap((item) => item.report.improvement_areas || [])
+    ),
+  ]
+
   return (
     <section className="content-card">
       <PageHeading
         title="Performance Analytics"
-        description="Track your interview preparation progress."
+        description="Track your actual interview scores, strengths and areas for improvement."
       />
 
-      <div className="score-list">
-        {scores.map((score) => (
-          <div className="score-row" key={score.label}>
-            <div className="score-label">
-              <span>{score.label}</span>
-              <strong>{score.value}%</strong>
+      {loading ? (
+        <p>Analyzing your interview performance...</p>
+      ) : error ? (
+        <div className="empty-state">
+          <p>{error}</p>
+          <button
+            className="primary-btn"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="stats-grid" style={{ marginTop: '24px' }}>
+            <StatCard
+              icon="✓"
+              label="Completed Interviews"
+              value={results.length}
+              change="Successfully submitted"
+              tone="green"
+            />
+
+            <StatCard
+              icon="◉"
+              label="Average Score"
+              value={`${averageScore}%`}
+              change="Across completed assessments"
+              tone="blue"
+            />
+
+            <StatCard
+              icon="★"
+              label="Highest Score"
+              value={`${highestScore}%`}
+              change="Best assessment performance"
+              tone="orange"
+            />
+
+            <StatCard
+              icon="↗"
+              label="Strengths Identified"
+              value={strengths.length}
+              change="Based on AI evaluation"
+              tone="purple"
+            />
+          </div>
+
+          <div style={{ marginTop: '32px' }}>
+            <PageHeading
+              title="Performance Trend"
+              description="Your assessment scores across completed interviews."
+            />
+
+            {results.length === 0 ? (
+              <p>Complete an interview to start tracking your performance.</p>
+            ) : (
+              <div style={{
+                display: 'grid',
+                gap: '18px',
+                marginTop: '20px',
+              }}>
+                {results.map(({ attempt, report }, index) => (
+                  <div key={attempt.attempt_id}>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      marginBottom: '8px',
+                    }}>
+                      <strong>
+                        {attempt.title || `Interview ${index + 1}`}
+                      </strong>
+                      <strong>{report.percentage}%</strong>
+                    </div>
+
+                    <div className="progress-track">
+                      <div
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.max(0, Number(report.percentage) || 0)
+                          )}%`,
+                          height: '100%',
+                          background: '#16a34a',
+                          borderRadius: 'inherit',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '20px',
+            marginTop: '32px',
+          }}>
+            <div className="interview-card" style={{ padding: '20px' }}>
+              <h3>My Strengths</h3>
+
+              {strengths.length > 0 ? (
+                <ul>
+                  {strengths.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No strengths identified yet.</p>
+              )}
             </div>
 
-            <div className="progress-track">
-              <div
-                style={{
-                  width: `${score.value}%`,
-                  background: score.color,
-                }}
-              />
+            <div className="interview-card" style={{ padding: '20px' }}>
+              <h3>Areas to Improve</h3>
+
+              {improvements.length > 0 ? (
+                <ul>
+                  {improvements.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No improvement areas identified yet.</p>
+              )}
             </div>
           </div>
-        ))}
-      </div>
 
-      <p className="disclaimer">
-        Illustrative sample scores. Actual scores will be calculated
-        from completed assessments.
-      </p>
+          <div style={{ marginTop: '32px' }}>
+            <PageHeading
+              title="Interview-wise Analysis"
+              description="Explore your individual assessment reports and question feedback."
+            />
+
+            {results.length === 0 ? (
+              <p>No completed interview reports are available yet.</p>
+            ) : (
+              <div style={{
+                display: 'grid',
+                gap: '16px',
+                marginTop: '20px',
+              }}>
+                {results.map(({ attempt, report }) => (
+                  <article
+                    className="interview-card"
+                    key={attempt.attempt_id}
+                    style={{ padding: '20px' }}
+                  >
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '12px',
+                    }}>
+                      <div>
+                        <h3>{attempt.title}</h3>
+                        <p>Attempt #{attempt.attempt_id}</p>
+                      </div>
+
+                      <div>
+                        <h2 style={{ margin: 0 }}>
+                          {report.score}/{report.max_score}
+                        </h2>
+                        <p>{report.percentage}% overall</p>
+                      </div>
+                    </div>
+
+                    <button
+                      className="primary-btn"
+                      style={{ marginTop: '12px' }}
+                      onClick={() =>
+                        setSelectedReport(
+                          selectedReport === attempt.attempt_id
+                            ? null
+                            : attempt.attempt_id
+                        )
+                      }
+                    >
+                      {selectedReport === attempt.attempt_id
+                        ? 'Hide Report'
+                        : 'View Detailed Analysis'}
+                    </button>
+
+                    {selectedReport === attempt.attempt_id && (
+                      <div style={{
+                        marginTop: '20px',
+                        paddingTop: '16px',
+                        borderTop: '1px solid var(--border-color, #ddd)',
+                      }}>
+                        <h4>AI Assessment Summary</h4>
+                        <p>{report.summary}</p>
+
+                        <h4>Question-wise Performance</h4>
+
+                        {(report.question_results || []).map(
+                          (question, index) => (
+                            <div
+                              key={index}
+                              style={{
+                                padding: '14px 0',
+                                borderTop: '1px solid var(--border-color, #ddd)',
+                              }}
+                            >
+                              <strong>
+                                Question {index + 1}: {question.question}
+                              </strong>
+
+                              <p>
+                                Your answer: {question.candidate_answer || 'Not answered'}
+                              </p>
+
+                              <p>Score: {question.score}/10</p>
+                              <p>Feedback: {question.feedback}</p>
+
+                              {question.improvement_suggestion && (
+                                <p>
+                                  Suggestion: {question.improvement_suggestion}
+                                </p>
+                              )}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </section>
   )
 }
 
-// ==========================================
-// RECRUITER DASHBOARD
-// ==========================================
 
 function RecruiterDashboard({ user, setActivePage }) {
   const firstName =
     user?.full_name?.trim().split(/\s+/)[0] || 'Recruiter'
+
+  const [candidates, setCandidates] = useState([])
+  const [postings, setPostings] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadDashboard() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const [candidateResponse, postingResponse] = await Promise.all([
+          fetch(`${API_BASE}/recruiter/candidates`, {
+            headers: getAuthHeaders(),
+          }),
+          fetch(`${API_BASE}/recruiter/postings`, {
+            headers: getAuthHeaders(),
+          }),
+        ])
+
+        const [candidateData, postingData] = await Promise.all([
+          candidateResponse.json().catch(() => ({})),
+          postingResponse.json().catch(() => []),
+        ])
+
+        if (!candidateResponse.ok) {
+          throw new Error(
+            candidateData.detail || 'Unable to load candidates.'
+          )
+        }
+
+        if (!postingResponse.ok) {
+          throw new Error(
+            postingData.detail || 'Unable to load interview postings.'
+          )
+        }
+
+        if (!cancelled) {
+          setCandidates(
+            Array.isArray(candidateData.candidates)
+              ? candidateData.candidates
+              : []
+          )
+          setPostings(Array.isArray(postingData) ? postingData : [])
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Unable to load recruiter dashboard.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadDashboard()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const totalCandidates = candidates.length
+
+  const publishedPostings = postings.filter(
+    (posting) => posting.is_published
+  ).length
+
+  const totalAttempts = postings.reduce(
+    (total, posting) => total + (Number(posting.total_attempts) || 0),
+    0
+  )
+
+  const completedAttempts = postings.reduce(
+    (total, posting) =>
+      total + (Number(posting.completed_attempts) || 0),
+    0
+  )
+
+  const completionRate = totalAttempts
+    ? Math.round((completedAttempts / totalAttempts) * 100)
+    : 0
+
+  const recentCandidates = [...candidates]
+    .sort(
+      (a, b) =>
+        new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    )
+    .slice(0, 5)
+
+  const recentPostings = [...postings]
+    .sort(
+      (a, b) =>
+        new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    )
+    .slice(0, 5)
+
+  function formatDate(value) {
+    if (!value) return 'Date unavailable'
+
+    const date = new Date(value)
+
+    return Number.isNaN(date.getTime())
+      ? 'Date unavailable'
+      : date.toLocaleDateString()
+  }
 
   return (
     <>
       <section className="welcome-row">
         <div>
           <div className="eyebrow">
-            <span /> RECRUITMENT COMMAND CENTER
+            <span /> RECRUITER COMMAND CENTER
           </div>
 
           <h1>
-            Welcome back, <span>{firstName}</span> 👋
+            Welcome back, <span>{firstName}</span> !
           </h1>
 
-          <p>Manage candidates and organize your recruitment workflow.</p>
+          <p>
+            Track your interview opportunities and candidate engagement.
+          </p>
         </div>
 
         <button
           className="primary-btn"
-          onClick={() => setActivePage('templates')}
+          onClick={() => setActivePage('sessions')}
         >
-          ＋ Create interview template
+          + Create Interview
         </button>
       </section>
 
-      <section className="hero-banner">
-        <div className="hero-content">
-          <span className="hero-tag">✦ SMART RECRUITMENT</span>
-
-          <h2>
-            Find the right talent
-            <br />
-            with <span>AI intelligence.</span>
-          </h2>
-
-          <p>
-            Organize interviews, review candidate progress, and
-            streamline your hiring workflow.
-          </p>
-
-          <button onClick={() => setActivePage('candidates')}>
-            Manage candidates <span>→</span>
-          </button>
+      {error && (
+        <div className="sample-note">
+          {error}
         </div>
-
-        <div className="hero-art">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="hero-core">✦</div>
-          <div className="floating-chip chip-one">Candidates</div>
-          <div className="floating-chip chip-two">Interviews</div>
-          <div className="floating-chip chip-three">Analytics</div>
-        </div>
-      </section>
+      )}
 
       <section className="stats-grid">
         <StatCard
           icon="♙"
           label="Total candidates"
-          value="—"
-          change="Candidate API pending"
+          value={loading ? '...' : String(totalCandidates)}
+          change="Registered candidate accounts"
           tone="purple"
         />
-        <StatCard
-          icon="◉"
-          label="Interview sessions"
-          value="0"
-          change="No sessions created"
-          tone="blue"
-        />
+
         <StatCard
           icon="▤"
-          label="Interview templates"
-          value="0"
-          change="Create your first template"
+          label="Published interviews"
+          value={loading ? '...' : String(publishedPostings)}
+          change={`${postings.length} total postings`}
+          tone="blue"
+        />
+
+        <StatCard
+          icon="◉"
+          label="Total attempts"
+          value={loading ? '...' : String(totalAttempts)}
+          change="Candidate interview attempts"
           tone="orange"
         />
+
         <StatCard
           icon="✓"
           label="Completed interviews"
-          value="0"
-          change="No completed interviews"
+          value={loading ? '...' : String(completedAttempts)}
+          change={`${completionRate}% completion rate`}
           tone="green"
         />
       </section>
 
+      <section className="dashboard-grid">
+        <div className="content-card">
+          <PageHeading
+            title="Interview overview"
+            description="Performance of your published opportunities"
+          >
+            <button
+              className="text-button"
+              onClick={() => setActivePage('sessions')}
+            >
+              View all
+            </button>
+          </PageHeading>
+
+          {loading ? (
+            <EmptyState
+              icon="◷"
+              title="Loading interviews..."
+              description="Retrieving your posting information."
+            />
+          ) : recentPostings.length === 0 ? (
+            <EmptyState
+              icon="◉"
+              title="No interview postings"
+              description="Create your first interview opportunity."
+            />
+          ) : (
+            <div className="activity-list">
+              {recentPostings.map((posting) => (
+                <div className="activity-item" key={posting.id}>
+                  <span>◉</span>
+                  <div>
+                    <strong>{posting.title}</strong>
+                    <p>
+                      {posting.completed_attempts || 0} completed /
+                      {' '}{posting.total_attempts || 0} attempts
+                    </p>
+                    <small>
+                      {posting.is_published ? 'Published' : 'Unpublished'}
+                      {' · '}
+                      {formatDate(posting.scheduled_at)}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="content-card activity-card">
+          <PageHeading
+            title="Recent candidates"
+            description="Recently registered candidates"
+          >
+            <button
+              className="text-button"
+              onClick={() => setActivePage('candidates')}
+            >
+              View all
+            </button>
+          </PageHeading>
+
+          {loading ? (
+            <EmptyState
+              icon="◷"
+              title="Loading candidates..."
+              description="Retrieving candidate information."
+            />
+          ) : recentCandidates.length === 0 ? (
+            <EmptyState
+              icon="♙"
+              title="No candidates found"
+              description="Registered candidates will appear here."
+            />
+          ) : (
+            <div className="activity-list">
+              {recentCandidates.map((candidate) => (
+                <div
+                  className="activity-item"
+                  key={candidate.candidate_id}
+                >
+                  <span>
+                    {candidate.full_name?.charAt(0).toUpperCase() || 'C'}
+                  </span>
+                  <div>
+                    <strong>{candidate.full_name}</strong>
+                    <p>{candidate.email}</p>
+                    <small>
+                      {candidate.resume_count || 0} resumes
+                      {' · '}
+                      Joined {formatDate(candidate.created_at)}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       <section className="content-card quick-card">
         <PageHeading
-          title="Recruitment workspace"
-          description="Quick access to your recruitment tools"
+          title="Quick actions"
+          description="Manage your recruitment workspace"
         />
 
         <div className="quick-grid">
           <QuickAction
+            icon="+"
+            title="Create interview"
+            description="Publish a new interview opportunity"
+            onClick={() => setActivePage('sessions')}
+          />
+
+          <QuickAction
             icon="♙"
-            title="Candidates"
-            description="Review candidate records"
+            title="Manage candidates"
+            description="Browse registered candidates"
             onClick={() => setActivePage('candidates')}
           />
+
           <QuickAction
-            icon="▤"
-            title="Interview templates"
-            description="Organize interview questions"
-            onClick={() => setActivePage('templates')}
-          />
-          <QuickAction
-            icon="◉"
-            title="Interview sessions"
-            description="Manage interview sessions"
-            onClick={() => setActivePage('sessions')}
+            icon="▥"
+            title="View reports"
+            description="Review candidate assessment reports"
+            onClick={() => setActivePage('reports')}
           />
         </div>
       </section>
     </>
   )
 }
+
 
 // ==========================================
 // RECRUITER PAGES
@@ -2328,7 +3430,7 @@ function RecruiterCandidatesPage() {
                 className="candidate-close-btn"
                 onClick={closeProfile}
               >
-                ×
+                x
               </button>
             </div>
 
@@ -2882,7 +3984,7 @@ async function generateQuestions() {
                 className="candidate-close-btn"
                 onClick={closeForm}
               >
-                ×
+                x
               </button>
             </div>
 
@@ -2963,7 +4065,7 @@ async function generateQuestions() {
 <div className="template-ai-generator">
   <div className="template-ai-header">
     <div>
-      <h3>✦ AI Question Generator</h3>
+      <h3>* AI Question Generator</h3>
       <p>Generate interview questions using Gemini AI.</p>
     </div>
     <span className="template-ai-badge">GEMINI AI</span>
@@ -3011,7 +4113,7 @@ async function generateQuestions() {
     onClick={generateQuestions}
     disabled={generatingQuestions}
   >
-    {generatingQuestions ? '✦ Generating Questions...' : '✦ Generate with AI'}
+    {generatingQuestions ? '* Generating Questions...' : '* Generate with AI'}
   </button>
 </div>
 
@@ -3055,7 +4157,7 @@ async function generateQuestions() {
                       disabled={formData.questions.length === 1}
                       title="Remove question"
                     >
-                      ×
+                      x
                     </button>
                   </div>
                 ))}
@@ -3106,16 +4208,15 @@ function RecruiterSessionsPage() {
   }
 
   const emptyForm = {
-    candidate_id: '',
     template_id: '',
     title: '',
     scheduled_at: getDefaultSchedule(),
     duration_minutes: 30,
     notes: '',
+    is_published: true,
   }
 
   const [sessions, setSessions] = useState([])
-  const [candidates, setCandidates] = useState([])
   const [templates, setTemplates] = useState([])
   const [formData, setFormData] = useState(emptyForm)
   const [filter, setFilter] = useState('all')
@@ -3136,35 +4237,23 @@ function RecruiterSessionsPage() {
       setError('')
 
       try {
-        const [sessionResponse, candidateResponse, templateResponse] =
-          await Promise.all([
-            fetch(`${API_BASE}/recruiter/sessions`, {
-              headers: getAuthHeaders(),
-            }),
-            fetch(`${API_BASE}/recruiter/candidates`, {
-              headers: getAuthHeaders(),
-            }),
-            fetch(`${API_BASE}/recruiter/templates`, {
-              headers: getAuthHeaders(),
-            }),
-          ])
+        const [postingResponse, templateResponse] = await Promise.all([
+          fetch(`${API_BASE}/recruiter/postings`, {
+            headers: getAuthHeaders(),
+          }),
+          fetch(`${API_BASE}/recruiter/templates`, {
+            headers: getAuthHeaders(),
+          }),
+        ])
 
-        const [sessionData, candidateData, templateData] =
-          await Promise.all([
-            sessionResponse.json(),
-            candidateResponse.json(),
-            templateResponse.json(),
-          ])
+        const [postingData, templateData] = await Promise.all([
+          postingResponse.json(),
+          templateResponse.json(),
+        ])
 
-        if (!sessionResponse.ok) {
+        if (!postingResponse.ok) {
           throw new Error(
-            sessionData.detail || 'Unable to load interview sessions'
-          )
-        }
-
-        if (!candidateResponse.ok) {
-          throw new Error(
-            candidateData.detail || 'Unable to load candidates'
+            postingData.detail || 'Unable to load interview postings'
           )
         }
 
@@ -3175,13 +4264,12 @@ function RecruiterSessionsPage() {
         }
 
         if (!cancelled) {
-          setSessions(sessionData)
-          setCandidates(candidateData.candidates || [])
+          setSessions(postingData)
           setTemplates(templateData)
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err.message || 'Unable to load session data')
+          setError(err.message || 'Unable to load posting data')
         }
       } finally {
         if (!cancelled) {
@@ -3204,7 +4292,7 @@ function RecruiterSessionsPage() {
     }))
   }
 
-    function handleTemplateChange(templateId) {
+  function handleTemplateChange(templateId) {
     const selectedTemplate = templates.find(
       (template) => String(template.id) === String(templateId)
     )
@@ -3229,16 +4317,15 @@ function RecruiterSessionsPage() {
 
     try {
       const payload = {
-        ...formData,
-        candidate_id: Number(formData.candidate_id),
-        template_id: formData.template_id
-          ? Number(formData.template_id)
-          : null,
-        duration_minutes: Number(formData.duration_minutes),
+        template_id: Number(formData.template_id),
+        title: formData.title.trim(),
         scheduled_at: new Date(formData.scheduled_at).toISOString(),
+        duration_minutes: Number(formData.duration_minutes),
+        notes: formData.notes,
+        is_published: formData.is_published,
       }
 
-      const response = await fetch(`${API_BASE}/recruiter/sessions`, {
+      const response = await fetch(`${API_BASE}/recruiter/postings`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify(payload),
@@ -3247,10 +4334,15 @@ function RecruiterSessionsPage() {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Unable to create interview session')
+        throw new Error(data.detail || 'Unable to create interview posting')
       }
 
-      setSuccess('Interview session scheduled successfully.')
+      setSuccess(
+        data.is_published
+          ? 'Interview published successfully for all candidates!'
+          : 'Interview saved as a draft.'
+      )
+
       setFormData(emptyForm)
       setShowForm(false)
       setRefreshKey((value) => value + 1)
@@ -3261,14 +4353,14 @@ function RecruiterSessionsPage() {
     }
   }
 
-  async function updateSession(sessionId, updates) {
-    setUpdatingId(sessionId)
+  async function updatePosting(postingId, updates, message) {
+    setUpdatingId(postingId)
     setError('')
     setSuccess('')
 
     try {
       const response = await fetch(
-        `${API_BASE}/recruiter/sessions/${sessionId}`,
+        `${API_BASE}/recruiter/postings/${postingId}`,
         {
           method: 'PUT',
           headers: getAuthHeaders(),
@@ -3279,10 +4371,10 @@ function RecruiterSessionsPage() {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Unable to update session')
+        throw new Error(data.detail || 'Unable to update posting')
       }
 
-      setSuccess('Interview session updated successfully.')
+      setSuccess(message)
       setRefreshKey((value) => value + 1)
     } catch (err) {
       setError(err.message)
@@ -3291,18 +4383,22 @@ function RecruiterSessionsPage() {
     }
   }
 
-  async function cancelSession(sessionId) {
-    if (!window.confirm('Are you sure you want to cancel this interview?')) {
+  async function archivePosting(postingId) {
+    if (
+      !window.confirm(
+        'Archive this interview posting? Existing candidate attempts will be preserved.'
+      )
+    ) {
       return
     }
 
-    setUpdatingId(sessionId)
+    setUpdatingId(postingId)
     setError('')
     setSuccess('')
 
     try {
       const response = await fetch(
-        `${API_BASE}/recruiter/sessions/${sessionId}`,
+        `${API_BASE}/recruiter/postings/${postingId}`,
         {
           method: 'DELETE',
           headers: getAuthHeaders(),
@@ -3312,10 +4408,10 @@ function RecruiterSessionsPage() {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Unable to cancel session')
+        throw new Error(data.detail || 'Unable to archive posting')
       }
 
-      setSuccess('Interview session cancelled. History has been preserved.')
+      setSuccess('Interview posting archived. Existing attempts are preserved.')
       setRefreshKey((value) => value + 1)
     } catch (err) {
       setError(err.message)
@@ -3367,16 +4463,8 @@ function RecruiterSessionsPage() {
     })
   }
 
-  function getCandidateName(candidateId) {
-    const candidate = candidates.find(
-      (item) => item.candidate_id === candidateId
-    )
-
-    return candidate?.full_name || `Candidate #${candidateId}`
-  }
-
   function getTemplateName(templateId) {
-    if (!templateId) return 'Custom interview'
+    if (!templateId) return 'Template unavailable'
 
     return (
       templates.find((item) => item.id === templateId)?.title ||
@@ -3391,17 +4479,16 @@ function RecruiterSessionsPage() {
 
   const counts = {
     all: sessions.length,
-    scheduled: sessions.filter((s) => s.status === 'scheduled').length,
-    in_progress: sessions.filter((s) => s.status === 'in_progress').length,
-    completed: sessions.filter((s) => s.status === 'completed').length,
-    cancelled: sessions.filter((s) => s.status === 'cancelled').length,
+    published: sessions.filter((s) => s.status === 'published').length,
+    draft: sessions.filter((s) => s.status === 'draft').length,
+    archived: sessions.filter((s) => s.status === 'archived').length,
   }
 
   return (
     <section className="content-card session-page">
       <PageHeading
-        title="Interview Sessions"
-        description="Schedule interviews, assign candidates, track progress, and review history."
+        title="Interview Opportunities"
+        description="Publish interview opportunities for all registered candidates and track their independent attempts."
       >
         <button
           className="primary-btn"
@@ -3411,49 +4498,54 @@ function RecruiterSessionsPage() {
             setSuccess('')
           }}
         >
-          {showForm ? 'Close form' : '+ Schedule Interview'}
+          {showForm ? 'Close form' : '+ Create Interview'}
         </button>
       </PageHeading>
 
       {error && <div className="session-alert session-error">{error}</div>}
+
       {success && (
         <div className="session-alert session-success">{success}</div>
       )}
 
       {showForm && (
         <form className="session-form" onSubmit={createSession}>
-          <h3>Schedule a New Interview</h3>
+          <h3>Create a Public Interview Opportunity</h3>
+
+          <p>
+            Published interviews are visible to all eligible registered
+            candidates. No individual candidate assignment is required.
+          </p>
 
           <div className="session-form-grid">
             <label>
-              Candidate *
+              Interview Template *
               <select
                 required
-                value={formData.candidate_id}
-                onChange={(e) => updateField('candidate_id', e.target.value)}
+                value={formData.template_id}
+                onChange={(e) => handleTemplateChange(e.target.value)}
               >
-                <option value="">Select candidate</option>
-                {candidates.map((candidate) => (
-                  <option
-                    key={candidate.candidate_id}
-                    value={candidate.candidate_id}
-                  >
-                    {candidate.full_name} ({candidate.email})
+                <option value="">Select interview template</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.title}
                   </option>
                 ))}
               </select>
             </label>
 
             <label>
-              Interview Template
+              Duration (minutes) *
               <select
-                value={formData.template_id}
-                onChange={(e) => handleTemplateChange(e.target.value)}
+                required
+                value={formData.duration_minutes}
+                onChange={(e) =>
+                  updateField('duration_minutes', e.target.value)
+                }
               >
-                <option value="">Custom interview</option>
-                {templates.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.title}
+                {[5, 15, 30, 45, 60, 90, 120, 180].map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes} minutes
                   </option>
                 ))}
               </select>
@@ -3467,7 +4559,7 @@ function RecruiterSessionsPage() {
                 maxLength={200}
                 value={formData.title}
                 onChange={(e) => updateField('title', e.target.value)}
-                placeholder="e.g. Frontend Developer Technical Interview"
+                placeholder="e.g. Python Developer Interview"
               />
             </label>
 
@@ -3483,22 +4575,6 @@ function RecruiterSessionsPage() {
               />
             </label>
 
-            <label>
-              Duration (minutes) *
-              <select
-                value={formData.duration_minutes}
-                onChange={(e) =>
-                  updateField('duration_minutes', e.target.value)
-                }
-              >
-                {[15, 30, 45, 60, 90, 120, 180].map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {minutes} minutes
-                  </option>
-                ))}
-              </select>
-            </label>
-
             <label className="session-full-width">
               Notes
               <textarea
@@ -3508,6 +4584,17 @@ function RecruiterSessionsPage() {
                 onChange={(e) => updateField('notes', e.target.value)}
                 placeholder="Add interview instructions or notes..."
               />
+            </label>
+
+            <label className="session-full-width">
+              <input
+                type="checkbox"
+                checked={formData.is_published}
+                onChange={(e) =>
+                  updateField('is_published', e.target.checked)
+                }
+              />
+              Publish immediately for all candidates
             </label>
           </div>
 
@@ -3519,12 +4606,17 @@ function RecruiterSessionsPage() {
             >
               Cancel
             </button>
+
             <button
               type="submit"
               className="primary-btn"
-              disabled={saving || candidates.length === 0}
+              disabled={saving || templates.length === 0}
             >
-              {saving ? 'Scheduling...' : 'Create Interview'}
+              {saving
+                ? 'Saving...'
+                : formData.is_published
+                  ? 'Publish Interview'
+                  : 'Save Draft'}
             </button>
           </div>
         </form>
@@ -3533,10 +4625,9 @@ function RecruiterSessionsPage() {
       <div className="session-stats">
         {[
           ['all', 'Total'],
-          ['scheduled', 'Scheduled'],
-          ['in_progress', 'In Progress'],
-          ['completed', 'Completed'],
-          ['cancelled', 'Cancelled'],
+          ['published', 'Published'],
+          ['draft', 'Drafts'],
+          ['archived', 'Archived'],
         ].map(([value, label]) => (
           <button
             type="button"
@@ -3552,8 +4643,8 @@ function RecruiterSessionsPage() {
 
       <div className="session-list-heading">
         <div>
-          <h3>Interview History</h3>
-          <p>Manage scheduled and previous interviews.</p>
+          <h3>Interview Postings</h3>
+          <p>Monitor candidate participation and interview progress.</p>
         </div>
 
         <button
@@ -3565,15 +4656,15 @@ function RecruiterSessionsPage() {
       </div>
 
       {loading ? (
-        <p className="session-muted">Loading interview sessions...</p>
+        <p className="session-muted">Loading interview postings...</p>
       ) : filteredSessions.length === 0 ? (
         <EmptyState
           icon="◉"
-          title="No interview sessions found"
+          title="No interview postings found"
           description={
             filter === 'all'
-              ? 'Schedule your first interview to get started.'
-              : `There are no ${filter.replace('_', ' ')} sessions.`
+              ? 'Create your first public interview opportunity.'
+              : `There are no ${filter} postings.`
           }
         />
       ) : (
@@ -3583,11 +4674,14 @@ function RecruiterSessionsPage() {
               <div className="session-card-top">
                 <div>
                   <span className={`session-status ${session.status}`}>
-                    {session.status.replace('_', ' ')}
+                    {session.status}
                   </span>
                   <h3>{session.title}</h3>
-                  <p>{getCandidateName(session.candidate_id)}</p>
+                  <p>
+                    Open to all eligible candidates
+                  </p>
                 </div>
+
                 <span className="session-id">#{session.id}</span>
               </div>
 
@@ -3596,13 +4690,25 @@ function RecruiterSessionsPage() {
                   <span>Scheduled</span>
                   <strong>{formatDate(session.scheduled_at)}</strong>
                 </div>
+
                 <div>
                   <span>Duration</span>
                   <strong>{session.duration_minutes} minutes</strong>
                 </div>
+
                 <div>
                   <span>Template</span>
                   <strong>{getTemplateName(session.template_id)}</strong>
+                </div>
+
+                <div>
+                  <span>Total Attempts</span>
+                  <strong>{session.total_attempts ?? 0}</strong>
+                </div>
+
+                <div>
+                  <span>Completed Attempts</span>
+                  <strong>{session.completed_attempts ?? 0}</strong>
                 </div>
               </div>
 
@@ -3610,79 +4716,73 @@ function RecruiterSessionsPage() {
                 <p className="session-notes">{session.notes}</p>
               )}
 
-              {session.status !== 'cancelled' &&
-                session.status !== 'completed' && (
-                  <div className="session-actions">
-                    <label>
-                      Reschedule
-                      <input
-                        type="datetime-local"
-                        value={
-                          rescheduleValues[session.id] ??
-                          getLocalDateTime(new Date(session.scheduled_at))
-                        }
-                        onChange={(e) =>
-                          setRescheduleValues((previous) => ({
-                            ...previous,
-                            [session.id]: e.target.value,
-                          }))
-                        }
-                      />
-                    </label>
-
-                    <button
-                      className="secondary-btn"
-                      disabled={updatingId === session.id}
-                      onClick={() =>
-                        updateSession(session.id, {
-                          scheduled_at: new Date(
-                            rescheduleValues[session.id] ||
-                              getLocalDateTime(new Date(session.scheduled_at))
-                          ).toISOString(),
-                        })
+              {session.status !== 'archived' && (
+                <div className="session-actions">
+                  <label>
+                    Reschedule
+                    <input
+                      type="datetime-local"
+                      value={
+                        rescheduleValues[session.id] ??
+                        getLocalDateTime(new Date(session.scheduled_at))
                       }
-                    >
-                      Reschedule
-                    </button>
+                      onChange={(e) =>
+                        setRescheduleValues((previous) => ({
+                          ...previous,
+                          [session.id]: e.target.value,
+                        }))
+                      }
+                    />
+                  </label>
 
-                    <label>
-                      Update Status
-                      <select
-                        value={session.status}
-                        disabled={updatingId === session.id}
-                        onChange={(e) =>
-                          updateSession(session.id, {
-                            status: e.target.value,
-                          })
-                        }
-                      >
-                        <option value="scheduled">Scheduled</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="completed">Completed</option>
-                      </select>
-                    </label>
+                  <button
+                    className="secondary-btn"
+                    disabled={updatingId === session.id}
+                    onClick={() =>
+                      updatePosting(
+                        session.id,
+                        {
+                          scheduled_at: new Date(
+                            rescheduleValues[session.id] ??
+                              getLocalDateTime(
+                                new Date(session.scheduled_at)
+                              )
+                          ).toISOString(),
+                        },
+                        'Interview posting rescheduled successfully.'
+                      )
+                    }
+                  >
+                    Reschedule
+                  </button>
 
-                    <button
-                      className="session-cancel-btn"
-                      disabled={updatingId === session.id}
-                      onClick={() => cancelSession(session.id)}
-                    >
-                      Cancel Interview
-                    </button>
-                  </div>
-                )}
+                  <button
+                    className="secondary-btn"
+                    disabled={updatingId === session.id}
+                    onClick={() =>
+                      updatePosting(
+                        session.id,
+                        { is_published: session.status !== 'published' },
+                        session.status === 'published'
+                          ? 'Interview unpublished successfully.'
+                          : 'Interview published for all candidates!'
+                      )
+                    }
+                  >
+                    {session.status === 'published'
+                      ? 'Unpublish'
+                      : 'Publish'}
+                  </button>
 
-              <div className="session-delete-actions">
-                <button
-                  className="session-delete-btn"
-                  disabled={updatingId === session.id}
-                  onClick={() => deleteSession(session.id)}
-                >
-                  {updatingId === session.id
-                    ? 'Deleting...'
-                    : 'Delete Session'}
-                </button>
-              </div>
+                  <button
+                    className="session-cancel-btn"
+                    disabled={updatingId === session.id}
+                    onClick={() => archivePosting(session.id)}
+                  >
+                    Archive Posting
+                  </button>
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -3692,125 +4792,672 @@ function RecruiterSessionsPage() {
 }
 
 
+
 function RecruiterReportsPage() {
+  const [postings, setPostings] = useState([])
+  const [selectedPostingId, setSelectedPostingId] = useState('')
+  const [reportData, setReportData] = useState(null)
+  const [selectedAttempt, setSelectedAttempt] = useState(null)
+
+  const [loading, setLoading] = useState(true)
+  const [reportLoading, setReportLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPostings() {
+      setLoading(true)
+      setError('')
+
+      try {
+        const response = await fetch(
+          `${API_BASE}/recruiter/postings`,
+          { headers: getAuthHeaders() }
+        )
+
+        const data = await response.json().catch(() => [])
+
+        if (!response.ok) {
+          throw new Error(data.detail || 'Unable to load postings.')
+        }
+
+        if (!cancelled) {
+          const items = Array.isArray(data) ? data : []
+          setPostings(items)
+
+          if (items.length > 0) {
+            setSelectedPostingId(String(items[0].id))
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Unable to load postings.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadPostings()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!selectedPostingId) {
+      setReportData(null)
+      return
+    }
+
+    let cancelled = false
+
+    async function loadReports() {
+      setReportLoading(true)
+      setError('')
+      setReportData(null)
+      setSelectedAttempt(null)
+
+      try {
+        const response = await fetch(
+          `${API_BASE}/recruiter/postings/${selectedPostingId}/reports`,
+          { headers: getAuthHeaders() }
+        )
+
+        const data = await response.json().catch(() => ({}))
+
+        if (!response.ok) {
+          throw new Error(data.detail || 'Unable to load assessment reports.')
+        }
+
+        if (!cancelled) setReportData(data)
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Unable to load reports.')
+        }
+      } finally {
+        if (!cancelled) setReportLoading(false)
+      }
+    }
+
+    loadReports()
+
+    return () => {
+      cancelled = true
+    }
+  }, [selectedPostingId])
+
+  const reports = reportData?.reports || []
+
+  const averageScore = reports.length > 0
+    ? Math.round(
+        reports.reduce(
+          (sum, item) => sum + (Number(item.percentage) || 0), 0
+        ) / reports.length
+      )
+    : 0
+
+  const selectedPosting = postings.find(
+    (item) => String(item.id) === selectedPostingId
+  )
+
   return (
     <section className="content-card">
       <PageHeading
         title="Reports & Analytics"
-        description="Review recruitment performance and candidate assessment results."
+        description="Review candidate assessment results and AI-generated interview feedback."
       />
-      <EmptyState
-        icon="▥"
-        title="Reports are not available yet"
-        description="Analytics will appear after interview sessions and assessments are implemented."
-      />
+
+      {loading ? (
+        <p>Loading interview postings...</p>
+      ) : error && !reportLoading ? (
+        <div className="empty-state">
+          <p>{error}</p>
+          <button
+            className="primary-btn"
+            onClick={() => setSelectedPostingId((id) => id)}
+          >
+            Retry
+          </button>
+        </div>
+      ) : postings.length === 0 ? (
+        <EmptyState
+          icon="▥"
+          title="No interview postings found"
+          description="Create an interview posting before reviewing candidate reports."
+        />
+      ) : (
+        <>
+          <div style={{ marginTop: '24px', maxWidth: '500px' }}>
+            <label style={{ display: 'block', marginBottom: '8px' }}>
+              Select Interview Posting
+            </label>
+
+            <select
+              value={selectedPostingId}
+              onChange={(event) => setSelectedPostingId(event.target.value)}
+              style={{
+  width: '100%',
+  padding: '12px',
+  borderRadius: '8px',
+  border: '1px solid var(--border-color)',
+  background: 'var(--card-bg)',
+  color: 'inherit',
+  colorScheme: 'inherit',
+}}
+            >
+              {postings.map((posting) => (
+                <option key={posting.id} value={String(posting.id)}>
+                  {posting.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {reportLoading ? (
+            <p style={{ marginTop: '24px' }}>
+              Loading candidate assessment reports...
+            </p>
+          ) : error ? (
+            <p style={{ color: '#dc2626', marginTop: '20px' }}>
+              {error}
+            </p>
+          ) : reportData ? (
+            <>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                gap: '16px',
+                marginTop: '24px',
+              }}>
+                <div className="interview-card" style={{ padding: '20px' }}>
+                  <p>Completed Assessments</p>
+                  <h2>{reportData.total_completed ?? reports.length}</h2>
+                </div>
+
+                <div className="interview-card" style={{ padding: '20px' }}>
+                  <p>Average Candidate Score</p>
+                  <h2>{averageScore}%</h2>
+                </div>
+
+                <div className="interview-card" style={{ padding: '20px' }}>
+                  <p>Interview Posting</p>
+                  <h3>{selectedPosting?.title || reportData.posting_title}</h3>
+                </div>
+              </div>
+
+              <h3 style={{ marginTop: '30px' }}>
+                Candidate Assessment Results
+              </h3>
+
+              {reports.length === 0 ? (
+                <EmptyState
+                  icon="▥"
+                  title="No completed assessments"
+                  description="Candidate reports will appear here after candidates submit their interviews."
+                />
+              ) : (
+                <div style={{
+                  display: 'grid',
+                  gap: '16px',
+                  marginTop: '16px',
+                }}>
+                  {reports.map((item) => (
+                    <article
+                      className="interview-card"
+                      key={item.attempt_id}
+                      style={{ padding: '20px' }}
+                    >
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '12px',
+                      }}>
+                        <div>
+                          <h3>Candidate #{item.candidate_id}</h3>
+                          <p>Attempt ID: {item.attempt_id}</p>
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <h2 style={{ margin: 0 }}>
+                            {item.percentage}%
+                          </h2>
+                          <p>
+                            {item.score}/{item.max_score} marks
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        className="primary-btn"
+                        style={{ marginTop: '12px' }}
+                        onClick={() =>
+                          setSelectedAttempt(
+                            selectedAttempt?.attempt_id === item.attempt_id
+                              ? null
+                              : item
+                          )
+                        }
+                      >
+                        {selectedAttempt?.attempt_id === item.attempt_id
+                          ? 'Hide Detailed Report'
+                          : 'View Detailed Report'}
+                      </button>
+
+                      <button
+                        className="secondary-btn"
+                        style={{ marginTop: '12px', marginLeft: '8px' }}
+                        onClick={async () => {
+                          try {
+                            const response = await fetch(
+                              `${API_BASE}/recruiter/postings/${selectedPostingId}/reports/${item.attempt_id}/download`,
+                              { headers: getAuthHeaders() }
+                            )
+
+                            if (!response.ok) {
+                              const data = await response.json().catch(() => ({}))
+                              throw new Error(data.detail || 'Unable to download PDF.')
+                            }
+
+                            const blob = await response.blob()
+                            const url = window.URL.createObjectURL(blob)
+                            const link = document.createElement('a')
+                            link.href = url
+                            link.download = `smarthire_candidate_${item.candidate_id}_attempt_${item.attempt_id}.pdf`
+                            document.body.appendChild(link)
+                            link.click()
+                            link.remove()
+                            window.URL.revokeObjectURL(url)
+                          } catch (err) {
+                            setError(err.message || 'PDF download failed.')
+                          }
+                        }}
+                      >
+                        Download Candidate PDF
+                      </button>
+
+                      {selectedAttempt?.attempt_id === item.attempt_id && (
+                        <div style={{
+                          marginTop: '20px',
+                          paddingTop: '16px',
+                          borderTop: '1px solid var(--border-color, #ddd)',
+                        }}>
+                          <h4>Assessment Summary</h4>
+                          <p>{item.summary || 'No summary available.'}</p>
+
+                          <h4>Question-wise Evaluation</h4>
+
+                          {(item.question_results || []).map(
+                            (result, index) => (
+                              <div
+                                key={index}
+                                style={{
+                                  padding: '14px 0',
+                                  borderTop: '1px solid var(--border-color, #ddd)',
+                                }}
+                              >
+                                <strong>
+                                  Question {index + 1}: {result.question}
+                                </strong>
+
+                                <p>
+                                  Candidate Answer:{' '}
+                                  {result.candidate_answer || 'Not answered'}
+                                </p>
+
+                                <p>Score: {result.score}/10</p>
+
+                                <p>
+                                  Feedback: {result.feedback}
+                                </p>
+
+                                {result.improvement_suggestion && (
+                                  <p>
+                                    Improvement: {result.improvement_suggestion}
+                                  </p>
+                                )}
+                              </div>
+                            )
+                          )}
+
+                          <h4>Strengths</h4>
+                          {(item.strengths || []).length > 0 ? (
+                            <ul>
+                              {item.strengths.map((value, index) => (
+                                <li key={index}>{value}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p>No strengths identified.</p>
+                          )}
+
+                          <h4>Areas for Improvement</h4>
+                          {(item.improvement_areas || []).length > 0 ? (
+                            <ul>
+                              {item.improvement_areas.map((value, index) => (
+                                <li key={index}>{value}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p>No improvement areas listed.</p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : null}
+        </>
+      )}
     </section>
   )
 }
 
-// ==========================================
-// ADMIN DASHBOARD
-// ==========================================
-
 function AdminDashboard({ user, setActivePage }) {
   const firstName =
-    user?.full_name?.trim().split(/\s+/)[0] || 'Administrator'
+    user?.full_name?.trim().split(/\s+/)[0] || 'Admin'
+
+  const [users, setUsers] = useState([])
+  const [pendingRecruiters, setPendingRecruiters] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadDashboard() {
+      try {
+        setLoading(true)
+        setError('')
+
+        const [usersResponse, pendingResponse] = await Promise.all([
+          fetch(`${API_BASE}/admin/users`, {
+            headers: getAuthHeaders(),
+          }),
+          fetch(`${API_BASE}/admin/recruiters/pending`, {
+            headers: getAuthHeaders(),
+          }),
+        ])
+
+        const [usersData, pendingData] = await Promise.all([
+          usersResponse.json().catch(() => []),
+          pendingResponse.json().catch(() => []),
+        ])
+
+        if (!usersResponse.ok) {
+          throw new Error(
+            usersData.detail || 'Unable to load users.'
+          )
+        }
+
+        if (!pendingResponse.ok) {
+          throw new Error(
+            pendingData.detail || 'Unable to load pending applications.'
+          )
+        }
+
+        if (!cancelled) {
+          setUsers(Array.isArray(usersData) ? usersData : [])
+          setPendingRecruiters(
+            Array.isArray(pendingData) ? pendingData : []
+          )
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Unable to load admin dashboard.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+
+    loadDashboard()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const candidates = users.filter(
+    (item) => item.role === 'candidate'
+  )
+
+  const recruiters = users.filter(
+    (item) => item.role === 'recruiter'
+  )
+
+  const admins = users.filter(
+    (item) => item.role === 'admin'
+  )
+
+  const activeUsers = users.filter(
+    (item) => item.is_active
+  ).length
+
+  const recentUsers = [...users]
+    .sort(
+      (a, b) =>
+        new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    )
+    .slice(0, 6)
+
+  function formatDate(value) {
+    if (!value) return 'Date unavailable'
+
+    const date = new Date(value)
+
+    return Number.isNaN(date.getTime())
+      ? 'Date unavailable'
+      : date.toLocaleDateString()
+  }
 
   return (
     <>
       <section className="welcome-row">
         <div>
           <div className="eyebrow">
-            <span /> PLATFORM CONTROL CENTER
+            <span /> PLATFORM ADMINISTRATION
           </div>
 
           <h1>
-            Welcome back, <span>{firstName}</span> 👋
+            Welcome back, <span>{firstName}</span>!
           </h1>
 
-          <p>Monitor and manage your SmartHire AI platform.</p>
+          <p>
+            Monitor users, recruiter applications and platform activity.
+          </p>
         </div>
 
         <button
           className="primary-btn"
           onClick={() => setActivePage('users')}
         >
-          Manage users →
+          Manage Users
         </button>
       </section>
 
-      <section className="hero-banner">
-        <div className="hero-content">
-          <span className="hero-tag">✦ SYSTEM ADMINISTRATION</span>
+      {error && (
+        <div className="sample-note">
+          {error}
+        </div>
+      )}
 
-          <h2>
-            Complete platform
-            <br />
-            <span>control and visibility.</span>
-          </h2>
+      <section className="stats-grid">
+        <StatCard
+          icon="♙"
+          label="Total users"
+          value={loading ? '...' : String(users.length)}
+          change="All registered accounts"
+          tone="purple"
+        />
 
-          <p>
-            Manage user accounts, review recruiter applications,
-            and monitor platform operations.
-          </p>
+        <StatCard
+          icon="◉"
+          label="Candidates"
+          value={loading ? '...' : String(candidates.length)}
+          change="Candidate accounts"
+          tone="blue"
+        />
 
-          <button onClick={() => setActivePage('approvals')}>
-            Review recruiter approvals <span>→</span>
-          </button>
+        <StatCard
+          icon="▤"
+          label="Recruiters"
+          value={loading ? '...' : String(recruiters.length)}
+          change="Recruiter accounts"
+          tone="orange"
+        />
+
+        <StatCard
+          icon="!"
+          label="Pending approvals"
+          value={loading ? '...' : String(pendingRecruiters.length)}
+          change="Recruiter applications awaiting review"
+          tone="green"
+        />
+      </section>
+
+      <section className="dashboard-grid">
+        <div className="content-card">
+          <PageHeading
+            title="Recent registrations"
+            description="Latest accounts registered on the platform"
+          >
+            <button
+              className="text-button"
+              onClick={() => setActivePage('users')}
+            >
+              View all
+            </button>
+          </PageHeading>
+
+          {loading ? (
+            <EmptyState
+              icon="◷"
+              title="Loading registrations..."
+              description="Retrieving platform users."
+            />
+          ) : recentUsers.length === 0 ? (
+            <EmptyState
+              icon="♙"
+              title="No registered users"
+              description="New user registrations will appear here."
+            />
+          ) : (
+            <div className="activity-list">
+              {recentUsers.map((item) => (
+                <div className="activity-item" key={item.id}>
+                  <span>
+                    {item.full_name?.charAt(0).toUpperCase() || 'U'}
+                  </span>
+
+                  <div>
+                    <strong>{item.full_name}</strong>
+                    <p>{item.email}</p>
+                    <small>
+                      {item.role} · {formatDate(item.created_at)}
+                      {' · '}
+                      {item.is_active ? 'Active' : 'Inactive'}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="hero-art">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="hero-core">✦</div>
-          <div className="floating-chip chip-one">Security</div>
-          <div className="floating-chip chip-two">Management</div>
-          <div className="floating-chip chip-three">Monitoring</div>
+        <div className="content-card activity-card">
+          <PageHeading
+            title="Platform overview"
+            description="Current account distribution"
+          />
+
+          {loading ? (
+            <EmptyState
+              icon="◷"
+              title="Loading statistics..."
+              description="Calculating account totals."
+            />
+          ) : (
+            <div className="activity-list">
+              <div className="activity-item">
+                <span>♙</span>
+                <div>
+                  <strong>{candidates.length} Candidates</strong>
+                  <p>Registered candidate accounts</p>
+                </div>
+              </div>
+
+              <div className="activity-item">
+                <span>▤</span>
+                <div>
+                  <strong>{recruiters.length} Recruiters</strong>
+                  <p>Registered recruiter accounts</p>
+                </div>
+              </div>
+
+              <div className="activity-item">
+                <span>★</span>
+                <div>
+                  <strong>{admins.length} Administrators</strong>
+                  <p>Platform administrator accounts</p>
+                </div>
+              </div>
+
+              <div className="activity-item">
+                <span>✓</span>
+                <div>
+                  <strong>{activeUsers} Active users</strong>
+                  <p>
+                    {users.length - activeUsers} inactive accounts
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <button
+            className="primary-btn"
+            onClick={() => setActivePage('approvals')}
+          >
+            Review recruiter applications
+          </button>
         </div>
       </section>
 
       <section className="content-card quick-card">
         <PageHeading
-          title="Administration tools"
-          description="Manage your platform from one place"
+          title="Administration"
+          description="Manage your SmartHire AI platform"
         />
 
         <div className="quick-grid">
           <QuickAction
             icon="♙"
-            title="User management"
-            description="View registered accounts"
+            title="Manage users"
+            description="View and manage registered accounts"
             onClick={() => setActivePage('users')}
           />
 
           <QuickAction
             icon="✓"
             title="Recruiter approvals"
-            description="Review pending applications"
+            description="Review pending recruiter applications"
             onClick={() => setActivePage('approvals')}
           />
 
           <QuickAction
             icon="◷"
-            title="System activity"
-            description="Monitor platform activity"
+            title="Platform activity"
+            description="View platform activity"
             onClick={() => setActivePage('activity')}
           />
         </div>
-      </section>
-
-      <section className="content-card quick-card">
-        <PageHeading
-          title="AI configuration"
-          description="Platform AI settings and configuration"
-        />
-
-        <QuickAction
-          icon="✦"
-          title="AI settings"
-          description="View AI configuration options"
-          onClick={() => setActivePage('ai-settings')}
-        />
       </section>
     </>
   )
@@ -3897,7 +5544,7 @@ function AdminUsersPage() {
           className="secondary-btn"
           onClick={() => setRefresh((value) => value + 1)}
         >
-          ↻ Refresh
+          ? Refresh
         </button>
       </PageHeading>
 
@@ -3927,21 +5574,21 @@ function AdminUsersPage() {
               tone="purple"
             />
             <StatCard
-              icon="✓"
+              icon="OK"
               label="Active users"
               value={users.filter((item) => item.is_active).length}
               change="Active accounts"
               tone="green"
             />
             <StatCard
-              icon="◉"
+              icon="♙"
               label="Candidates"
               value={users.filter((item) => item.role === 'candidate').length}
               change="Candidate accounts"
               tone="blue"
             />
             <StatCard
-              icon="▤"
+              icon="♙"
               label="Recruiters"
               value={users.filter((item) => item.role === 'recruiter').length}
               change="Recruiter accounts"
@@ -4099,7 +5746,7 @@ function RecruiterApprovalsPage() {
           className="secondary-btn"
           onClick={() => setRefresh((value) => value + 1)}
         >
-          ↻ Refresh
+          ? Refresh
         </button>
       </PageHeading>
 
@@ -4114,7 +5761,7 @@ function RecruiterApprovalsPage() {
 
       {!loading && !error && applications.length === 0 && (
         <EmptyState
-          icon="✓"
+          icon="OK"
           title="No pending applications"
           description="New recruiter registrations requiring approval will appear here."
         />
@@ -4140,8 +5787,8 @@ function RecruiterApprovalsPage() {
                   <td>{application.user_id}</td>
                   <td>{application.full_name}</td>
                   <td>{application.email}</td>
-                  <td>{application.company_name || '—'}</td>
-                  <td>{application.designation || '—'}</td>
+                  <td>{application.company_name || '-'}</td>
+                  <td>{application.designation || '-'}</td>
                   <td>
                     <div className="table-actions">
                       <button
@@ -4211,7 +5858,7 @@ function AdminAISettingsPage() {
       </div>
 
       <EmptyState
-        icon="✦"
+        icon="⚙"
         title="AI configuration is not connected"
         description="AI settings will become editable after the AI service integration is implemented."
       />
@@ -4220,6 +5867,8 @@ function AdminAISettingsPage() {
 }
 
 export default App
+
+
 
 
 

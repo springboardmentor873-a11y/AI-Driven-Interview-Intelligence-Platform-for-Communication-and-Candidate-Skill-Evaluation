@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -227,36 +227,6 @@ def cancel_session(
         "message": "Interview session cancelled successfully",
         "session_id": interview.id,
         "status": interview.status
-    }
-
-
-# ==========================================
-# PERMANENTLY DELETE SESSION
-# ==========================================
-
-@router.delete(
-    "/{session_id}/permanent",
-    status_code=status.HTTP_200_OK
-)
-def permanently_delete_session(
-    session_id: int,
-    db: Session = Depends(get_db),
-    recruiter: User = Depends(get_approved_recruiter)
-):
-    interview = get_recruiter_session(
-        session_id, recruiter, db
-    )
-
-    db.query(InterviewAnswer).filter(
-        InterviewAnswer.session_id == session_id
-    ).delete(synchronize_session=False)
-
-    db.delete(interview)
-    db.commit()
-
-    return {
-        "message": "Interview session permanently deleted",
-        "session_id": session_id
     }
 
 # ==========================================
@@ -574,6 +544,7 @@ def submit_candidate_interview(
         "status": interview.status,
         "answers_saved": answers_count
     }
+
 
 
 
