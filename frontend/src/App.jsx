@@ -1576,9 +1576,50 @@ const dictationBaseRef = useRef('')
 const [isDictating, setIsDictating] = useState(false)
 const [speechError, setSpeechError] = useState('')
 const [interimTranscript, setInterimTranscript] = useState('')
+const [speechMetrics, setSpeechMetrics] = useState({})
+const speechMetricsRef = useRef({})
+const dictationStartedAtRef = useRef(null)
+const dictationQuestionRef = useRef(null)
+
+function finishDictationSession() {
+  if (dictationStartedAtRef.current === null) return
+
+  const elapsed = Math.max(
+    0,
+    (Date.now() - dictationStartedAtRef.current) / 1000
+  )
+  const questionIndex = dictationQuestionRef.current
+
+  dictationStartedAtRef.current = null
+  dictationQuestionRef.current = null
+
+  if (questionIndex === null) return
+
+  const previous = speechMetricsRef.current[questionIndex] || {
+    transcript: '',
+    duration_seconds: 0,
+  }
+
+  const updated = {
+    ...previous,
+    duration_seconds: Number(
+      (previous.duration_seconds + elapsed).toFixed(2)
+    ),
+  }
+
+  const next = {
+    ...speechMetricsRef.current,
+    [questionIndex]: updated,
+  }
+
+  speechMetricsRef.current = next
+  setSpeechMetrics(next)
+}
 
 
 function stopDictation() {
+  finishDictationSession()
+
   if (recognitionRef.current) {
     try {
       recognitionRef.current.stop()
@@ -1603,9 +1644,10 @@ function startDictation() {
   }
 
   if (recognitionRef.current) {
-    recognitionRef.current.stop()
+    stopDictation()
   }
 
+  const questionIndex = currentIndex
   const recognition = new SpeechRecognition()
 
   recognition.lang = 'en-IN'
@@ -1613,6 +1655,8 @@ function startDictation() {
   recognition.interimResults = true
 
   recognition.onstart = () => {
+    dictationQuestionRef.current = questionIndex
+    dictationStartedAtRef.current = Date.now()
     setIsDictating(true)
     setSpeechError('')
   }
@@ -1631,14 +1675,38 @@ function startDictation() {
       }
     }
 
+    console.log("[Speech Debug] Final:", finalText)
+    console.log("[Speech Debug] Interim:", interimText)
+
     if (finalText.trim()) {
-      setAnswers((previous) => {
-        const existing = previous[currentIndex] || ''
+      const previous = speechMetricsRef.current[questionIndex] || {
+        transcript: '',
+        duration_seconds: 0,
+      }
+
+      const updated = {
+        ...previous,
+        transcript: [
+          previous.transcript,
+          finalText.trim(),
+        ].filter(Boolean).join(' '),
+      }
+
+      const next = {
+        ...speechMetricsRef.current,
+        [questionIndex]: updated,
+      }
+
+      speechMetricsRef.current = next
+      setSpeechMetrics(next)
+
+      setAnswers((previousAnswers) => {
+        const existing = previousAnswers[questionIndex] || ''
         const separator = existing.trim() ? ' ' : ''
 
         return {
-          ...previous,
-          [currentIndex]: existing + separator + finalText.trim(),
+          ...previousAnswers,
+          [questionIndex]: existing + separator + finalText.trim(),
         }
       })
     }
@@ -1647,6 +1715,8 @@ function startDictation() {
   }
 
   recognition.onerror = (event) => {
+    finishDictationSession()
+
     setSpeechError(
       event.error === 'not-allowed'
         ? 'Microphone permission denied. Allow microphone access in your browser.'
@@ -1656,6 +1726,7 @@ function startDictation() {
   }
 
   recognition.onend = () => {
+    finishDictationSession()
     setIsDictating(false)
     setInterimTranscript('')
   }
@@ -1791,11 +1862,20 @@ function startDictation() {
         setRoom(data)
 
         const savedAnswers = {}
+        const savedSpeechMetrics = {}
+
         ;(data.answers || []).forEach((answer) => {
           savedAnswers[answer.question_index] = answer.answer_text || ''
+
+          if (answer.speech_metrics) {
+            savedSpeechMetrics[answer.question_index] =
+              answer.speech_metrics
+          }
         })
 
         setAnswers(savedAnswers)
+        speechMetricsRef.current = savedSpeechMetrics
+        setSpeechMetrics(savedSpeechMetrics)
       } catch (err) {
         if (!cancelled) {
           setError(err.message || 'Something went wrong.')
@@ -1858,6 +1938,22 @@ function startDictation() {
           headers: getAuthHeaders(),
           body: JSON.stringify({
             answer_text: answers[currentIndex] || '',
+            speech_metrics: (() => {
+              const metrics = speechMetricsRef.current[currentIndex]
+              if (!metrics) return null
+
+              if (
+                !metrics.transcript?.trim() &&
+                !(metrics.duration_seconds > 0)
+              ) {
+                return null
+              }
+
+              return {
+                transcript: metrics.transcript || '',
+                duration_seconds: metrics.duration_seconds || 0,
+              }
+            })(),
           }),
         }
       )
@@ -2037,6 +2133,49 @@ function startDictation() {
                     setInterimTranscript('')
                   }}
                 />
+
+                {(() => {
+                  const metrics = speechMetrics[currentIndex] || {}
+                  const transcript = [
+                    metrics.transcript || '',
+                    interimTranscript || '',
+                  ].filter(Boolean).join(' ')
+                  const words = transcript.match(/\b[\w']+\b/g) || []
+                  const fillerMatches = transcript.toLowerCase().match(
+                    /\b(?:um|uh|erm|er|ah|basically|actually|literally)\b|\byou\s+know\b/g
+                  ) || []
+                  const duration = metrics.duration_seconds || 0
+                  const pace = duration > 0
+                    ? Math.round(words.length / (duration / 60))
+                    : 0
+
+                  return (
+                    <div className="speech-analysis-panel">
+                      <h4>Speech Analysis</h4>
+                      <div className="speech-analysis-stats">
+                        <div>
+                          <strong>{words.length}</strong>
+                          <span>Spoken words</span>
+                        </div>
+                        <div>
+                          <strong>{fillerMatches.length}</strong>
+                          <span>Filler words</span>
+                        </div>
+                        <div>
+                          <strong>{pace}</strong>
+                          <span>Words / min</span>
+                        </div>
+                        <div>
+                          <strong>{Math.round(duration)}s</strong>
+                          <span>Dictation time</span>
+                        </div>
+                      </div>
+                      {!transcript && (
+                        <p>Start dictation to collect speech statistics.</p>
+                      )}
+                    </div>
+                  )
+                })()}
               </div>
 
               <div className="interview-room-navigation">

@@ -3177,3 +3177,57 @@ button:disabled {
   cursor: not-allowed;
 }
 
+
+/* Speech analysis panel */
+.speech-analysis-panel {
+  margin-top: 16px;
+  padding: 16px;
+  background: #171a2b;
+  border: 1px solid #30334c;
+  border-radius: 13px;
+}
+
+.speech-analysis-panel h4 {
+  margin: 0 0 14px;
+  color: #e9eaf3;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.speech-analysis-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.speech-analysis-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px;
+  background: #20243a;
+  border: 1px solid #30334c;
+  border-radius: 9px;
+}
+
+.speech-analysis-stats strong {
+  color: #8b9cff;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.speech-analysis-stats span,
+.speech-analysis-panel p {
+  color: #aeb3c9;
+  font-size: 12px;
+}
+
+.speech-analysis-panel p {
+  margin: 12px 0 0;
+}
+
+@media (max-width: 650px) {
+  .speech-analysis-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

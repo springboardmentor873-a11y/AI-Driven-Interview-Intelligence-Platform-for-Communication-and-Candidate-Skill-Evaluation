@@ -551,6 +551,7 @@ def get_attempt_room(
                 "question_index": answer.question_index,
                 "question_text": answer.question_text,
                 "answer_text": answer.answer_text,
+                "speech_metrics": answer.speech_metrics,
             }
             for answer in answers
         ],
@@ -608,10 +609,70 @@ def start_attempt(
 def save_attempt_answer(
     attempt_id: int,
     question_index: int,
-    answer_text: str = Body(..., embed=True),
+    payload: dict = Body(...),
     db: Session = Depends(get_db),
     candidate: User = Depends(require_candidate),
 ):
+    answer_text = payload.get("answer_text", "")
+
+    if not isinstance(answer_text, str):
+        raise HTTPException(status_code=422, detail="answer_text must be a string")
+
+    speech_metrics = payload.get("speech_metrics")
+
+    if speech_metrics is not None:
+        if not isinstance(speech_metrics, dict):
+            raise HTTPException(status_code=422, detail="speech_metrics must be an object")
+
+        transcript = speech_metrics.get("transcript", "")
+        duration = speech_metrics.get("duration_seconds", 0)
+
+        if not isinstance(transcript, str):
+            raise HTTPException(status_code=422, detail="Speech transcript must be a string")
+
+        if (
+            not isinstance(duration, (int, float))
+            or isinstance(duration, bool)
+            or duration < 0
+            or duration > 7200
+        ):
+            raise HTTPException(status_code=422, detail="Invalid speech duration")
+
+        import re
+
+        words = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", transcript.lower())
+        filler_patterns = {
+            "um": r"\bum\b",
+            "uh": r"\buh\b",
+            "erm": r"\berm\b",
+            "er": r"\ber\b",
+            "ah": r"\bah\b",
+            "basically": r"\bbasically\b",
+            "actually": r"\bactually\b",
+            "literally": r"\bliterally\b",
+            "you know": r"\byou\s+know\b",
+        }
+
+        filler_counts = {
+            label: len(re.findall(pattern, transcript.lower()))
+            for label, pattern in filler_patterns.items()
+        }
+        filler_total = sum(filler_counts.values())
+        word_count = len(words)
+        duration = round(float(duration), 2)
+
+        speech_metrics = {
+            "transcript": transcript,
+            "duration_seconds": duration,
+            "word_count": word_count,
+            "filler_word_count": filler_total,
+            "filler_word_breakdown": filler_counts,
+            "words_per_minute": (
+                round(word_count / (duration / 60), 1)
+                if duration > 0 else 0
+            ),
+        }
+
     attempt = get_candidate_attempt(
         attempt_id, candidate, db
     )
@@ -673,11 +734,15 @@ def save_attempt_answer(
             question_index=question_index,
             question_text=question_text,
             answer_text=answer_text,
+            speech_metrics=speech_metrics,
         )
         db.add(answer)
     else:
         answer.answer_text = answer_text
         answer.question_text = question_text
+
+        if speech_metrics is not None:
+            answer.speech_metrics = speech_metrics
 
     db.commit()
 

@@ -4,6 +4,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     Text,
     UniqueConstraint,
 )
@@ -50,6 +51,10 @@ class InterviewAnswer(Base):
 
     answer_text: Mapped[str] = mapped_column(
         Text, default="", nullable=False
+    )
+
+    speech_metrics: Mapped[dict | None] = mapped_column(
+        JSON, nullable=True
     )
 
     created_at: Mapped[datetime] = mapped_column(
