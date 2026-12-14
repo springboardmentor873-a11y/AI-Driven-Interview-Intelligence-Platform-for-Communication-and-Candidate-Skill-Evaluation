@@ -8,8 +8,8 @@ import {
   Send,
 } from "lucide-react";
 
-import { createJob } from "../api/jobs";
-import type { JobCreateData } from "../api/jobs";
+import { createJob } from "../../api/jobs";
+import type { JobCreateData } from "../../api/jobs";
 
 function PostJob() {
   const navigate = useNavigate();

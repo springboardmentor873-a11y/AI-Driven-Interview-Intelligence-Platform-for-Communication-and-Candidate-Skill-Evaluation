@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 
 import { Link, useNavigate } from "react-router-dom";
-import { getCurrentUser, type User as UserType } from "../api/auth";
+import { getCurrentUser, type User as UserType } from "../../api/auth";
 
 function CandidateDashboard() {
   const navigate = useNavigate();

@@ -25,7 +25,7 @@ import {
   extractResumeSkills,
   type UploadedResume,
   type ResumeSkillsResponse,
-} from "../api/auth";
+} from "../../api/auth";
 
 function MyResume() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

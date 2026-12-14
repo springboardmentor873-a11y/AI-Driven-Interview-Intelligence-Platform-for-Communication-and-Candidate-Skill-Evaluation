@@ -242,3 +242,9 @@ class CandidateApplicationResponse(ApplicationResponse):
     job_title: str
     company_location: str
     employment_type: str
+
+
+# Admin User Management Schema
+
+class AdminUserStatusUpdate(BaseModel):
+    is_active: bool

@@ -21,7 +21,7 @@ import {
   updateJob,
   deleteJob,
   type Job,
-} from "../api/jobs";
+} from "../../api/jobs";
 
 function RecruiterJobs() {
   const navigate = useNavigate();

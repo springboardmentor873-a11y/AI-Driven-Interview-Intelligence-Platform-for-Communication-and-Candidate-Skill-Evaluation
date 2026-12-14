@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Mail, ShieldCheck } from "lucide-react";
-import { forgotPassword } from "../api/auth";
+import { forgotPassword } from "../../api/auth";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");

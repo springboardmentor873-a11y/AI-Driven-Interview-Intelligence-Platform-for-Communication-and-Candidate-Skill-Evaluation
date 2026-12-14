@@ -1,19 +1,7 @@
-from passlib.context import CryptContext
-
-pwd_context = CryptContext(
-    schemes=["bcrypt"],
-    deprecated="auto"
-)
-
-
-def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
-
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
 
 import os
+import uuid
+
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
@@ -22,11 +10,13 @@ from passlib.context import CryptContext
 
 load_dotenv()
 
+
 # Password Hashing
 pwd_context = CryptContext(
     schemes=["bcrypt"],
     deprecated="auto"
 )
+
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
@@ -39,6 +29,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 # JWT Configuration
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+
 ACCESS_TOKEN_EXPIRE_MINUTES = int(
     os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 )
@@ -50,14 +41,19 @@ if not SECRET_KEY:
 
 # Generate JWT Access Token
 def create_access_token(data: dict) -> str:
-
     to_encode = data.copy()
+
+    # Generate unique JWT ID for session tracking
+    token_jti = str(uuid.uuid4())
 
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
-    to_encode.update({"exp": expire})
+    to_encode.update({
+        "exp": expire,
+        "jti": token_jti
+    })
 
     encoded_jwt = jwt.encode(
         to_encode,

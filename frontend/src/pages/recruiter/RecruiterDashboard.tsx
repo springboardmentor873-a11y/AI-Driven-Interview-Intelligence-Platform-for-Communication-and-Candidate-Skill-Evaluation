@@ -9,9 +9,9 @@ import {
 import {
   getAllCandidateSessions,
   type RecruiterInterviewSessionResponse,
-} from "../api/interview";
-import { getCurrentUser, type User as UserType } from "../api/auth";
-import { getMyJobs, type Job } from "../api/jobs";
+} from "../../api/interview";
+import { getCurrentUser, type User as UserType } from "../../api/auth";
+import { getMyJobs, type Job } from "../../api/jobs";
 
 const PAGE_SIZE = 5;
 

@@ -23,13 +23,13 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   getMyResumeSkills,
   type ResumeSkillsResponse,
-} from "../api/auth";
+} from "../../api/auth";
 
 import {
   getMyInterviewSessions,
   type InterviewSessionResponse,
   type SkillWiseScore,
-} from "../api/interview";
+} from "../../api/interview";
 
 interface AggregatedSkill {
   name: string;

@@ -14,7 +14,7 @@ import {
 import {
     getMyInterviewSessions,
     type InterviewSessionResponse,
-} from "../api/interview";
+} from "../../api/interview";
 
 function InterviewHistory() {
     const navigate = useNavigate();

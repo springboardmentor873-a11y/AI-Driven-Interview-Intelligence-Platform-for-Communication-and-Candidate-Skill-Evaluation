@@ -14,7 +14,7 @@ import {
 import {
   getAllCandidateSessions,
   type RecruiterInterviewSessionResponse,
-} from "../api/interview";
+} from "../../api/interview";
 
 interface CandidateSummary {
   candidate_id: number;

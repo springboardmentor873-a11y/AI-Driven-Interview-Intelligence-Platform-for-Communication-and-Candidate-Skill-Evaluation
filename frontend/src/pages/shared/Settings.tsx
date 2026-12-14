@@ -10,8 +10,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
-import { changePassword } from "../api/auth";
-import API, { type User as UserType } from "../api/auth";
+import { changePassword } from "../../api/auth";
+import API, { type User as UserType } from "../../api/auth";
 
 function Settings() {
   const [currentPassword, setCurrentPassword] = useState("");

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { Lock, ShieldCheck, Eye, EyeOff, ArrowLeft } from "lucide-react";
-import { resetPassword } from "../api/auth";
+import { resetPassword } from "../../api/auth";
 
 function ResetPassword() {
   const [searchParams] = useSearchParams();

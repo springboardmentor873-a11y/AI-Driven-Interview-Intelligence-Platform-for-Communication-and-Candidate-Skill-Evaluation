@@ -9,7 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 
-import API, { type User as UserType } from "../api/auth";
+import API, { type User as UserType } from "../../api/auth";
 
 function MyProfile() {
   const [user, setUser] = useState<UserType | null>(null);

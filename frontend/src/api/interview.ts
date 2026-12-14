@@ -300,3 +300,49 @@ export const getCandidateInterviewReport = async (
 
   return session;
 };
+
+
+export interface InterviewRecordingUploadResponse {
+  message: string;
+  session_id: number;
+  filename: string;
+  mime_type: string;
+  file_size: number;
+}
+
+export const uploadInterviewRecording = async (
+  sessionId: number,
+  recordingBlob: Blob
+): Promise<InterviewRecordingUploadResponse> => {
+  const token = localStorage.getItem("access_token");
+
+  if (!token) {
+    throw new Error("Please login first");
+  }
+
+  const formData = new FormData();
+
+  const extension = recordingBlob.type.includes("mp4")
+    ? "mp4"
+    : "webm";
+
+  formData.append(
+    "file",
+    recordingBlob,
+    `interview-${sessionId}.${extension}`
+  );
+
+  const response = await API.post(
+    `/api/interview-sessions/${sessionId}/recording`,
+    formData,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "multipart/form-data",
+      },
+      timeout: 180000,
+    }
+  );
+
+  return response.data;
+};

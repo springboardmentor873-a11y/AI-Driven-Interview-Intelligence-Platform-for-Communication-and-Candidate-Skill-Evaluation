@@ -24,7 +24,7 @@ import autoTable from "jspdf-autotable";
 import {
     getCandidateInterviewReport,
     type RecruiterInterviewSessionResponse,
-} from "../api/interview";
+} from "../../api/interview";
 
 const RecruiterInterviewReport = () => {
     const { sessionId } = useParams<{ sessionId: string }>();

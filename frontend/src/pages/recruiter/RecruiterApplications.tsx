@@ -19,7 +19,7 @@ import {
   updateApplicationStatus,
   type RecruiterApplication,
   type ApplicationStatus,
-} from "../api/jobs";
+} from "../../api/jobs";
 
 function RecruiterApplications() {
   const navigate = useNavigate();

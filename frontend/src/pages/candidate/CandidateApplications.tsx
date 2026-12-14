@@ -16,7 +16,7 @@ import { useNavigate } from "react-router-dom";
 import {
   getMyApplications,
   type CandidateApplication,
-} from "../api/jobs";
+} from "../../api/jobs";
 
 function CandidateApplications() {
   const navigate = useNavigate();

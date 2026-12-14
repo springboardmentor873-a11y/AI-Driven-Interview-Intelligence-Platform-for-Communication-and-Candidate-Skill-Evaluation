@@ -13,7 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import { loginUser, getCurrentUser } from "../api/auth";
+import { loginUser, getCurrentUser } from "../../api/auth";
 
 type UserRole = "candidate" | "recruiter" | "admin";
 

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User, PasswordReset
+from app.models.user_session import UserSession
 
 from app.schemas import (
     UserCreate,
@@ -20,11 +21,17 @@ from app.schemas import (
     ResetPasswordRequest
 )
 
-from app.auth import hash_password, verify_password, create_access_token
-from app.dependencies import get_current_user, require_roles
+
 from app.email_utils import send_password_reset_email
-from app.auth import hash_password, verify_password, create_access_token
+from app.auth import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    SECRET_KEY,
+    ALGORITHM
+)
 from app.dependencies import get_current_user, require_roles
+from jose import jwt
 
 
 router = APIRouter(
@@ -92,6 +99,11 @@ def register_user(
     "/login",
     response_model=TokenResponse
 )
+
+@router.post(
+    "/login",
+    response_model=TokenResponse
+)
 def login_user(
     user_data: UserLogin,
     db: Session = Depends(get_db)
@@ -132,6 +144,31 @@ def login_user(
             "role": user.role
         }
     )
+
+    # Decode JWT to get session details
+    token_payload = jwt.decode(
+        access_token,
+        SECRET_KEY,
+        algorithms=[ALGORITHM]
+    )
+
+    # Extract token ID and expiry time
+    token_jti = token_payload["jti"]
+
+    expires_at = datetime.fromtimestamp(
+        token_payload["exp"],
+        tz=timezone.utc
+    )
+
+    # Save user session in database
+    session_record = UserSession(
+        user_id=user.id,
+        token_jti=token_jti,
+        expires_at=expires_at
+    )
+
+    db.add(session_record)
+    db.commit()
 
     return {
         "access_token": access_token,

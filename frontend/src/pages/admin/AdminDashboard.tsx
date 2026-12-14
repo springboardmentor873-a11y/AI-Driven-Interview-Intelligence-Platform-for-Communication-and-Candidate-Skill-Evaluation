@@ -1,5 +1,5 @@
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 
 import {
   LayoutDashboard,
@@ -15,19 +15,35 @@ import {
   Menu,
   X,
   ChevronDown,
+  ChartNoAxesCombined,
+  RefreshCw,
 } from "lucide-react";
 
 import { Link, useNavigate } from "react-router-dom";
-import { getCurrentUser, type User as UserType } from "../api/auth";
+import { getCurrentUser, type User as UserType } from "../../api/auth";
+
+import {
+  getPlatformAnalytics,
+  type PlatformAnalyticsOverview,
+} from "../../api/admin";
 
 function AdminDashboard() {
   const navigate = useNavigate();
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+
   const profileRef = useRef<HTMLDivElement>(null);
+
   const [user, setUser] = useState<UserType | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
+
+  // Dashboard analytics states
+  const [analytics, setAnalytics] =
+    useState<PlatformAnalyticsOverview | null>(null);
+
+  const [loadingAnalytics, setLoadingAnalytics] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState("");
 
   // Fetch logged-in admin details
   useEffect(() => {
@@ -63,24 +79,50 @@ function AdminDashboard() {
     };
   }, []);
 
-  // Close profile dropdown when clicking outside
-useEffect(() => {
-  const handleOutsideClick = (event: MouseEvent) => {
-    if (
-      profileRef.current &&
-      event.target instanceof Node &&
-      !profileRef.current.contains(event.target)
-    ) {
-      setIsProfileOpen(false);
+  // Fetch dashboard analytics
+  const fetchDashboardAnalytics = useCallback(async () => {
+    setLoadingAnalytics(true);
+    setAnalyticsError("");
+
+    try {
+      const response = await getPlatformAnalytics();
+
+      setAnalytics(response.overview);
+    } catch (error) {
+      console.error("Unable to fetch dashboard analytics:", error);
+
+      setAnalyticsError(
+        error instanceof Error
+          ? error.message
+          : "Unable to load dashboard statistics."
+      );
+    } finally {
+      setLoadingAnalytics(false);
     }
-  };
+  }, []);
 
-  document.addEventListener("mousedown", handleOutsideClick);
+  useEffect(() => {
+    fetchDashboardAnalytics();
+  }, [fetchDashboardAnalytics]);
 
-  return () => {
-    document.removeEventListener("mousedown", handleOutsideClick);
-  };
-}, []);
+  // Close profile dropdown when clicking outside
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        profileRef.current &&
+        event.target instanceof Node &&
+        !profileRef.current.contains(event.target)
+      ) {
+        setIsProfileOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -97,6 +139,10 @@ useEffect(() => {
   const displayRole = user?.role
     ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
     : "Admin";
+
+  const formatCount = (value: number | undefined) => {
+    return value === undefined ? "--" : value.toLocaleString("en-IN");
+  };
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex">
@@ -121,23 +167,21 @@ useEffect(() => {
 
         <nav className="flex-1 p-4 space-y-2">
 
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="flex items-center gap-3 p-3 rounded-lg bg-teal-700"
+          <Link
+            to="/admin/dashboard"
+            className="flex items-center gap-3 p-3 rounded-lg bg-teal-700 text-white"
           >
             <LayoutDashboard size={20} />
             Dashboard
-          </a>
+          </Link>
 
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+          <Link
+            to="/admin/users"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
           >
             <Users size={20} />
             Manage Users
-          </a>
+          </Link>
 
           <a
             href="#"
@@ -148,27 +192,33 @@ useEffect(() => {
             Manage Jobs
           </a>
 
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+          <Link
+            to="/admin/recruiters"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
           >
             <UserCheck size={20} />
             Recruiters
-          </a>
+          </Link>
 
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+          <Link
+            to="/admin/activity"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
           >
             <Activity size={20} />
             Platform Activity
-          </a>
+          </Link>
+
+          <Link
+            to="/admin/analytics"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
+          >
+            <ChartNoAxesCombined size={20} />
+            Platform Analytics
+          </Link>
 
           <Link
             to="/profile"
-            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
           >
             <User size={20} />
             My Profile
@@ -176,7 +226,7 @@ useEffect(() => {
 
           <Link
             to="/settings"
-            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+            className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
           >
             <Settings size={20} />
             Settings
@@ -184,7 +234,7 @@ useEffect(() => {
 
         </nav>
 
-        {/* Logout */}
+        {/* Desktop Logout */}
         <div className="p-4 border-t border-white/10">
           <button
             onClick={handleLogout}
@@ -223,29 +273,23 @@ useEffect(() => {
 
           <nav className="flex-1 p-4 space-y-2">
 
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                closeSidebar();
-              }}
-              className="flex items-center gap-3 p-3 rounded-lg bg-teal-700"
+            <Link
+              to="/admin/dashboard"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg bg-teal-700 text-white"
             >
               <LayoutDashboard size={20} />
               Dashboard
-            </a>
+            </Link>
 
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                closeSidebar();
-              }}
-              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+            <Link
+              to="/admin/users"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
             >
               <Users size={20} />
               Manage Users
-            </a>
+            </Link>
 
             <a
               href="#"
@@ -259,34 +303,37 @@ useEffect(() => {
               Manage Jobs
             </a>
 
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                closeSidebar();
-              }}
-              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+            <Link
+              to="/admin/recruiters"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
             >
               <UserCheck size={20} />
               Recruiters
-            </a>
+            </Link>
 
-            <a
-              href="#"
-              onClick={(e) => {
-                e.preventDefault();
-                closeSidebar();
-              }}
-              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+            <Link
+              to="/admin/activity"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
             >
               <Activity size={20} />
               Platform Activity
-            </a>
+            </Link>
+
+            <Link
+              to="/admin/analytics"
+              onClick={closeSidebar}
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
+            >
+              <ChartNoAxesCombined size={20} />
+              Platform Analytics
+            </Link>
 
             <Link
               to="/profile"
               onClick={closeSidebar}
-              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
             >
               <User size={20} />
               My Profile
@@ -295,7 +342,7 @@ useEffect(() => {
             <Link
               to="/settings"
               onClick={closeSidebar}
-              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10"
+              className="flex items-center gap-3 p-3 rounded-lg text-gray-300 hover:bg-white/10 hover:text-white transition"
             >
               <Settings size={20} />
               Settings
@@ -402,7 +449,9 @@ useEffect(() => {
 
                       <div className="min-w-0">
                         <p className="font-semibold truncate">
-                          {loadingUser ? "Loading..." : user?.full_name || "Administrator"}
+                          {loadingUser
+                            ? "Loading..."
+                            : user?.full_name || "Administrator"}
                         </p>
 
                         <p className="text-xs text-gray-300">
@@ -489,6 +538,7 @@ useEffect(() => {
           {/* Statistics Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
 
+            {/* Total Users */}
             <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
               <div className="w-12 h-12 bg-teal-50 rounded-lg flex items-center justify-center">
                 <Users className="text-teal-700" size={24} />
@@ -499,10 +549,13 @@ useEffect(() => {
               </p>
 
               <h3 className="text-3xl font-bold text-[#172554] mt-1">
-                --
+                {loadingAnalytics
+                  ? "..."
+                  : formatCount(analytics?.total_users)}
               </h3>
             </div>
 
+            {/* Total Jobs */}
             <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
               <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center">
                 <BriefcaseBusiness className="text-blue-700" size={24} />
@@ -513,10 +566,13 @@ useEffect(() => {
               </p>
 
               <h3 className="text-3xl font-bold text-[#172554] mt-1">
-                --
+                {loadingAnalytics
+                  ? "..."
+                  : formatCount(analytics?.total_jobs)}
               </h3>
             </div>
 
+            {/* Total Recruiters */}
             <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
               <div className="w-12 h-12 bg-purple-50 rounded-lg flex items-center justify-center">
                 <UserCheck className="text-purple-700" size={24} />
@@ -527,7 +583,9 @@ useEffect(() => {
               </p>
 
               <h3 className="text-3xl font-bold text-[#172554] mt-1">
-                --
+                {loadingAnalytics
+                  ? "..."
+                  : formatCount(analytics?.total_recruiters)}
               </h3>
             </div>
 
@@ -536,13 +594,49 @@ useEffect(() => {
           {/* Platform Overview */}
           <div className="mt-8 bg-white rounded-xl border border-gray-100 shadow-sm p-6">
 
-            <h2 className="text-xl font-bold text-[#172554]">
-              Platform Overview
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-4">
 
-            <p className="text-gray-500 mt-2">
-              Monitor registered users and platform activities.
-            </p>
+              <div>
+                <h2 className="text-xl font-bold text-[#172554]">
+                  Platform Overview
+                </h2>
+
+                <p className="text-gray-500 mt-2">
+                  Monitor registered users and platform activities.
+                </p>
+              </div>
+
+              <button
+                onClick={fetchDashboardAnalytics}
+                disabled={loadingAnalytics}
+                className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-gray-200 text-[#172554] text-sm font-medium hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                <RefreshCw
+                  size={16}
+                  className={loadingAnalytics ? "animate-spin" : ""}
+                />
+                {loadingAnalytics ? "Refreshing..." : "Refresh Stats"}
+              </button>
+
+            </div>
+
+            {/* Analytics Error */}
+            {analyticsError && (
+              <div className="mt-5 p-4 rounded-lg bg-red-50 border border-red-100">
+
+                <p className="text-sm text-red-700">
+                  {analyticsError}
+                </p>
+
+                <button
+                  onClick={fetchDashboardAnalytics}
+                  className="mt-2 text-sm font-semibold text-red-700 hover:text-red-900 underline"
+                >
+                  Try Again
+                </button>
+
+              </div>
+            )}
 
             <div className="mt-6 bg-[#F0FDFA] rounded-lg p-8 text-center">
 
@@ -553,8 +647,16 @@ useEffect(() => {
               </h3>
 
               <p className="text-sm text-gray-500 mt-2">
-                User and platform statistics will appear here.
+                View detailed platform statistics and analytics.
               </p>
+
+              <Link
+                to="/admin/analytics"
+                className="inline-flex items-center gap-2 mt-5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition"
+              >
+                <ChartNoAxesCombined size={17} />
+                View Platform Analytics
+              </Link>
 
             </div>
 

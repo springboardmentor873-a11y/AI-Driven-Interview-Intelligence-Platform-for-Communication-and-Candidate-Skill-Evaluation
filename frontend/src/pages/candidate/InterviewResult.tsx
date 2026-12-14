@@ -21,9 +21,9 @@ import type {
   GenerateInterviewQuestionsResponse,
   InterviewEvaluationResponse,
 
-} from "../api/interview";
+} from "../../api/interview";
 
-import { evaluateInterviewAnswers, getInterviewSession } from "../api/interview";
+import { evaluateInterviewAnswers, getInterviewSession } from "../../api/interview";
 
 interface InterviewResultState {
   interview: GenerateInterviewQuestionsResponse;

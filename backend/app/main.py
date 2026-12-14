@@ -25,6 +25,10 @@ from app.routes.interview_ai_routes import router as interview_ai_router
 from app.routes.jobs_routes import router as jobs_router
 from app.routes.interview_sessions_routes import router as interview_sessions_router
 from app.routes.applications_routes import router as applications_router
+from app.routes.users import router as users_router
+from app.routes.admin_recruiters import router as admin_recruiters_router
+from app.routes.admin_activity_routes import router as admin_activity_router
+from app.routes.admin_analytics_routes import router as admin_analytics_router
 
 
 app = FastAPI(
@@ -62,7 +66,10 @@ app.include_router(interview_ai_router)
 app.include_router(jobs_router)
 app.include_router(interview_sessions_router)
 app.include_router(applications_router)
-
+app.include_router(users_router)
+app.include_router(admin_recruiters_router)
+app.include_router(admin_activity_router)
+app.include_router(admin_analytics_router)
 
 @app.get("/models-check")
 def models_check():

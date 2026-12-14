@@ -6,41 +6,47 @@ import {
   Navigate,
 } from "react-router-dom";
 
-import Login from "./pages/Login";
-import Register from "./pages/Register";
+import Login from "./pages/auth/Login";
+import Register from "./pages/auth/Register";
 
-import CandidateDashboard from "./pages/CandidateDashboard";
-import RecruiterDashboard from "./pages/RecruiterDashboard";
-import AdminDashboard from "./pages/AdminDashboard";
+import CandidateDashboard from "./pages/candidate/CandidateDashboard";
+import RecruiterDashboard from "./pages/recruiter/RecruiterDashboard";
+import AdminDashboard from "./pages/admin/AdminDashboard";
+
+import UserManagement from "./pages/admin/UserManagement";
+import RecruiterOverview from "./pages/admin/RecruiterOverview";
+import PlatformActivity from "./pages/admin/PlatformActivity";
+import PlatformAnalytics from "./pages/admin/PlatformAnalytics";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import PublicRoute from "./components/PublicRoute";
 
-import MyResume from "./pages/MyResume";
-import MyProfile from "./pages/MyProfile";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import Settings from "./pages/Settings";
+import MyResume from "./pages/candidate/MyResume";
+import MyProfile from "./pages/shared/MyProfile";
+import ForgotPassword from "./pages/auth/ForgotPassword";
+import ResetPassword from "./pages/auth/ResetPassword";
+import Settings from "./pages/shared/Settings";
 
 // Interview Pages
-import InterviewSetup from "./pages/InterviewSetup";
-import InterviewRoom from "./pages/InterviewRoom";
-import InterviewResult from "./pages/InterviewResult";
-import PostJob from "./pages/PostJob";
-import InterviewHistory from "./pages/InterviewHistory";
-import SkillAssessment from "./pages/SkillAssessment";
-import RecruiterInterviewReport from "./pages/RecruiterInterviewReport";
-import RecruiterCandidates from "./pages/RecruiterCandidates";
-import RecruiterJobs from "./pages/RecruiterJobs";
-import CandidateApplications from "./pages/CandidateApplications";
-import RecruiterApplications from "./pages/RecruiterApplications";
+import InterviewSetup from "./pages/candidate/InterviewSetup";
+import InterviewRoom from "./pages/candidate/InterviewRoom";
+import InterviewResult from "./pages/candidate/InterviewResult";
+import InterviewHistory from "./pages/candidate/InterviewHistory";
+import SkillAssessment from "./pages/candidate/SkillAssessment";
+
+import PostJob from "./pages/recruiter/PostJob";
+import RecruiterInterviewReport from "./pages/recruiter/RecruiterInterviewReport";
+import RecruiterCandidates from "./pages/recruiter/RecruiterCandidates";
+import RecruiterJobs from "./pages/recruiter/RecruiterJobs";
+import CandidateApplications from "./pages/candidate/CandidateApplications";
+import RecruiterApplications from "./pages/recruiter/RecruiterApplications";
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
 
-        {/* Public Routes - Only for logged-out users */}
+        {/* Public Routes */}
         <Route
           path="/login"
           element={
@@ -135,6 +141,7 @@ function App() {
           }
         />
 
+        {/* Candidate Skill Assessment */}
         <Route
           path="/candidate/skill-assessment"
           element={
@@ -144,23 +151,25 @@ function App() {
           }
         />
 
+        {/* Candidate Applications */}
         <Route
-  path="/candidate/applications"
-  element={
-    <ProtectedRoute allowedRoles={["candidate"]}>
-      <CandidateApplications />
-    </ProtectedRoute>
-  }
-/>
+          path="/candidate/applications"
+          element={
+            <ProtectedRoute allowedRoles={["candidate"]}>
+              <CandidateApplications />
+            </ProtectedRoute>
+          }
+        />
 
-<Route
-  path="/recruiter/applications"
-  element={
-    <ProtectedRoute allowedRoles={["recruiter"]}>
-      <RecruiterApplications />
-    </ProtectedRoute>
-  }
-/>
+        {/* Recruiter Applications */}
+        <Route
+          path="/recruiter/applications"
+          element={
+            <ProtectedRoute allowedRoles={["recruiter"]}>
+              <RecruiterApplications />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Recruiter Dashboard */}
         <Route
@@ -192,7 +201,7 @@ function App() {
           }
         />
 
-        {/* Recruiter - Post a Job */}
+        {/* Recruiter - Post Job */}
         <Route
           path="/recruiter/jobs/post"
           element={
@@ -218,6 +227,46 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
               <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin User Management */}
+        <Route
+          path="/admin/users"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <UserManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin Recruiter Overview */}
+        <Route
+          path="/admin/recruiters"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <RecruiterOverview />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin Platform Activity */}
+        <Route
+          path="/admin/activity"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <PlatformActivity />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Admin Platform Analytics */}
+        <Route
+          path="/admin/analytics"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <PlatformAnalytics />
             </ProtectedRoute>
           }
         />

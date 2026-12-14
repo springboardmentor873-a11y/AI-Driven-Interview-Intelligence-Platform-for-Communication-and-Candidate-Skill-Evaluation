@@ -9,7 +9,7 @@ import {
   EyeOff,
   BrainCircuit,
 } from "lucide-react";
-import { registerUser } from "../api/auth";
+import { registerUser } from "../../api/auth";
 
 function Register() {
   const navigate = useNavigate();
