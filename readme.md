@@ -1,126 +1,237 @@
-# SmartHire AI
+# SmartHire AI — AI-Driven Interview Intelligence Platform
 
-SmartHire AI is an AI-powered mock interview and candidate assessment platform that helps candidates practise interviews tailored to their skills, projects, and target roles, then review feedback on their performance.
+SmartHire AI is an AI-powered mock interview and candidate assessment platform. It helps candidates practise role-specific interviews and receive structured feedback, while giving authorized recruiters access to candidate assessment information.
 
-## Features
+This README summarizes the project across all three completed milestones. **Milestones 1 and 2 are documented briefly; Milestone 3 is described in detail and includes the latest application screenshots.**
 
-- **User authentication and role-based workspaces** for candidates, recruiters, and .
-- **Resume upload and analysis** to identify skills, projects, and experience that can inform interview practice.
-- **Personalized mock interviews** with configurable role, interview track, difficulty, and question count.
-- **Answer review and evaluation** with an assessment summary, competency feedback, strengths, improvement areas, and preparation recommendations.
-- **Interview history and performance views** to revisit completed practice sessions.
+---
 
-## Milestones
+## Project Milestones
 
-### Milestone 1 — Authentication and Platform Foundation
-Implemented the foundational application structure, account authentication, role-specific access, backend APIs, and database integration. This milestone established the Candidate, Recruiter, and Admin workspaces and the platform's core data persistence.
+### Milestone 1 — Platform Foundation
 
-### Milestone 2 — Candidate Interview and Assessment Workflow
-Implemented the candidate-facing workflow for resume upload and analysis, personalized interview generation, saving interview responses, submission, evaluation, and viewing assessment feedback and interview history.
+Milestone 1 established the core application and backend foundation.
 
-## Candidate Workflow
+Key capabilities:
+- User registration and login.
+- Authentication using JWT-based access and refresh-token flows.
+- Role-based access control for candidates, recruiters, and administrators.
+- User and role management.
+- PostgreSQL database integration and schema migrations.
+- Initial frontend/backend application structure and Docker-based development environment.
 
-1. Upload a resume and review the extracted skills and profile analysis.
-2. Select a target role, interview track, difficulty, and number of questions.
-3. Start the mock interview and save responses as you progress.
-4. Review your responses before submitting.
-5. View your assessment report and recommendations after evaluation.
+**Outcome:** A secure foundation on which the interview and assessment workflows could be built.
 
-## Screenshots
+### Milestone 2 — Resume Intelligence & AI Interview Workflow
 
-### Resume Upload
-Upload a resume to begin personalization.
+Milestone 2 introduced the candidate-facing interview experience.
 
-![Resume upload](images/resume-upload-empty.png)
+Key capabilities:
+- Resume upload and parsing for PDF/DOCX files, with structured skill extraction.
+- AI-generated, role-specific interview questions using candidate resume and selected interview track/difficulty.
+- Interview session creation, question navigation, timers, and answer persistence.
+- Candidate dashboard, interview history, and assessment report.
+- AI evaluation of submitted answers, including question-level scores, strengths, improvement suggestions, and benchmark answers.
+- Recruiter candidate directory and administrative views.
 
-### Resume Analysis
-Review the resume's extracted skills and profile analysis, then proceed to interview practice.
+**Outcome:** Candidates could upload a resume, practise a personalized interview, submit responses, and receive an AI-generated assessment.
 
-![Resume analysis](images/resume-analysis.png)
+---
 
-### Interview Setup
-Choose the target job role, interview type, difficulty, and number of questions.
+# Milestone 3 — Speech Analysis & AI Monitoring
 
-![Interview setup](images/interview-setup.png)
+<badge color="success">Implemented and integration-tested</badge>
 
-### Mock Interview
-Answer questions, track progress, and save responses during the session.
+## Objective
 
-![Mock interview](images/interview-session.png)
+Milestone 3 extends the Milestone 2 interview workflow by analysing not only **what a candidate answers**, but also selected indicators of **how the candidate communicates**.
 
-### Assessment Report
-Review the completed assessment and personalized feedback.
+It adds speech-to-text processing, filler-word and speaking-pace analysis, webcam-based visual observations, consent and revocation controls, and a transparent four-pillar scoring engine. The resulting information is integrated into the candidate assessment report and recruiter candidate view.
 
-![Assessment report](images/assessment-report.png)
+## Major Features Implemented
 
-## Tech Stack
+### 1. Speech-to-text and communication analysis
 
-- **Frontend:** React, Vite
-- **Backend:** FastAPI, Python
-- **Database:** PostgreSQL
-- **Database migrations:** Alembic
-- **Authentication:** JWT-based authentication
-- **AI-powered question generation and evaluation:** Integrated AI service
+- Captures audio separately for each interview question using the browser's `MediaRecorder` API.
+- Uploads the recorded audio to the FastAPI backend for validation and transcription through the Gemini service.
+- Detects filler words such as “uh” and “um”, with contextual handling for legitimate uses of words such as “like”.
+- Calculates speaking pace in words per minute when the recording duration is sufficient.
+- Generates communication observations using the AI service, with a deterministic fallback when AI analysis is unavailable.
+- Reports pronunciation analysis as unavailable rather than inventing phoneme-level measurements that the implementation does not provide.
 
-## Requirements
+### 2. Webcam-based visual presentation observations
 
-- Git
-- Docker Desktop
-- Node.js and npm
+- Samples webcam frames at a controlled three-second interval after the candidate grants monitoring consent.
+- Uses MediaPipe Face Landmarker and OpenCV for face and frame analysis.
+- Checks face visibility, multiple faces, camera obstruction, poor lighting, and valid observation frames.
+- Estimates eye-contact/gaze alignment using facial landmarks and head-pose-tolerant geometry.
+- Reports observable facial-presentation categories, such as attentive/neutral, smiling/engaged, focused brow movement, active speaking, and looking away.
+- Uses an unavailable/degraded state when there are insufficient valid observations or when the fallback engine cannot support a metric.
 
-## Run Locally
+**Interpretation and fairness note:** These are limited visual observations, not reliable measurements of a person's internal emotional state. The platform does not infer honesty, personality, or psychological condition from facial appearance.
 
-### 1. Clone the repository
+### 3. Explicit consent, written-only mode, and revocation
 
-```bash
-git clone <repository-url>
-cd AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation
-```
+- Before audio/video monitoring, the candidate is shown an explicit consent choice.
+- Candidates can continue in written-only mode without granting microphone or camera access.
+- Candidates can revoke monitoring consent during an interview.
+- Revocation stops active recording, webcam sampling, pending media uploads, and media tracks.
+- Written responses remain available and usable if monitoring is declined or revoked.
+- Completed sessions reject further monitoring uploads.
 
-### 2. Start the backend and database
+### 4. Separate typed answers and spoken transcripts
 
-```bash
-cd backend
-docker compose up -d db api
-```
+- Manually typed answers and audio transcripts are stored as separate response fields.
+- Each transcript is associated with its corresponding interview question.
+- Transcription never overwrites the candidate's typed answer.
+- The assessment report displays typed and spoken responses separately.
+- The scoring workflow avoids evaluating the same response twice simply because it exists in both forms.
 
-Check that the backend is running:
+### 5. Four-pillar weighted scoring engine
 
-```bash
-curl -s http://127.0.0.1:8000/api/v1/health
-```
+The Milestone 3 scoring engine retains the Milestone 2 question-level evaluation and introduces the project's four-pillar weighted assessment.
 
-### 3. Start the frontend
+| Assessment pillar | Nominal weight | Assessment focus |
+|---|---:|---|
+| Communication | **30%** | Clarity, speaking pace, filler-word indicators, and communication quality |
+| Confidence | **25%** | Available observable delivery and visual-presentation indicators |
+| Technical Relevance | **30%** | Technical correctness, relevance, depth, and problem-solving in interview answers |
+| Professionalism | **15%** | Professional communication and response organization |
+| **Total** | **100%** | |
 
-Open a **new terminal** at the repository root:
+The scoring engine follows these rules:
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+- Unavailable measurements are represented as unavailable, not silently assigned a score of zero.
+- If a pillar is unavailable, the report identifies the assessment as incomplete.
+- The report discloses nominal weights, effective weights, available-weight coverage, and the calculation method.
+- Complete and incomplete assessments are visually distinguishable.
+- The existing rubric is retained:
+  - 90–100: Excellent
+  - 75–89: Good
+  - 60–74: Average
+  - 40–59: Needs Improvement
+  - Below 40: Poor
 
-Open the application at **http://localhost:5173**.
+**Example:** If Confidence (25%) is unavailable, the available nominal weight is 75%. The remaining weights are renormalized to Communication 40%, Technical Relevance 40%, and Professionalism 20%. The report discloses 75% coverage and identifies the result as an incomplete assessment.
 
-## Stop the Application
+### 6. Candidate assessment report
 
-From the `backend` directory:
+The report now brings together the Milestone 2 evaluation and Milestone 3 monitoring metrics:
 
-```bash
-docker compose down
-```
+- Overall score, rating label, and assessment-completeness status.
+- Four-pillar scores with nominal and effective weights.
+- Available-weight coverage and calculation-method disclosure.
+- Speech pace, filler count/rate, filler breakdown, and communication observations.
+- Face visibility, estimated eye-contact alignment, valid-frame counts, and observable presentation categories.
+- Explicit unavailable states for unsupported or insufficiently measured metrics.
+- Question-by-question scores, strengths, improvement suggestions, and benchmark answers.
+- Separate typed-answer and spoken-transcript previews.
+- Print-friendly report and text-summary export.
+- Personalized preparation topics and actionable next steps.
 
-## Repository Structure
+### 7. Recruiter candidate assessment view
 
-```text
-.
-├── backend/       # FastAPI backend and Docker configuration
-├── frontend/      # React frontend
-└── README.md
-```
+The recruiter candidate-inspection view surfaces the relevant assessment information under the existing recruiter role permissions:
 
-## Notes
+- Four-pillar scores and assessment completeness.
+- Speech and visual observation summaries.
+- Typed and spoken response previews.
+- Unavailable states and technical-observation disclaimer.
 
-- Start Docker Desktop before running the backend containers.
-- The frontend and backend run separately; keep both running while using the application.
-- Configuration secrets should be kept out of version control.
+Recruiters are not given access to raw audio recordings or webcam frames through this view.
+
+## Milestone 3 Architecture and Technology
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite, Tailwind CSS |
+| Browser audio capture | MediaRecorder API |
+| Backend API | Python, FastAPI |
+| Database | PostgreSQL 16 |
+| Speech transcription and AI analysis | Google Gemini API |
+| Computer vision | MediaPipe, OpenCV |
+| Persistence and migrations | SQLAlchemy, Alembic |
+| Runtime environment | Docker Compose |
+| Backend tests | Pytest |
+| Frontend tests | Vitest, Testing Library |
+
+### Backend components added or extended
+
+- `backend/app/candidate/speech_service.py` — audio validation, filler detection, speaking pace, and speech metric aggregation.
+- `backend/app/candidate/vision_service.py` — frame checks, face observations, gaze/eye-contact estimation, and observable presentation categories.
+- `backend/app/candidate/scoring_engine.py` — canonical response construction and four-pillar weighted scoring.
+- `backend/app/ai/gemini.py` — asynchronous audio transcription and communication analysis.
+- `backend/app/candidate/router.py` and `repository.py` — consent, revocation, audio upload, video-frame analysis, and submission/evaluation integration.
+- Alembic migration `d6a9f3e14567` — monitoring consent and metrics persistence fields.
+
+### Main monitoring API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/v1/candidate/interviews/{interview_id}/consent` | Grant or revoke monitoring consent |
+| POST | `/api/v1/candidate/interviews/{interview_id}/audio` | Upload and analyse one question's audio |
+| POST | `/api/v1/candidate/interviews/{interview_id}/video-frames` | Analyse a sampled webcam frame |
+| POST | `/api/v1/candidate/interviews/{interview_id}/submit` | Submit and evaluate the interview |
+| POST | `/api/v1/candidate/interviews/{interview_id}/evaluate` | Trigger or retry evaluation |
+
+---
+
+## Milestone 3 — Application Screenshots
+
+The following screenshots are stored in this repository and render directly in GitHub. A mentor can review the implemented output without starting the frontend or backend locally.
+
+### 1. Overall interview assessment
+
+Shows the completed assessment, overall rating, assessment summary, and four-pillar weighted scores.
+
+![SmartHire AI overall assessment and four-pillar scores](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m31.jpeg)
+
+### 2. Speech and visual-presentation insights
+
+Shows speaking pace, filler-word count/rate, pronunciation availability, face visibility, estimated eye-contact alignment, valid observation frames, and observable presentation categories.
+
+![SmartHire AI speech and visual presentation insights](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m32.jpeg)
+
+### 3. Question-by-question assessment
+
+Shows an individual question, its score, the candidate's spoken transcript, strengths, improvement suggestions, and benchmark answer. Typed and spoken responses are displayed separately.
+
+![SmartHire AI question-by-question assessment](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m33.jpeg)
+
+### 4. Personalized preparation roadmap
+
+Shows recommended study topics and actionable next steps derived from the assessment.
+
+![SmartHire AI personalized preparation roadmap](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m34.jpeg)
+
+---
+
+## Milestone 3 Verification Results
+
+The implementation and verification report recorded these results after the final integration changes:
+
+| Verification | Reported result |
+|---|---:|
+| Full backend test suite | **321 passed** |
+| Full frontend test suite | **14 passed** |
+| Frontend production build | **Passed** — 1,659 modules transformed |
+| Docker API | Rebuilt; container reported healthy |
+| PostgreSQL | PostgreSQL 16 container reported healthy |
+| Alembic migration | `d6a9f3e14567` reported as head |
+| MediaPipe runtime | `FaceLandmarker` initialization verified inside the API container |
+| Live browser integration | Headless Chrome exercised consent, capture/upload transport, revocation, submission, and report persistence |
+| Raw media retention audit | No raw audio or webcam frames found in the audited upload directory |
+
+### Validation boundaries
+
+The live browser integration used Chromium's synthetic media devices. This verified browser capture, encoding, API transport, revocation, and persistence paths, but synthetic media does **not** establish natural-English transcription quality or successful face/eye-contact detection on a real person. Those should be manually validated using a real microphone and webcam.
+
+The recruiter view was covered by frontend tests and API authorization checks; a separate full interactive recruiter browser session was not part of the reported live run.
+
+---
+
+## Milestone 4 — Next Focus
+
+Milestone 4 will build on the completed interview and assessment workflow, focusing on platform analytics, performance visualizations, reporting/notifications, final testing and validation, and deployment.
+
+
