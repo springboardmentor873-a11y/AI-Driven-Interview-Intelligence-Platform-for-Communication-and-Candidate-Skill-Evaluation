@@ -9,6 +9,7 @@ import {
 import userEvent from "@testing-library/user-event";
 
 import App from "./App.jsx";
+import { requestJson, uploadJsonWithProgress } from "./services/api.js";
 
 let apiState;
 let xhrControl;
@@ -1371,5 +1372,202 @@ describe("candidate milestone two workflow", () => {
     } finally {
       delete window.google;
     }
+  });
+
+  it("refreshes an expired access token and retries resume upload once with progress preserved", async () => {
+    const user = userEvent.setup();
+    await signIn(user);
+    await user.click(screen.getByRole("link", { name: "My resume" }));
+
+    let refreshCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, options = {}) => {
+        const path = new URL(url).pathname.replace(/^\/api/, "");
+        if (path === "/auth/token/refresh/") {
+          refreshCalls += 1;
+          return jsonResponse({ access: "refreshed-upload-token" });
+        }
+        return apiFetch(url, options);
+      }),
+    );
+
+    const file = new File(["%PDF-1.4\n"], "resume.pdf", {
+      type: "application/pdf",
+    });
+    await user.upload(screen.getByLabelText("Choose a PDF file"), file);
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+
+    const firstRequest = xhrControl.request;
+    expect(firstRequest.headers.Authorization).toBe("Bearer access-token");
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "value",
+      "50",
+    );
+
+    await act(async () => {
+      firstRequest.complete(401, {
+        detail: "Given token not valid for any token type",
+      });
+    });
+
+    await waitFor(() => expect(refreshCalls).toBe(1));
+    await waitFor(() =>
+      expect(xhrControl.request).not.toBe(firstRequest),
+    );
+    const retryRequest = xhrControl.request;
+    expect(retryRequest.headers.Authorization).toBe(
+      "Bearer refreshed-upload-token",
+    );
+
+    const uploadedResume = makeResume({ id: 22, original_filename: "resume.pdf" });
+    apiState.resume = uploadedResume;
+    apiState.resumes = [uploadedResume];
+    await act(async () => {
+      retryRequest.complete(201, uploadedResume);
+    });
+
+    expect(
+      await screen.findByText("Resume uploaded successfully."),
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem("smarthire.access")).toBe(
+      "refreshed-upload-token",
+    );
+  });
+
+  it("handles refresh failure during resume upload without retrying infinitely", async () => {
+    const user = userEvent.setup();
+    await signIn(user);
+    await user.click(screen.getByRole("link", { name: "My resume" }));
+
+    let refreshCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, options = {}) => {
+        const path = new URL(url).pathname.replace(/^\/api/, "");
+        if (path === "/auth/token/refresh/") {
+          refreshCalls += 1;
+          return jsonResponse({ detail: "Token is invalid or expired" }, 401);
+        }
+        return apiFetch(url, options);
+      }),
+    );
+
+    const file = new File(["%PDF-1.4\n"], "resume.pdf", {
+      type: "application/pdf",
+    });
+    await user.upload(screen.getByLabelText("Choose a PDF file"), file);
+    await user.click(screen.getByRole("button", { name: "Upload PDF" }));
+
+    const firstRequest = xhrControl.request;
+    await act(async () => {
+      firstRequest.complete(401, {
+        detail: "Given token not valid for any token type",
+      });
+    });
+
+    await waitFor(() => expect(refreshCalls).toBe(1));
+    expect(
+      await screen.findByText("Your session expired. Please sign in again."),
+    ).toBeInTheDocument();
+    expect(xhrControl.request).toBe(firstRequest);
+    expect(sessionStorage.getItem("smarthire.access")).toBeNull();
+    expect(sessionStorage.getItem("smarthire.refresh")).toBeNull();
+  });
+
+  it("deduplicates concurrent refresh requests across uploadJsonWithProgress and requestJson", async () => {
+    sessionStorage.setItem("smarthire.access", "expired-token");
+    sessionStorage.setItem("smarthire.refresh", "valid-refresh");
+
+    let refreshCalls = 0;
+    let profileCalls = 0;
+    let resolveRefresh;
+    const refreshDeferred = new Promise((resolve) => {
+      resolveRefresh = resolve;
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const path = new URL(url).pathname.replace(/^\/api/, "");
+        if (path === "/auth/token/refresh/") {
+          refreshCalls += 1;
+          return refreshDeferred;
+        }
+        if (path === "/auth/profile/") {
+          profileCalls += 1;
+          if (profileCalls === 1) {
+            return jsonResponse({ detail: "Token expired" }, 401);
+          }
+          return jsonResponse(profile);
+        }
+        return jsonResponse({ detail: "Unexpected" }, 404);
+      }),
+    );
+
+    const progressValues = [];
+    const form = new FormData();
+    form.append("file", new File(["%PDF-1.4\n"], "resume.pdf", { type: "application/pdf" }));
+
+    const uploadPromise = uploadJsonWithProgress("/auth/resumes/", {
+      token: "expired-token",
+      body: form,
+      onProgress: (pct) => progressValues.push(pct),
+    });
+    const uploadFirstXhr = xhrControl.request;
+
+    const fetchPromise = requestJson("/auth/profile/", {
+      token: "expired-token",
+    });
+
+    uploadFirstXhr.complete(401, { detail: "Token expired" });
+
+    await waitFor(() => expect(refreshCalls).toBe(1));
+    resolveRefresh(jsonResponse({ access: "shared-refreshed-token" }));
+
+    await waitFor(() => expect(xhrControl.request).not.toBe(uploadFirstXhr));
+    const uploadRetryXhr = xhrControl.request;
+    expect(uploadRetryXhr.headers.Authorization).toBe(
+      "Bearer shared-refreshed-token",
+    );
+    uploadRetryXhr.complete(201, { id: 99, original_filename: "resume.pdf" });
+
+    const [uploadResult, profileResult] = await Promise.all([
+      uploadPromise,
+      fetchPromise,
+    ]);
+
+    expect(refreshCalls).toBe(1);
+    expect(uploadResult.id).toBe(99);
+    expect(profileResult.username).toBe("candidate");
+    expect(progressValues).toContain(50);
+    expect(progressValues.at(-1)).toBe(100);
+  });
+
+  it("allows setting a custom number of questions starting from 1", async () => {
+    const user = userEvent.setup();
+    apiState.resume = makeResume({
+      id: 21,
+      extracted_skills: ["Python"],
+      skills_extracted_at: "2026-11-20T12:00:00Z",
+    });
+    apiState.resumes = [apiState.resume];
+    await signIn(user);
+    await user.click(screen.getByRole("link", { name: "Practice interviews" }));
+
+    await user.selectOptions(screen.getByLabelText("Resume"), "21");
+    const customInput = screen.getByLabelText("Or enter custom count (1–10)");
+    await user.clear(customInput);
+    await user.type(customInput, "1");
+    expect(customInput).toHaveValue(1);
+
+    await user.click(
+      screen.getByRole("button", { name: "Generate interview" }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Start interview" }),
+    ).toBeInTheDocument();
+    expect(apiState.generatePayload.total_questions).toBe(1);
   });
 });

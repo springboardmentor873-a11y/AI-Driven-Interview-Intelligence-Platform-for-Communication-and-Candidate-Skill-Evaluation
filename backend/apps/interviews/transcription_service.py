@@ -281,3 +281,55 @@ def transcribe_interview_recording(
             ]
         )
         return transcript
+
+
+from celery import shared_task
+from django.db import transaction
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=10)
+def run_transcription_task(
+    self,
+    interview_id: int,
+    answer_id: int | None = None,
+    ai_consent: bool = False,
+    preserve_answer_text: bool = False,
+):
+    from .models import Answer, Interview, TaskStatus
+
+    task_record = TaskStatus.objects.filter(task_id=self.request.id).first()
+    if task_record:
+        task_record.status = TaskStatus.State.PROCESSING
+        task_record.save(update_fields=["status", "updated_at"])
+
+    try:
+        interview = Interview.objects.get(pk=interview_id)
+        answer = (
+            Answer.objects.filter(pk=answer_id, question__interview=interview).first()
+            if answer_id is not None
+            else None
+        )
+        transcript = transcribe_interview_recording(
+            interview=interview,
+            answer=answer,
+            ai_consent=ai_consent,
+            preserve_answer_text=preserve_answer_text,
+        )
+        with transaction.atomic():
+            if task_record:
+                task_record.status = (
+                    TaskStatus.State.FAILED
+                    if transcript.status == InterviewTranscript.Status.FAILED
+                    else TaskStatus.State.COMPLETED
+                )
+                task_record.error_message = transcript.error_message or ""
+                task_record.save(update_fields=["status", "error_message", "updated_at"])
+        return {"transcript_id": transcript.pk, "status": transcript.status}
+    except Exception as exc:
+        if task_record:
+            task_record.status = TaskStatus.State.FAILED
+            task_record.error_message = str(exc)
+            task_record.save(update_fields=["status", "error_message", "updated_at"])
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc)
+        raise

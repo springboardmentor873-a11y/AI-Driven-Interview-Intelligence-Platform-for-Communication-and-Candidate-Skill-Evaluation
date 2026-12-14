@@ -462,6 +462,44 @@ class InterviewRecordingChunkView(APIView):
         if content_type not in _RECORDING_EXTENSIONS:
             raise ValidationError({"recording": "Unsupported recording media type."})
 
+        extension = _RECORDING_EXTENSIONS[content_type]
+        from .storage_service import is_s3_enabled, upload_s3_chunk
+
+        if is_s3_enabled():
+            s3_key = f"interviews/interview-{interview.pk}-{upload_id}{extension}"
+            chunk_bytes = b"".join(part for part in chunk.chunks())
+            try:
+                result = upload_s3_chunk(
+                    interview_id=interview.pk,
+                    upload_id=upload_id,
+                    s3_key=s3_key,
+                    content_type=content_type,
+                    chunk_index=chunk_index,
+                    total_chunks=total_chunks,
+                    chunk_bytes=chunk_bytes,
+                )
+            except ValueError as exc:
+                raise ValidationError({"chunk": str(exc)}) from exc
+
+            if not result["completed"]:
+                return Response(
+                    {
+                        "status": "chunk_received",
+                        "chunk_index": chunk_index,
+                        "total_chunks": total_chunks,
+                        "storage": "s3",
+                    },
+                    status=202,
+                )
+
+            old_recording = interview.recording
+            old_name = old_recording.name if old_recording else ""
+            interview.recording.name = result["key"]
+            interview.save(update_fields=["recording"])
+            if old_name and old_name != interview.recording.name:
+                old_recording.storage.delete(old_name)
+            return Response(InterviewSerializer(interview).data)
+
         chunk_dir = Path(tempfile.gettempdir()) / f"smarthire_chunks_{interview.pk}_{upload_id}"
         chunk_dir.mkdir(parents=True, exist_ok=True)
         chunk_path = chunk_dir / f"chunk_{chunk_index:04d}.part"
@@ -535,6 +573,21 @@ class InterviewRecordingDownloadView(APIView):
         )
         if not interview.recording:
             raise ValidationError("This interview has no recording.")
+
+        from django.http import HttpResponseRedirect
+        from .storage_service import generate_presigned_recording_url, is_s3_enabled
+
+        is_download = request.query_params.get("download") != "0"
+        if is_s3_enabled():
+            presigned_url = generate_presigned_recording_url(
+                interview.recording.name,
+                expires_in=900,
+                download=is_download,
+            )
+            if request.query_params.get("presigned") == "1":
+                return Response({"url": presigned_url, "expires_in": 900}, status=200)
+            return HttpResponseRedirect(presigned_url)
+
         filename = Path(interview.recording.name).name
         extension = Path(filename).suffix.lower()
         try:
@@ -834,18 +887,63 @@ class InterviewTranscriptView(APIView):
 
         ai_consent = request.data.get("ai_consent") is True
         preserve_answer_text = request.data.get("preserve_answer_text") is True
-        from .transcription_service import transcribe_interview_recording
+        if not interview.recording:
+            from .transcription_service import transcribe_interview_recording
 
-        transcript = transcribe_interview_recording(
+            transcript = transcribe_interview_recording(
+                interview=interview,
+                answer=answer,
+                ai_consent=ai_consent,
+                preserve_answer_text=preserve_answer_text,
+            )
+            return Response(
+                InterviewTranscriptSerializer(transcript).data,
+                status=200 if transcript.status == "COMPLETED" else 202,
+            )
+
+        import uuid
+        from django.conf import settings
+        from django.db import transaction
+        from .models import TaskStatus
+        from .transcription_service import run_transcription_task
+
+        task_id = str(uuid.uuid4())
+        TaskStatus.objects.create(
             interview=interview,
-            answer=answer,
-            ai_consent=ai_consent,
-            preserve_answer_text=preserve_answer_text,
+            task_id=task_id,
+            task_type=TaskStatus.TaskType.TRANSCRIPTION,
+            status=TaskStatus.State.PENDING,
         )
-        return Response(
-            InterviewTranscriptSerializer(transcript).data,
-            status=200 if transcript.status == "COMPLETED" else 202,
-        )
+
+        def _dispatch():
+            run_transcription_task.apply_async(
+                args=[
+                    interview.pk,
+                    answer.pk if answer else None,
+                    ai_consent,
+                    preserve_answer_text,
+                ],
+                task_id=task_id,
+            )
+
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+            _dispatch()
+        else:
+            transaction.on_commit(_dispatch)
+
+        latest_transcript = interview.transcripts.order_by("-updated_at", "-created_at").first()
+        payload = {
+            "task_id": task_id,
+            "task_type": TaskStatus.TaskType.TRANSCRIPTION,
+            "status": (
+                latest_transcript.status
+                if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False) and latest_transcript
+                else TaskStatus.State.PENDING
+            ),
+        }
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False) and latest_transcript:
+            payload.update(InterviewTranscriptSerializer(latest_transcript).data)
+        return Response(payload, status=202)
 
     def patch(self, request, pk):
         """Apply an edited transcript to a specific answer while preserving the original Whisper transcript."""
@@ -891,23 +989,117 @@ class VideoAnalysisView(APIView):
             pk=pk,
             candidate=request.user,
         )
-        ai_consent = request.data.get("ai_consent") is True
-        from .video_analysis_service import analyze_interview_video
+        if not interview.recording:
+            return Response({"detail": "No interview recording has been uploaded yet."}, status=400)
 
-        try:
-            metrics = analyze_interview_video(interview, ai_consent=ai_consent)
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=400)
-        except RuntimeError as exc:
-            return Response({"detail": str(exc)}, status=503)
+        ai_consent = request.data.get("ai_consent") is True
+        import uuid
+        from django.conf import settings
+        from django.db import transaction
+        from .models import TaskStatus
+        from .video_analysis_service import run_video_analysis_task
+
+        task_id = str(uuid.uuid4())
+        TaskStatus.objects.create(
+            interview=interview,
+            task_id=task_id,
+            task_type=TaskStatus.TaskType.VIDEO_ANALYSIS,
+            status=TaskStatus.State.PENDING,
+        )
+
+        def _dispatch():
+            run_video_analysis_task.apply_async(
+                args=[interview.pk, ai_consent],
+                task_id=task_id,
+            )
+
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+            _dispatch()
+        else:
+            transaction.on_commit(_dispatch)
+
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+            interview.refresh_from_db()
+            metrics = getattr(interview, "behavioral_metrics", None)
+            return Response(
+                {
+                    "task_id": task_id,
+                    "task_type": TaskStatus.TaskType.VIDEO_ANALYSIS,
+                    "status": TaskStatus.State.COMPLETED,
+                    "behavioral_metrics": (
+                        BehavioralMetricsSerializer(metrics).data if metrics else None
+                    ),
+                    "assessment": (
+                        InterviewAssessmentSerializer(interview.assessment).data
+                        if hasattr(interview, "assessment")
+                        else None
+                    ),
+                },
+                status=202,
+            )
 
         return Response(
             {
-                "behavioral_metrics": BehavioralMetricsSerializer(metrics).data,
-                "assessment": (
-                    InterviewAssessmentSerializer(interview.assessment).data
-                    if hasattr(interview, "assessment")
-                    else None
+                "task_id": task_id,
+                "task_type": TaskStatus.TaskType.VIDEO_ANALYSIS,
+                "status": TaskStatus.State.PENDING,
+            },
+            status=202,
+        )
+
+
+class InterviewProcessingStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        interview = get_object_or_404(Interview, pk=pk)
+        if request.user.role not in ("RECRUITER", "ADMIN") and interview.candidate_id != request.user.pk:
+            raise PermissionDenied("You do not have permission to view this interview status.")
+
+        from .models import TaskStatus
+
+        latest_transcription = (
+            interview.background_tasks
+            .filter(task_type=TaskStatus.TaskType.TRANSCRIPTION)
+            .first()
+        )
+        latest_video = (
+            interview.background_tasks
+            .filter(task_type=TaskStatus.TaskType.VIDEO_ANALYSIS)
+            .first()
+        )
+
+        def serialize_task(record):
+            if record is None:
+                return {"task_id": None, "status": "UNAVAILABLE", "error_message": ""}
+            return {
+                "task_id": record.task_id,
+                "status": record.status,
+                "error_message": record.error_message,
+                "updated_at": record.updated_at,
+            }
+
+        tasks = [t for t in (latest_transcription, latest_video) if t is not None]
+        if any(t.status == TaskStatus.State.FAILED for t in tasks):
+            overall_status = TaskStatus.State.FAILED
+        elif any(t.status == TaskStatus.State.PROCESSING for t in tasks):
+            overall_status = TaskStatus.State.PROCESSING
+        elif any(t.status == TaskStatus.State.PENDING for t in tasks):
+            overall_status = TaskStatus.State.PENDING
+        elif tasks and all(t.status == TaskStatus.State.COMPLETED for t in tasks):
+            overall_status = TaskStatus.State.COMPLETED
+        else:
+            overall_status = "IDLE"
+
+        return Response(
+            {
+                "interview_id": interview.pk,
+                "overall_status": overall_status,
+                "transcription": serialize_task(latest_transcription),
+                "video_analysis": serialize_task(latest_video),
+                "assessment_ready": (
+                    hasattr(interview, "assessment")
+                    and interview.assessment.overall_score is not None
                 ),
             },
             status=200,

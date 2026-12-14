@@ -413,3 +413,41 @@ class ActivityLog(models.Model):
 def delete_interview_recording(sender, instance, **kwargs):
     if instance.recording:
         instance.recording.delete(save=False)
+
+
+class TaskStatus(models.Model):
+    class State(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        PROCESSING = "PROCESSING", "Processing"
+        COMPLETED = "COMPLETED", "Completed"
+        FAILED = "FAILED", "Failed"
+
+    class TaskType(models.TextChoices):
+        TRANSCRIPTION = "TRANSCRIPTION", "Speech Transcription"
+        VIDEO_ANALYSIS = "VIDEO_ANALYSIS", "MediaPipe Video Analysis"
+
+    interview = models.ForeignKey(
+        Interview,
+        on_delete=models.CASCADE,
+        related_name="background_tasks",
+    )
+    task_id = models.CharField(max_length=255, unique=True, db_index=True)
+    task_type = models.CharField(max_length=24, choices=TaskType.choices)
+    status = models.CharField(
+        max_length=16,
+        choices=State.choices,
+        default=State.PENDING,
+        db_index=True,
+    )
+    error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["interview", "task_type", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.task_type} {self.task_id} ({self.status})"

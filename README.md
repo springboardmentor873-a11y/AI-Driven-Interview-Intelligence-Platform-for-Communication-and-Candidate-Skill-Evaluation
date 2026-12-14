@@ -1,103 +1,84 @@
-# SmartHire AI
+# SmartHire AI — AI-Driven Interview Intelligence Platform
 
-SmartHire AI is an interview-preparation platform. The current application
-provides candidate accounts, resume profile extraction, tailored interview
-practice, and consent-based answer feedback.
+SmartHire AI is a full-stack interview preparation and candidate evaluation platform built with **React (Vite)**, **Django REST Framework**, and **PostgreSQL**. It combines resume-tailored interview generation, multi-role workflows (Candidate, Recruiter, Admin), live browser audio/video recording, offline speech transcription, facial/gaze analysis, and weighted communication and skill assessment.
 
-## Current implementation
+---
 
-- **Frontend:** React and Vite single-page application.
-- **Backend:** Django REST Framework API.
-- **Database:** PostgreSQL, configured through environment variables.
-- **Authentication:** Candidate registration and JWT login, with profile access.
-- **Resumes:** Authenticated candidates can upload, list, download, and delete
-  structurally validated PDF resumes. Uploads are limited to 10 MB and show
-  transfer progress. Candidate name, email, and phone are extracted locally;
-  profile extraction is local if Gemini consent is declined. Candidates can
-  opt in to send resume text for Gemini extraction of skills, qualifications,
-  work experience, and projects. The extracted profile summary is saved with
-  the resume.
-- **Interviews:** Candidates can generate role-specific questions from their
-  resume skills, choose interview type and difficulty, start sessions, submit
-  answers, pause or resume sessions, abandon unfinished sessions, track elapsed
-  time, and review session progress. The browser interview room supports
-  optional camera and microphone preview plus session recording; recordings are
-  stored privately by the candidate and can be downloaded or deleted later.
-  Deleting a session permanently removes its questions, answers, and recording.
-  Declining Gemini consent uses local question templates and heuristic answer
-  feedback instead. Local question templates are tailored to technical, HR,
-  behavioral, and aptitude practice.
-- **AI provider:** The backend uses Google's `google-genai` SDK and Gemini
-  Developer API. Its API key is backend-only and never exposed to the frontend.
-  API responses identify whether Gemini or the deterministic local fallback
-  produced them.
-- **Speech transcription, spoken clarity & communication metrics (Milestone 3):**
-  Candidates can request speech-to-text transcription of uploaded interview
-  recordings via `POST /api/interviews/<id>/transcript/`. Local offline
-  transcription uses `faster-whisper` (`SPEECH_TRANSCRIPTION_PROVIDER=local`,
-  `WHISPER_MODEL=base`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8` by
-  default, downloading the configured CTranslate2 Whisper model on first local
-  use). External OpenAI Whisper (`SPEECH_TRANSCRIPTION_PROVIDER=openai` with
-  `OPENAI_API_KEY`) is never called unless the user passes `ai_consent: true`.
-  Completed local transcripts update the linked answer, compute a practice-only
-  spoken clarity / pronunciation indicator (`pronunciation_supported: true`
-  when Whisper word-level acoustic probabilities and CMUdict lexical coverage
-  are available), recompute deterministic communication metrics (word count,
-  filler words, grammar indicators, response completeness, and words per minute
-  from recorded duration), and refresh the weighted interview assessment and
-  feedback.
-- **Eye-gaze tracking & facial expression analysis (Milestone 3):**
-  - During the live session, opting into browser `FaceDetector` sampling tracks
-    approximate face presence, frame centering, multiple-face counts, and
-    low-lighting counts without storing raw video frames.
-  - On uploaded video recordings, `POST /api/interviews/<id>/analyze-video/`
-    runs local MediaPipe `FaceLandmarker` (478 landmarks + 52 ARKit blendshapes;
-    auto-downloads `face_landmarker.task` to `~/.cache/smarthire/` on first
-    use) to measure iris-landmark eye-gaze centering and coarse facial
-    expression distribution (`neutral`, `positive_smile`, `focused`,
-    `surprised_or_alert`, `tense_or_concerned`). All signals are labeled as
-    practice indicators only and are not definitive psychological or hiring
-    judgments.
+## Key Features Implemented (Up to Milestone 3)
 
-## Not implemented yet
+### 1. Authentication, RBAC & Multi-Role Portals
+- **Role-Based Access Control (RBAC):** Dedicated dashboards and protected routes for **Candidate**, **Recruiter**, and **Admin** accounts.
+- **JWT Authentication:** Registration, login (username or email), token refresh with automatic client-side retry/deduplication, and profile management (`GET`/`PATCH /api/auth/profile/`).
+- **Google OAuth2 (Optional):** Sign-in via Google Identity Services (`POST /api/auth/oauth/google/`) when `GOOGLE_OAUTH_CLIENT_ID` is configured.
 
-The following are project goals or out-of-scope features, not currently implemented:
+### 2. Resume Management & Profile Extraction
+- **PDF Upload & Validation:** Candidates can upload, list, download, and delete structurally validated PDF resumes (up to 10 MB) with real-time upload progress tracking.
+- **Profile Extraction:** Extracts contact info, skills, qualifications, work experience, certifications, and project summaries. Uses deterministic local parsing by default, or **Gemini Developer API** when the candidate explicitly grants AI consent.
 
-- Multi-candidate analytics dashboards, downloadable PDF reports, or automated hiring decisions.
+### 3. Tailored Interview Room & Session Controls
+- **Customizable Interview Setup:** Select resume, target role, interview type (`TECHNICAL`, `HR`, `BEHAVIORAL`, `APTITUDE`), difficulty (`Beginner` / `EASY`, `Intermediate` / `MEDIUM`, `Advanced` / `HARD`), technical domain, optional time limit, interview templates, and **custom number of questions (`1–10`)** via preset pills (`3`, `5`, `7`, `10`) or custom stepper/number input.
+- **Session Lifecycle:** Start, pause, resume, abandon, or delete interview sessions; track elapsed/remaining time; navigate between questions; and submit text or voice-transcribed answers (`SpeechRecognition` live dictation + editing).
+- **Audio/Video Recording:** Optional browser camera/microphone preview with chunked recording upload (up to 250 MB), private playback, download, and deletion.
 
-## Project structure
+### 4. Speech Transcription, Pronunciation & Communication Metrics (Milestone 3)
+- **Offline Speech-to-Text:** `POST /api/interviews/<id>/transcript/` transcribes uploaded interview recordings locally using `faster-whisper` (`SPEECH_TRANSCRIPTION_PROVIDER=local`, `WHISPER_MODEL=base`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8` by default). External OpenAI Whisper (`SPEECH_TRANSCRIPTION_PROVIDER=openai`) is never called unless `ai_consent: true` is provided.
+- **Spoken Clarity & Communication Analysis:** Updates the linked answer with the transcript, computes a practice-only spoken clarity/pronunciation indicator (using Whisper word-level acoustic probabilities and CMUdict lexical coverage), and recalculates deterministic communication metrics (word count, filler words, grammar indicators, response completeness, and words per minute from recorded duration).
+
+### 5. Eye-Gaze Tracking & Facial Expression Analysis (Milestone 3)
+- **Live Browser Framing:** Opt-in `FaceDetector` sampling during live sessions tracks approximate face presence, frame centering, multiple-face counts, and low-lighting counts without storing raw video frames.
+- **Post-Interview Video Analysis:** `POST /api/interviews/<id>/analyze-video/` runs local **MediaPipe `FaceLandmarker`** (478 landmarks + 52 ARKit blendshapes; auto-downloads `face_landmarker.task` to `~/.cache/smarthire/` on first use) to measure iris-landmark eye-gaze centering and coarse facial expression distribution (`neutral`, `positive_smile`, `focused`, `surprised_or_alert`, `tense_or_concerned`).
+- *Note: All behavioral and gaze metrics are labeled as practice indicators only and are not definitive psychological or hiring judgments.*
+
+### 6. Weighted Assessment, Analytics & Reporting (Milestone 3)
+- **Weighted Assessment Engine:** Computes overall scores using `0.30 × Communication + 0.25 × Confidence + 0.30 × Technical + 0.15 × Professionalism` (`GET /api/interviews/<id>/assessment/`) along with pipeline stage status (`GET /api/interviews/<id>/status/`).
+- **Candidate Analytics & Notifications:** Score trends and breakdown via `GET /api/interviews/analytics/`, plus in-app notifications (`/api/interviews/notifications/`, optional SMTP via `EMAIL_HOST`).
+- **Downloadable Reports:** Export interview evaluation reports as HTML or JSON (`GET /api/interviews/<id>/report/?format=json`).
+- **Recruiter & Admin Tools:**
+  - **Recruiter:** Candidate comparison, interview template CRUD (`/api/interviews/templates/`), and session monitoring (`/api/interviews/recruiter/...`).
+  - **Admin:** User/role management (`/api/auth/admin/users/`), platform overview, global settings, and activity logs (`/api/interviews/admin/...`).
+
+---
+
+## Project Structure
 
 ```text
 .
 ├── backend/
 │   ├── apps/
-│   │   ├── accounts/       # Users, authentication, and resumes
-│   │   └── interviews/     # Interviews, questions, and answers
-│   ├── config/             # Django settings and URL routing
+│   │   ├── accounts/          # Users, JWT/Google OAuth, RBAC, resumes & profile extraction
+│   │   ├── interviews/        # Interviews, questions, answers, Whisper, MediaPipe, assessments, reports
+│   │   └── ai_services.py     # Gemini integration & deterministic local fallbacks
+│   ├── config/                # Django settings, test_settings (SQLite), URLs, WSGI/ASGI
 │   ├── manage.py
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
+│   │   ├── components/        # AnswerInputPanel, LiveMonitoringPanel, ProtectedRoute, UI primitives
+│   │   ├── context/           # AuthContext
+│   │   ├── hooks/             # useInterviewMedia, useLiveTranscription
+│   │   ├── pages/             # LoginPortal, CandidateDashboard, RecruiterDashboard, AdminDashboard
+│   │   ├── services/          # API client with JWT refresh & upload progress
+│   │   ├── styles/            # Theme tokens
 │   │   ├── App.jsx
-│   │   ├── main.jsx
+│   │   ├── App.test.jsx
 │   │   └── styles.css
 │   ├── package.json
 │   └── vite.config.js
-└── SmartHire_AI.md         # Platform proposal and planned scope
+├── README.md
+└── SmartHire_AI.md
 ```
 
-## Local development
+---
+
+## Local Development Setup
 
 ### Prerequisites
+- Python (compatible with Django in `backend/requirements.txt`)
+- Node.js and npm
+- PostgreSQL
 
-- Python version supported by the Django version in `backend/requirements.txt`.
-- Node.js and npm.
-- PostgreSQL.
-
-### Configure PostgreSQL and Django
-
-Create a PostgreSQL database and user, then create `backend/.env` with the
-database credentials and a development secret key:
+### 1. Configure Backend Environment (`backend/.env`)
+Create a PostgreSQL database and user, then create `backend/.env` (see `backend/.env.example` for placeholders; never commit `.env`):
 
 ```dotenv
 SECRET_KEY=replace-with-a-long-random-secret
@@ -108,92 +89,24 @@ DB_USER=your_postgres_user
 DB_PASSWORD=your_postgres_password
 DB_HOST=localhost
 DB_PORT=5432
+
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_TIMEOUT_MS=30000
 AI_DETERMINISTIC_FALLBACK=True
+
 SPEECH_TRANSCRIPTION_PROVIDER=local
 WHISPER_MODEL=base
 WHISPER_DEVICE=cpu
 WHISPER_COMPUTE_TYPE=int8
 ```
 
-The application loads `backend/.env`; `backend/.env.example` contains
-placeholders only. If `.env` already exists, preserve its database and Django
-values and add `GEMINI_API_KEY`, `GEMINI_MODEL`, and the optional settings
-below—do not replace the file. Do not commit `.env` or real credentials. The
-existing `.gitignore` excludes environment files.
-Set `ALLOWED_HOSTS` to a comma-separated list of the hostnames serving the
-backend in each environment; use your deployment's actual domain names in
-production.
+Optional integrations:
+- `GOOGLE_OAUTH_CLIENT_ID` for Google Sign-In.
+- `OPENAI_API_KEY` when `SPEECH_TRANSCRIPTION_PROVIDER=openai` (requires `ai_consent: true`).
+- `EMAIL_HOST` / SMTP settings for email notifications.
 
-### Model availability, quotas, and cost
-
-`GEMINI_MODEL` is the exact model ID sent to Gemini. The default
-`gemini-3.5-flash-lite` is configurable and its availability, capacity, and
-free-tier eligibility can vary by account, region, and project. A model-list
-entry confirms metadata visibility only; it does not guarantee that
-`generateContent` is currently available. Before relying on a model:
-
-1. Check that the [current pricing page](https://ai.google.dev/gemini-api/docs/pricing)
-   lists **Free** standard text input and output for that model. Do not infer
-   free availability from another model, tier, or feature.
-2. In [Google AI Studio](https://aistudio.google.com/), select the project for
-   your API key, confirm its billing status, and find the exact model in the
-   model picker. Only try a small text prompt if the pricing and billing checks
-   confirm it will not incur charges.
-3. Check that project's active [AI Studio rate limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days).
-   Gemini limits include requests per minute (RPM), input tokens per minute
-   (TPM), and requests per day (RPD). They are project- and model-dependent,
-   can change, and are not guaranteed; RPD resets at midnight Pacific time.
-4. Put the exact model ID in `GEMINI_MODEL` in `backend/.env`.
-
-The integration uses only standard text generation and the configured model;
-it does not enable grounding, caching, batch, or priority inference, and never
-automatically switches to another (possibly paid) model. If the selected model
-is unavailable, the API reports the error or uses the clearly attributed local
-fallback when enabled. HTTP 503 responses are retried up to three total
-attempts with exponential delays of one and two seconds before the existing
-fallback behavior applies. Free access is limited and subject to change; it is
-not unlimited or guaranteed to remain free. To avoid paid API use, use an AI Studio
-project without an active billing account and recheck its billing and pricing
-status. Linking billing can change the applicable tier and charges.
-
-### Privacy, consent, and local processing
-
-Before each Gemini action, the UI asks for explicit consent and explains the
-data use. Interview generation may send the selected role, extracted skills,
-relevant project descriptions, experience highlights, and prior generated
-questions; resume text is sent only when extraction is needed. If consent is
-declined, the backend does not call Google: resume extraction and question
-generation use local deterministic logic, and answer feedback uses a local
-heuristic. These results are marked as fallback. The local answer heuristic
-is only a practice aid, not a meaningful or objective evaluation.
-
-Google's current [Gemini API Additional Terms](https://ai.google.dev/gemini-api/docs/terms)
-say that content and responses from unpaid services may be used to provide,
-improve, and develop Google products and machine-learning technologies, and
-human reviewers may process them. Do not submit sensitive, confidential, or
-personal information to unpaid services. The backend attempts to remove common
-identifiers, but redaction is not guaranteed. Review and consent to each
-request, and avoid sending such material even when redaction is enabled.
-Keeping the API key on the backend protects the credential from frontend
-exposure; it does not make this application or candidate data fully
-privacy-safe.
-
-The Additional Terms also restrict where the service may be used; they require
-Paid Services for API clients made available to users in the EEA, Switzerland,
-or the UK. Check Google's current terms and region rules before deployment;
-this unpaid configuration is not appropriate for those users.
-
-If consent is given but Gemini is unavailable, `AI_DETERMINISTIC_FALLBACK=True`
-allows deterministic local extraction, question generation, or answer
-feedback. Set it to `False` to require the configured Gemini model after
-consent. Responses identify their source. A declined-consent choice always
-uses local processing regardless of this setting.
-
-From the repository root, create and activate a virtual environment, install
-the backend dependencies, apply database migrations, and start Django:
+### 2. Start the Backend
 
 ```powershell
 py -m venv .venv
@@ -204,12 +117,11 @@ python manage.py migrate
 python manage.py runserver 127.0.0.1:8000
 ```
 
-The API is available at `http://127.0.0.1:8000/`. Keep this terminal running
-while using the frontend.
+The API will be available at `http://127.0.0.1:8000/`.
 
-### Start the frontend
+### 3. Start the Frontend
 
-In a second terminal, from the repository root:
+In a second terminal:
 
 ```powershell
 cd frontend
@@ -217,78 +129,74 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL printed in the terminal (currently
-`http://127.0.0.1:5173/`). The frontend's default API base URL is
-`http://localhost:8000/api`. To change it, set `VITE_API_BASE_URL` in
-`frontend/.env.local`, for example:
+Open the Vite URL printed in the terminal (default `http://127.0.0.1:5173/`). To override the API base URL, set `VITE_API_BASE_URL=http://localhost:8000/api` in `frontend/.env.local`.
 
-```dotenv
-VITE_API_BASE_URL=http://localhost:8000/api
-```
+---
 
-Django CORS is configured for both `http://localhost:5173` and
-`http://127.0.0.1:5173`.
+## Privacy, Consent & AI Fallback Policy
 
-## API endpoints
+- **Explicit Consent:** Before sending data to Gemini, the UI asks for explicit consent (`ai_consent: true`). If declined, the backend uses deterministic local logic for resume extraction, question generation, and heuristic answer feedback (marked in API responses).
+- **Backend-Only Keys:** `GEMINI_API_KEY` and `OPENAI_API_KEY` are stored strictly on the backend and never exposed to the frontend.
+- **Model & Quota Notes:** Check [Google AI Studio pricing](https://ai.google.dev/gemini-api/docs/pricing) and [rate limits](https://aistudio.google.com/rate-limit?timeRange=last-28-days) before relying on a specific `GEMINI_MODEL`. Review Google's [Gemini API Additional Terms](https://ai.google.dev/gemini-api/docs/terms) regarding unpaid services and regional restrictions (EEA/Switzerland/UK).
 
-All API paths are prefixed with `/api`.
+---
 
+## API Endpoints Overview
+
+All paths are prefixed with `/api`. Authenticated endpoints require `Authorization: Bearer <access-token>`.
+
+### Authentication, Users & Resumes (`/api/auth/...`)
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/auth/register/` | Register a candidate account |
+| `POST` | `/auth/register/` | Register an account |
 | `POST` | `/auth/login/` | Obtain JWT access and refresh tokens |
 | `POST` | `/auth/token/refresh/` | Refresh an access token |
-| `GET` | `/auth/profile/` | Get the authenticated user's profile |
-| `GET`, `POST` | `/auth/resumes/` | List or upload the user's resumes |
+| `POST` | `/auth/oauth/google/` | Google OAuth2 ID-token login |
+| `GET`, `PATCH` | `/auth/profile/` | View or update authenticated user profile |
+| `GET`, `POST` | `/auth/resumes/` | List or upload PDF resumes (`multipart/form-data`) |
 | `GET`, `DELETE` | `/auth/resumes/<id>/` | Retrieve or delete a resume |
 | `GET` | `/auth/resumes/<id>/download/` | Download a resume |
-| `POST` | `/auth/resumes/<id>/extract-skills/` | Extract and store skills from a resume |
-| `GET`, `POST` | `/interviews/` | List or create the user's interviews |
-| `POST` | `/interviews/generate/` | Generate a resume- and role-tailored interview |
-| `GET` | `/interviews/<id>/` | Retrieve an interview |
+| `POST` | `/auth/resumes/<id>/extract-skills/` | Extract and store skills/profile (`ai_consent` supported) |
+| `GET`, `PATCH` | `/auth/admin/users/`, `/auth/admin/users/<id>/` | Admin user & role management |
+
+### Interviews, Recordings, AI & Analytics (`/api/interviews/...`)
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET`, `POST` | `/interviews/` | List or create interviews |
+| `POST` | `/interviews/generate/` | Generate tailored interview (`total_questions`: `1–10`, `ai_consent` supported) |
+| `GET`, `DELETE` | `/interviews/<id>/` | Retrieve or delete an interview |
 | `POST` | `/interviews/<id>/start/` | Start an interview session |
+| `POST` | `/interviews/<id>/pause/` | Pause an active session |
+| `POST` | `/interviews/<id>/resume/` | Resume a paused session |
+| `POST` | `/interviews/<id>/abandon/` | Abandon an unfinished session |
 | `GET`, `POST` | `/interviews/<id>/questions/` | List or add interview questions |
-| `POST` | `/interviews/questions/<id>/answer/` | Submit an answer |
+| `POST` | `/interviews/questions/<id>/answer/` | Submit an answer (`ai_consent` supported) |
+| `POST`, `GET` | `/interviews/<id>/recording/`, `/interviews/<id>/recording/chunk/` | Upload full or chunked recording (up to 250 MB) |
+| `GET` | `/interviews/<id>/recording/download/` | Download session recording |
+| `POST`, `GET` | `/interviews/<id>/transcript/` | Run Whisper transcription & communication metrics |
+| `POST` | `/interviews/<id>/analyze-video/` | Run MediaPipe iris gaze & facial expression analysis |
+| `GET`, `POST` | `/interviews/<id>/behavioral/` | Retrieve or store behavioral/live framing metrics |
+| `GET` | `/interviews/<id>/assessment/` | Weighted assessment, feedback & pipeline stages |
+| `GET` | `/interviews/<id>/status/` | Check interview processing status |
+| `GET` | `/interviews/<id>/report/` | Download HTML report (`?format=json` for JSON) |
+| `GET` | `/interviews/analytics/` | Candidate dashboard analytics & score trends |
+| `GET`, `POST` | `/interviews/notifications/`, `/interviews/notifications/read/` | In-app notifications |
+| `GET`, `POST` | `/interviews/domains/`, `/interviews/templates/` | Technical domains & interview templates |
+| `GET` | `/interviews/recruiter/candidates/`, `/interviews/recruiter/sessions/` | Recruiter candidate & session views |
+| `GET`, `PATCH` | `/interviews/admin/overview/`, `/interviews/admin/settings/`, `/interviews/admin/activity/` | Admin overview, settings & activity logs |
 
-Authenticated endpoints expect an `Authorization: Bearer <access-token>` header.
-Resume uploads use `multipart/form-data` with a `file` field.
-Resume extraction accepts `{"ai_consent": true}` to send resume text to Gemini;
-when consent is false or omitted, extraction uses the local deterministic
-fallback. Interview generation accepts JSON fields `resume` (the candidate's
-resume ID), `target_role`, `interview_type`, `difficulty`, `total_questions`
-(1-10), and `ai_consent`; only `true` permits sending the selected role,
-resume skills, relevant project/experience summaries, and prior generated
-questions to Gemini, while false or omitted uses local question templates.
-Question relevance explanations are stored internally and omitted from the
-question API response. Answer
-submissions may include `ai_consent: true`; false or omitted runs local
-heuristic feedback without sending the answer to Gemini.
-Difficulty API values remain `EASY`, `MEDIUM`, and `HARD` for compatibility;
-the frontend labels them Beginner, Intermediate, and Advanced.
+---
 
-Answer evaluations provide practice feedback on correctness, relevance,
-clarity, and completeness. Scores are subjective coaching signals and are not
-objective or definitive measures of candidate ability.
+## Testing & Verification
 
-## Tests
-
-From the `backend/` directory, run the Django test suite with its explicit
-SQLite-only test settings (the configured PostgreSQL database is not reset):
+### Backend Tests (SQLite Test Settings)
+From `backend/` (does not modify your PostgreSQL database; provider calls are mocked):
 
 ```powershell
 python manage.py test --settings=config.test_settings
 ```
 
-The tests cover account authentication, RBAC (Candidate/Recruiter/Admin),
-resume handling/profile extraction, Gemini structured output, local fallback
-behavior, interview generation, answer evaluation, consent, chunked recording
-upload, Whisper transcription, MediaPipe iris gaze & expression analysis,
-weighted assessment scoring (`0.30*Communication + 0.25*Confidence + 0.30*Technical + 0.15*Professionalism`),
-candidate analytics, notifications, and downloadable HTML/JSON reports.
-Provider calls are mocked in tests; using live Gemini requires `GEMINI_API_KEY`.
-
 ### Frontend Tests & Production Build
-
 From `frontend/`:
 
 ```powershell
@@ -296,24 +204,10 @@ npm test -- --run
 npm run build
 ```
 
-### Milestone 3 & 4 API Endpoints
+---
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `PATCH` | `/api/auth/profile/` | Update authenticated user profile |
-| `POST` | `/api/auth/oauth/google/` | Optional Google OAuth2 ID-token login (`GOOGLE_OAUTH_CLIENT_ID`) |
-| `GET` / `PATCH` | `/api/auth/admin/users/`, `/api/auth/admin/users/<id>/` | Admin user & role management |
-| `POST` | `/api/interviews/<id>/recording/chunk/` | Chunked recording upload (up to 250 MB) |
-| `POST` / `GET` | `/api/interviews/<id>/transcript/` | Whisper speech transcription & communication metrics |
-| `POST` | `/api/interviews/<id>/analyze-video/` | Post-interview MediaPipe iris gaze & expression analysis |
-| `GET` | `/api/interviews/<id>/assessment/` | Weighted assessment, feedback, and `pipeline_stages` |
-| `GET` | `/api/interviews/<id>/report/` | Downloadable HTML report (`?format=json` for JSON) |
-| `GET` | `/api/interviews/analytics/` | Candidate dashboard analytics & score trends |
-| `GET` / `POST` | `/api/interviews/notifications/`, `/api/interviews/notifications/read/` | In-app notifications (optional SMTP via `EMAIL_HOST`) |
-| `GET` | `/api/interviews/admin/overview/` | Admin platform overview & integration status |
+## Known Local Dependencies & Limitations
 
-### Known Local Dependencies & Limitations
-
-- **Local Offline Whisper**: Requires `pip install faster-whisper` (and `av`, `numpy`) when `SPEECH_TRANSCRIPTION_PROVIDER=local`.
-- **MediaPipe Video Analysis**: Requires `mediapipe` and `opencv-python-headless` and runs post-interview on uploaded recordings (live browser tracking estimates framing only).
-- **Optional External Services**: Google OAuth2 (`GOOGLE_OAUTH_CLIENT_ID`) and SMTP email notifications (`EMAIL_HOST`) are disabled gracefully when unconfigured.
+- **Local Offline Whisper:** Requires `faster-whisper` (plus `av` and `numpy`) when `SPEECH_TRANSCRIPTION_PROVIDER=local`.
+- **MediaPipe Video Analysis:** Requires `mediapipe` and `opencv-python-headless` and runs post-interview on uploaded recordings (live browser tracking estimates framing only).
+- **Optional External Services:** Google OAuth2 (`GOOGLE_OAUTH_CLIENT_ID`) and SMTP notifications (`EMAIL_HOST`) are gracefully disabled when unconfigured.

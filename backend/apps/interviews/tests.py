@@ -1683,7 +1683,8 @@ class CandidateInterviewAccessTests(TestCase):
                 format="json",
             )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 202)
+        self.assertIn("task_id", response.data)
         self.assertEqual(response.data["status"], "COMPLETED")
         self.assertEqual(response.data["provider"], "local-whisper")
         self.assertEqual(response.data["language"], "en")
@@ -1922,7 +1923,7 @@ class CandidateInterviewAccessTests(TestCase):
                 format="json",
             )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 202)
         answer.refresh_from_db()
         self.assertTrue(answer.communication_metrics.pronunciation_supported)
         self.assertGreater(answer.communication_metrics.pronunciation_score, 80)
@@ -1995,7 +1996,8 @@ class CandidateInterviewAccessTests(TestCase):
                 format="json",
             )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 202)
+        self.assertIn("task_id", response.data)
         bm = response.data["behavioral_metrics"]
         self.assertEqual(bm["tracking_status"], "AVAILABLE")
         self.assertEqual(bm["eye_contact_percentage"], 100.0)
@@ -2264,7 +2266,7 @@ class CandidateInterviewAccessTests(TestCase):
         ):
             res = self.client.post(f"/api/interviews/{interview.pk}/analyze-video/", {}, format="json")
 
-        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.status_code, 202)
         bm = res.data["behavioral_metrics"]
         self.assertEqual(bm["tracking_status"], "AVAILABLE")
         # 2 valid gaze frames (1 center, 1 left) -> 50.0% (dark & missing-face frames excluded)
@@ -2302,7 +2304,7 @@ class CandidateInterviewAccessTests(TestCase):
         ):
             res_empty = self.client.post(f"/api/interviews/{interview.pk}/analyze-video/", {}, format="json")
 
-        self.assertEqual(res_empty.status_code, 200)
+        self.assertEqual(res_empty.status_code, 202)
         bm_empty = res_empty.data["behavioral_metrics"]
         self.assertEqual(bm_empty["tracking_status"], "UNAVAILABLE")
         self.assertIsNone(bm_empty["eye_contact_percentage"])
@@ -2407,7 +2409,7 @@ class CandidateInterviewAccessTests(TestCase):
                 {"answer": ans.pk, "preserve_answer_text": True},
                 format="json",
             )
-        self.assertEqual(post_res.status_code, 200)
+        self.assertEqual(post_res.status_code, 202)
         ans.refresh_from_db()
         self.assertEqual(ans.answer_text, "Candidate edited response.")
 
@@ -2552,6 +2554,110 @@ class CandidateInterviewAccessTests(TestCase):
         actions = [entry["action"] for entry in activity_res.data]
         self.assertIn("platform_settings_updated", actions)
         self.assertIn("template_deleted", actions)
+
+    def test_processing_status_endpoint_and_rbac(self):
+        from .models import TaskStatus
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        TaskStatus.objects.create(
+            interview=interview,
+            task_id="task-trans-1",
+            task_type=TaskStatus.TaskType.TRANSCRIPTION,
+            status=TaskStatus.State.PROCESSING,
+        )
+        TaskStatus.objects.create(
+            interview=interview,
+            task_id="task-vid-1",
+            task_type=TaskStatus.TaskType.VIDEO_ANALYSIS,
+            status=TaskStatus.State.COMPLETED,
+        )
+
+        # Other candidate is rejected with 403
+        self.client.force_authenticate(self.other_candidate)
+        self.assertEqual(
+            self.client.get(f"/api/interviews/{interview.pk}/status/").status_code,
+            403,
+        )
+
+        # Owner receives live task status breakdown
+        self.client.force_authenticate(self.candidate)
+        status_res = self.client.get(f"/api/interviews/{interview.pk}/status/")
+        self.assertEqual(status_res.status_code, 200)
+        self.assertEqual(status_res.data["overall_status"], "PROCESSING")
+        self.assertEqual(status_res.data["transcription"]["task_id"], "task-trans-1")
+        self.assertEqual(status_res.data["transcription"]["status"], "PROCESSING")
+        self.assertEqual(status_res.data["video_analysis"]["status"], "COMPLETED")
+
+    def test_s3_multipart_chunk_upload_and_presigned_playback_url(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="IN_PROGRESS",
+        )
+
+        mock_s3 = Mock()
+        mock_s3.create_multipart_upload.return_value = {"UploadId": "s3-mp-upload-1"}
+        mock_s3.upload_part.side_effect = [
+            {"ETag": '"etag-part-1"'},
+            {"ETag": '"etag-part-2"'},
+        ]
+        mock_s3.complete_multipart_upload.return_value = {"Location": "https://s3.example.test/obj"}
+        mock_s3.generate_presigned_url.return_value = (
+            "https://my-bucket.s3.amazonaws.com/interviews/interview.webm?X-Amz-Signature=abc"
+        )
+
+        self.client.force_authenticate(self.candidate)
+        with (
+            override_settings(USE_S3_STORAGE=True, AWS_STORAGE_BUCKET_NAME="smarthire-media-test"),
+            patch("apps.interviews.storage_service.get_s3_client", return_value=mock_s3),
+        ):
+            r1 = self.client.post(
+                f"/api/interviews/{interview.pk}/recording/chunk/",
+                {
+                    "upload_id": "s3upload01",
+                    "chunk_index": "0",
+                    "total_chunks": "2",
+                    "content_type": "video/webm",
+                    "chunk": SimpleUploadedFile("chunk0.webm", b"\x1a\x45\xdf\xa3chunk0", content_type="video/webm"),
+                },
+                format="multipart",
+            )
+            self.assertEqual(r1.status_code, 202)
+            self.assertEqual(r1.data["storage"], "s3")
+
+            r2 = self.client.post(
+                f"/api/interviews/{interview.pk}/recording/chunk/",
+                {
+                    "upload_id": "s3upload01",
+                    "chunk_index": "1",
+                    "total_chunks": "2",
+                    "content_type": "video/webm",
+                    "chunk": SimpleUploadedFile("chunk1.webm", b"chunk1-data", content_type="video/webm"),
+                },
+                format="multipart",
+            )
+            self.assertEqual(r2.status_code, 200)
+            interview.refresh_from_db()
+            self.assertTrue(interview.recording.name.startswith(f"interviews/interview-{interview.pk}-s3upload01"))
+            mock_s3.complete_multipart_upload.assert_called_once()
+
+            presigned_json = self.client.get(
+                f"/api/interviews/{interview.pk}/recording/download/?download=0&presigned=1"
+            )
+            self.assertEqual(presigned_json.status_code, 200)
+            self.assertIn("X-Amz-Signature=abc", presigned_json.data["url"])
+
+            presigned_redirect = self.client.get(
+                f"/api/interviews/{interview.pk}/recording/download/?download=0"
+            )
+            self.assertEqual(presigned_redirect.status_code, 302)
+            self.assertIn("X-Amz-Signature=abc", presigned_redirect["Location"])
+
 
 
 

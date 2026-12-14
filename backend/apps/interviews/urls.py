@@ -23,6 +23,7 @@ from .views import (
     VideoAnalysisView,
     BehavioralMetricsView,
     InterviewAssessmentView,
+    InterviewProcessingStatusView,
     CandidateAnalyticsView,
     InterviewReportDownloadView,
     NotificationListView,
@@ -158,6 +159,11 @@ urlpatterns = [
         "<int:pk>/assessment/",
         InterviewAssessmentView.as_view(),
         name="interview-assessment",
+    ),
+    path(
+        "<int:pk>/status/",
+        InterviewProcessingStatusView.as_view(),
+        name="interview-processing-status",
     ),
     path(
         "<int:pk>/report/",

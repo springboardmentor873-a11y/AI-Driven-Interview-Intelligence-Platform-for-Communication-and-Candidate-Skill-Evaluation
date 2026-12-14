@@ -135,7 +135,7 @@ export default function AnswerInputPanel({
           const barHeight = Math.max(4, Math.round(val * canvas.height));
           const x = i * (barWidth + 2);
           const y = Math.floor((canvas.height - barHeight) / 2);
-          context.fillStyle = "#4f46e5";
+          context.fillStyle = "#f59e0b";
           context.fillRect(x, y, barWidth, barHeight);
         }
         waveformRafRef.current = window.requestAnimationFrame(draw);

@@ -318,3 +318,45 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
     )
     recompute_assessment(interview, ai_consent=ai_consent)
     return metrics
+
+
+from celery import shared_task
+from django.db import transaction
+
+
+@shared_task(bind=True, max_retries=1, default_retry_delay=15)
+def run_video_analysis_task(
+    self,
+    interview_id: int,
+    ai_consent: bool = False,
+    max_samples: int = 20,
+):
+    from .models import Interview, TaskStatus
+
+    task_record = TaskStatus.objects.filter(task_id=self.request.id).first()
+    if task_record:
+        task_record.status = TaskStatus.State.PROCESSING
+        task_record.save(update_fields=["status", "updated_at"])
+
+    try:
+        interview = Interview.objects.get(pk=interview_id)
+        metrics = analyze_interview_video(
+            interview,
+            ai_consent=ai_consent,
+            max_samples=max_samples,
+        )
+        with transaction.atomic():
+            if task_record:
+                task_record.status = TaskStatus.State.COMPLETED
+                task_record.error_message = ""
+                task_record.save(update_fields=["status", "error_message", "updated_at"])
+        return {
+            "behavioral_metrics_id": metrics.pk,
+            "tracking_status": metrics.tracking_status,
+        }
+    except Exception as exc:
+        if task_record:
+            task_record.status = TaskStatus.State.FAILED
+            task_record.error_message = str(exc)
+            task_record.save(update_fields=["status", "error_message", "updated_at"])
+        raise
