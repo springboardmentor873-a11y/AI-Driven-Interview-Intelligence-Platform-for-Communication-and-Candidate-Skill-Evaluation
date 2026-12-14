@@ -6,6 +6,8 @@ import Navbar from '../components/Navbar';
 export default function Dashboard() {
   const [user, setUser] = useState(null);
   const [sessions, setSessions] = useState([]);
+  const [recruiterData, setRecruiterData] = useState(null);
+  const [adminData, setAdminData] = useState(null);
   const [loading, setLoading] = useState(true);
   const nav = useNavigate();
 
@@ -16,6 +18,20 @@ export default function Dashboard() {
       setSessions((prev) => prev.filter((item) => item.id !== sessionId));
     } catch {
       // Ignore transient errors
+    }
+  };
+
+  const handleToggleUserActive = async (targetUser) => {
+    try {
+      const { data } = await api.patch(`/auth/admin/users/${targetUser.id}/`, {
+        is_active: !targetUser.is_active,
+      });
+      setAdminData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === data.id ? { ...u, is_active: data.is_active } : u)),
+      }));
+    } catch {
+      // Ignore self-deactivation or transient error
     }
   };
 
@@ -31,8 +47,22 @@ export default function Dashboard() {
           } catch (sessionErr) {
             console.warn('Failed to load interview sessions:', sessionErr);
           }
+        } else if (userData.role === 'recruiter') {
+          try {
+            const { data: recRes } = await api.get('/auth/recruiter/analytics/');
+            setRecruiterData(recRes);
+          } catch (recErr) {
+            console.warn('Failed to load recruiter analytics:', recErr);
+          }
+        } else if (userData.role === 'admin') {
+          try {
+            const { data: admRes } = await api.get('/auth/admin/overview/');
+            setAdminData(admRes);
+          } catch (admErr) {
+            console.warn('Failed to load admin overview:', admErr);
+          }
         }
-      } catch (err) {
+      } catch {
         localStorage.removeItem('access');
         localStorage.removeItem('refresh');
         nav('/');
@@ -260,44 +290,95 @@ export default function Dashboard() {
         {user.role === 'recruiter' && (
           <div className="space-y-6">
             <h2 className="text-xl font-bold text-slate-900">
-              Recruiter Dashboard
+              Recruiter Dashboard & Candidate Analytics
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-4">
-                  👥
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Total Candidates</div>
+                <div className="text-2xl font-black text-slate-900 mt-1">
+                  {recruiterData?.summary?.total_candidates ?? 0}
                 </div>
-                <h3 className="text-lg font-semibold text-slate-800">
-                  Candidate Pipeline
-                </h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Review applicant profiles, extracted skills, and AI-evaluated interview scores across candidate pools.
-                </p>
               </div>
-
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center font-bold mb-4">
-                  📝
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Total Interviews</div>
+                <div className="text-2xl font-black text-blue-600 mt-1">
+                  {recruiterData?.summary?.total_sessions ?? 0}
                 </div>
-                <h3 className="text-lg font-semibold text-slate-800">
-                  Interview Templates
-                </h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Create role-specific interview templates and difficulty levels for automated candidate screenings.
-                </p>
               </div>
-
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold mb-4">
-                  📈
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Completed Sessions</div>
+                <div className="text-2xl font-black text-emerald-600 mt-1">
+                  {recruiterData?.summary?.completed_sessions ?? 0}
                 </div>
-                <h3 className="text-lg font-semibold text-slate-800">
-                  Comparative Analytics
-                </h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Compare candidates side-by-side using speech clarity, domain knowledge, and confidence metrics.
-                </p>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Avg Overall Score</div>
+                <div className="text-2xl font-black text-indigo-600 mt-1">
+                  {recruiterData?.summary?.avg_overall_score ?? 0}%
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Candidate Pipeline & Comparative Scores</h3>
+                  <p className="text-xs text-slate-500">Live skills and AI-evaluated performance across registered candidates</p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+                    <tr>
+                      <th className="px-6 py-3 text-left">Candidate</th>
+                      <th className="px-6 py-3 text-left">Extracted Tech</th>
+                      <th className="px-6 py-3 text-left">Sessions</th>
+                      <th className="px-6 py-3 text-left">Overall Score</th>
+                      <th className="px-6 py-3 text-left">Comm / Conf / Tech / Prof</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {(recruiterData?.candidates || []).map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50">
+                        <td className="px-6 py-3">
+                          <div className="font-semibold text-slate-900">{c.username}</div>
+                          <div className="text-xs text-slate-500">{c.email}</div>
+                        </td>
+                        <td className="px-6 py-3">
+                          <div className="flex flex-wrap gap-1">
+                            {c.skills?.length > 0 ? (
+                              c.skills.map((sk, i) => (
+                                <span key={i} className="px-2 py-0.5 text-[11px] bg-slate-100 text-slate-700 rounded">
+                                  {sk}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-400">No resume parsed</span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-6 py-3 text-xs text-slate-700">
+                          {c.completed_count} / {c.sessions_count} completed
+                        </td>
+                        <td className="px-6 py-3">
+                          {c.overall_score !== null ? (
+                            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {c.overall_score}% ({c.performance_rating})
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">Not evaluated</span>
+                          )}
+                        </td>
+                        <td className="px-6 py-3 text-xs text-slate-600 font-mono">
+                          {c.overall_score !== null
+                            ? `${c.communication_score}% / ${c.confidence_score}% / ${c.technical_relevance_score}% / ${c.professionalism_score}%`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -309,24 +390,103 @@ export default function Dashboard() {
             <h2 className="text-xl font-bold text-slate-900">
               Platform Administration
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-slate-800">User Management</h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Manage candidate accounts, recruiters, and platform permissions.
-                </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Total Users</div>
+                <div className="text-2xl font-black text-slate-900 mt-1">{adminData?.stats?.total_users ?? 0}</div>
               </div>
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-slate-800">System Activity</h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Monitor interview sessions, API usage, and system load.
-                </p>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Resumes Uploaded</div>
+                <div className="text-2xl font-black text-blue-600 mt-1">{adminData?.stats?.total_resumes ?? 0}</div>
               </div>
-              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-slate-800">AI Engine Config</h3>
-                <p className="text-sm text-slate-600 mt-1">
-                  Configure model parameters, OpenAI integration, and prompt templates.
-                </p>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">Interview Sessions</div>
+                <div className="text-2xl font-black text-emerald-600 mt-1">{adminData?.stats?.total_sessions ?? 0}</div>
+              </div>
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="text-xs font-semibold text-slate-500">AI Evaluations</div>
+                <div className="text-2xl font-black text-indigo-600 mt-1">{adminData?.stats?.total_evaluations ?? 0}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100">
+                  <h3 className="text-base font-bold text-slate-900">User Management</h3>
+                  <p className="text-xs text-slate-500">Manage candidate, recruiter, and admin accounts</p>
+                </div>
+                <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                  <table className="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
+                      <tr>
+                        <th className="px-5 py-3 text-left">User</th>
+                        <th className="px-5 py-3 text-left">Role</th>
+                        <th className="px-5 py-3 text-left">Status</th>
+                        <th className="px-5 py-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {(adminData?.users || []).map((u) => (
+                        <tr key={u.id} className="hover:bg-slate-50">
+                          <td className="px-5 py-3">
+                            <div className="font-semibold text-slate-900">{u.username}</div>
+                            <div className="text-xs text-slate-500">{u.email}</div>
+                          </td>
+                          <td className="px-5 py-3">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 capitalize">
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {u.is_active ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3 text-right">
+                            {u.id !== user.id && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUserActive(u)}
+                                className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 transition cursor-pointer"
+                              >
+                                {u.is_active ? 'Deactivate' : 'Activate'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <h3 className="text-base font-bold text-slate-900">AI Engine Config</h3>
+                <div className="space-y-3 text-xs">
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex justify-between items-center">
+                    <span className="font-semibold text-slate-700">Groq API</span>
+                    <span className={`px-2 py-0.5 rounded font-bold ${adminData?.ai_config?.groq_configured ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                      {adminData?.ai_config?.groq_configured ? 'Connected' : 'Missing Key'}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">LLM Model</div>
+                    <div className="font-bold text-slate-800 mt-0.5">{adminData?.ai_config?.llm_model || 'openai/gpt-oss-120b'}</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Speech-to-Text</div>
+                    <div className="font-bold text-slate-800 mt-0.5">{adminData?.ai_config?.whisper_model || 'whisper-large-v3-turbo'}</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    <div className="text-slate-500">Vision Engine</div>
+                    <div className="font-bold text-slate-800 mt-0.5">{adminData?.ai_config?.vision_engine || 'MediaPipe + OpenCV'}</div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

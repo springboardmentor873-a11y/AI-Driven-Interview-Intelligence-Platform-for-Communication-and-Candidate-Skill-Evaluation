@@ -81,6 +81,136 @@ class RecruiterDashboardView(APIView):
         })
 
 
+class RecruiterAnalyticsView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsRecruiter]
+
+    def get(self, request):
+        from resumes.models import Resume
+        from interviews.models import InterviewSession, InterviewEvaluation
+
+        candidates = User.objects.filter(role='candidate').order_by('-date_joined')
+        all_sessions = InterviewSession.objects.all()
+        completed_sessions = all_sessions.filter(status='completed')
+        evals = InterviewEvaluation.objects.select_related('session__candidate').all()
+
+        avg_overall = (
+            round(sum(e.overall_score for e in evals) / len(evals), 1)
+            if evals else 0.0
+        )
+
+        candidate_rows = []
+        for c in candidates:
+            latest_resume = Resume.objects.filter(user=c).order_by('-uploaded_at').first()
+            c_sessions = InterviewSession.objects.filter(candidate=c)
+            latest_eval = (
+                InterviewEvaluation.objects
+                .filter(session__candidate=c)
+                .order_by('-evaluated_at')
+                .first()
+            )
+            skills_flat = []
+            if latest_resume and isinstance(latest_resume.technologies, list):
+                skills_flat = latest_resume.technologies[:6]
+
+            candidate_rows.append({
+                "id": c.id,
+                "username": c.username,
+                "email": c.email,
+                "skills": skills_flat,
+                "sessions_count": c_sessions.count(),
+                "completed_count": c_sessions.filter(status='completed').count(),
+                "overall_score": latest_eval.overall_score if latest_eval else None,
+                "performance_rating": latest_eval.performance_rating if latest_eval else None,
+                "communication_score": latest_eval.communication_score if latest_eval else None,
+                "confidence_score": latest_eval.confidence_score if latest_eval else None,
+                "technical_relevance_score": latest_eval.technical_relevance_score if latest_eval else None,
+                "professionalism_score": latest_eval.professionalism_score if latest_eval else None,
+            })
+
+        return Response({
+            "summary": {
+                "total_candidates": candidates.count(),
+                "total_sessions": all_sessions.count(),
+                "completed_sessions": completed_sessions.count(),
+                "avg_overall_score": avg_overall,
+            },
+            "candidates": candidate_rows,
+        }, status=status.HTTP_200_OK)
+
+
+class AdminOverviewView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        from resumes.models import Resume
+        from interviews.models import InterviewSession, InterviewEvaluation
+
+        users = User.objects.all().order_by('-date_joined')
+        user_list = [
+            {
+                "id": u.id,
+                "username": u.username,
+                "email": u.email,
+                "role": u.role,
+                "is_active": u.is_active,
+                "is_superuser": u.is_superuser,
+                "date_joined": u.date_joined,
+            }
+            for u in users
+        ]
+
+        groq_key = os.getenv("GROQ_API_KEY", "").strip()
+        google_cid = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+
+        return Response({
+            "stats": {
+                "total_users": users.count(),
+                "candidates": users.filter(role='candidate').count(),
+                "recruiters": users.filter(role='recruiter').count(),
+                "admins": users.filter(role='admin').count(),
+                "total_resumes": Resume.objects.count(),
+                "total_sessions": InterviewSession.objects.count(),
+                "completed_sessions": InterviewSession.objects.filter(status='completed').count(),
+                "total_evaluations": InterviewEvaluation.objects.count(),
+            },
+            "users": user_list,
+            "ai_config": {
+                "groq_configured": bool(groq_key and groq_key != "your_groq_api_key_here"),
+                "llm_model": "openai/gpt-oss-120b",
+                "whisper_model": "whisper-large-v3-turbo",
+                "vision_engine": "MediaPipe FaceLandmarker + OpenCV 4.14",
+                "google_oauth_enabled": bool(google_cid),
+            },
+        }, status=status.HTTP_200_OK)
+
+
+class AdminUserUpdateView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsAdmin]
+
+    def patch(self, request, pk):
+        try:
+            target = User.objects.get(pk=pk)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if target.id == request.user.id and request.data.get("is_active") is False:
+            return Response({"error": "Cannot deactivate your own admin account."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if "is_active" in request.data:
+            target.is_active = bool(request.data["is_active"])
+        if "role" in request.data and request.data["role"] in ("candidate", "recruiter", "admin"):
+            target.role = request.data["role"]
+        target.save()
+
+        return Response({
+            "id": target.id,
+            "username": target.username,
+            "email": target.email,
+            "role": target.role,
+            "is_active": target.is_active,
+        }, status=status.HTTP_200_OK)
+
+
 class ChangePasswordView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 

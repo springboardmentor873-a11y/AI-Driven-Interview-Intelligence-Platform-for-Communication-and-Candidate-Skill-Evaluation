@@ -9,6 +9,9 @@ from .views import (
     GoogleOAuthLoginView,
     CandidateDashboardView,
     RecruiterDashboardView,
+    RecruiterAnalyticsView,
+    AdminOverviewView,
+    AdminUserUpdateView,
 )
 
 urlpatterns = [
@@ -23,4 +26,7 @@ urlpatterns = [
     path('logout/', LogoutView.as_view(), name='logout'),
     path('candidate/dashboard/', CandidateDashboardView.as_view(), name='candidate_dashboard'),
     path('recruiter/dashboard/', RecruiterDashboardView.as_view(), name='recruiter_dashboard'),
+    path('recruiter/analytics/', RecruiterAnalyticsView.as_view(), name='recruiter_analytics'),
+    path('admin/overview/', AdminOverviewView.as_view(), name='admin_overview'),
+    path('admin/users/<int:pk>/', AdminUserUpdateView.as_view(), name='admin_user_update'),
 ]
