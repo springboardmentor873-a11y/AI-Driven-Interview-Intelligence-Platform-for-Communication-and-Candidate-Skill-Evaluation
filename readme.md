@@ -184,25 +184,25 @@ The following screenshots are stored in this repository and render directly in G
 
 Shows the completed assessment, overall rating, assessment summary, and four-pillar weighted scores.
 
-![SmartHire AI overall assessment and four-pillar scores](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m31.jpeg)
+![SmartHire AI overall assessment and four-pillar scores](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m31.png)
 
 ### 2. Speech and visual-presentation insights
 
 Shows speaking pace, filler-word count/rate, pronunciation availability, face visibility, estimated eye-contact alignment, valid observation frames, and observable presentation categories.
 
-![SmartHire AI speech and visual presentation insights](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m32.jpeg)
+![SmartHire AI speech and visual presentation insights](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m32.png)
 
 ### 3. Question-by-question assessment
 
 Shows an individual question, its score, the candidate's spoken transcript, strengths, improvement suggestions, and benchmark answer. Typed and spoken responses are displayed separately.
 
-![SmartHire AI question-by-question assessment](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m33.jpeg)
+![SmartHire AI question-by-question assessment](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m33.png)
 
 ### 4. Personalized preparation roadmap
 
 Shows recommended study topics and actionable next steps derived from the assessment.
 
-![SmartHire AI personalized preparation roadmap](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m34.jpeg)
+![SmartHire AI personalized preparation roadmap](/Users/harshini/Projects/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation/images/m34.png)
 
 ---
 
