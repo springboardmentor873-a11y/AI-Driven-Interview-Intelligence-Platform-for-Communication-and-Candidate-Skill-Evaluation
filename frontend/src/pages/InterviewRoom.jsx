@@ -8,6 +8,7 @@ import InterviewSummary from '../components/InterviewSummary'
 import ProgressDots from '../components/ProgressDots'
 import QuestionPanel from '../components/QuestionPanel'
 import useCameraMic from '../hooks/useCameraMic'
+import useFaceAnalysis from '../hooks/useFaceAnalysis'
 import { categoryLabel, difficultyLabel } from '../labels'
 
 const UNRESOLVED_STATUSES = ['pending', 'active']
@@ -47,6 +48,12 @@ export default function InterviewRoom() {
   // (and so reported a real seconds_left) - this is derived, not a separate state,
   // so there is nothing to set synchronously inside the effect below.
   const questionReady = current?.status === 'active'
+  const cameraAnalysis = useFaceAnalysis({
+    interviewId: id,
+    active: status === 'created' || status === 'in_progress',
+    questionId: status === 'in_progress' && questionReady ? currentId : null,
+    stream: media.stream,
+  })
 
   // Release the camera/microphone once the interview is over for any reason
   // (the hook itself also releases them when this page is left).
@@ -105,11 +112,17 @@ export default function InterviewRoom() {
 
   // Passed down to QuestionPanel. Throws on failure so the panel can show its own
   // retry message without losing whatever the candidate typed.
-  const saveAnswer = async (question, text, recording) => {
+  const saveAnswer = async (question, text, recording, speechSignals) => {
     const body = new FormData()
     body.append('question_id', question.id)
     body.append('text_answer', text)
     if (recording) body.append('audio_file', recording.blob, 'answer.webm')
+    const faceMetrics = cameraAnalysis.metricsForAnswer(question.id)
+    if (faceMetrics) body.append('face_metrics', JSON.stringify(faceMetrics))
+    for (const [name, value] of Object.entries(speechSignals)) {
+      const limit = name === 'recognition_confidence' ? 1 : session.question_seconds
+      body.append(name, Math.min(value, limit))
+    }
     const { data } = await api.post(`/interviews/${id}/answers/`, body)
     setSession((s) => ({ ...s, questions: s.questions.map((q) => (q.id === data.id ? data : q)) }))
   }
@@ -144,7 +157,7 @@ export default function InterviewRoom() {
   if (status === 'created') {
     return (
       <Shell title={title} subtitle={subtitle}>
-        <InterviewIntro session={session} busy={busy} error={error} onBegin={begin} media={media} />
+        <InterviewIntro session={session} busy={busy} error={error} onBegin={begin} media={media} cameraAnalysis={cameraAnalysis} />
       </Shell>
     )
   }
@@ -161,6 +174,9 @@ export default function InterviewRoom() {
     <Shell title={title} subtitle={subtitle}>
       <div className='space-y-6'>
         <ProgressDots questions={questions} currentId={currentId} />
+        {cameraAnalysis.error && (
+          <p role='status' className='rounded-xl bg-saffron/20 px-4 py-3 text-sm'>{cameraAnalysis.error}</p>
+        )}
 
         {media.state !== 'allowed' && (
           <div className='space-y-2 rounded-xl bg-saffron/20 px-4 py-3 text-sm'>
@@ -208,6 +224,8 @@ export default function InterviewRoom() {
             index={current.order_no - 1}
             total={questions.length}
             mediaStream={media.stream}
+            cameraVideoRef={cameraAnalysis.videoRef}
+            fillerPhrases={session.filler_phrases ?? []}
             onAnswer={saveAnswer}
             onSkip={skipQuestion}
           />

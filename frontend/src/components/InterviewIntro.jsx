@@ -76,7 +76,7 @@ function PermissionGate({ media }) {
   return (
     <div className='space-y-3'>
       <ul className='list-disc space-y-1.5 pl-5 text-sm text-ink/80'>
-        <li>Your camera is shown as a live preview only - the video is never recorded or uploaded.</li>
+        <li>Your live camera preview stays on this device.</li>
         <li>Your microphone turns your speech into text as you answer. You can always type instead.</li>
         <li>Converting speech to text may send your voice to your browser's own speech service over the internet.</li>
       </ul>
@@ -89,7 +89,7 @@ function PermissionGate({ media }) {
 
 // Shown before the interview starts (status: created). This is also the camera/microphone
 // permission check - the Begin button stays disabled until both are allowed.
-export default function InterviewIntro({ session, busy, error, onBegin, media }) {
+export default function InterviewIntro({ session, busy, error, onBegin, media, cameraAnalysis }) {
   const facts = [
     ['Type', categoryLabel[session.category]],
     session.domain && ['Subject', session.domain],
@@ -127,6 +127,25 @@ export default function InterviewIntro({ session, busy, error, onBegin, media })
         <h2 className='font-display text-2xl font-semibold'>Camera and microphone</h2>
         <div className='mt-4'>
           <PermissionGate media={media} />
+        </div>
+        <div className='mt-5 border-t border-ink/10 pt-4'>
+          <label className='flex items-start gap-3 text-sm font-semibold'>
+            <input
+              type='checkbox'
+              role='switch'
+              checked={cameraAnalysis.enabled}
+              onChange={(event) => cameraAnalysis.setEnabled(event.target.checked)}
+              aria-describedby='camera-analysis-help'
+              className='mt-0.5 h-4 w-4 shrink-0 accent-moss'
+            />
+            Also analyse my eye contact and expressions (optional, experimental).
+          </label>
+          <div id='camera-analysis-help' className='mt-2 space-y-1 text-sm text-ink/70'>
+            <p>Estimates how often you face the camera or make movements such as smiling or raising your brows.</p>
+            <p>Camera video stays on this device. Only summary numbers are sent with your answer.</p>
+            <p>These experimental results are for practice only and play no role in hiring decisions.</p>
+          </div>
+          {cameraAnalysis.error && <p role='status' className='mt-2 text-sm text-clay'>{cameraAnalysis.error}</p>}
         </div>
       </div>
 

@@ -31,12 +31,13 @@ class DashboardView(APIView):
         from interviews.models import Assessment, InterviewSession
 
         user = request.user
+        ready_assessments = Assessment.objects.filter(status=Assessment.Status.READY)
         if user.role == 'candidate':
             return Response({
                 'role': 'candidate',
                 'resumes': user.resumes.count(),
                 'interviews': user.interview_sessions.count(),
-                'assessments': Assessment.objects.filter(session__candidate=user).count(),
+                'assessments': user.interview_sessions.filter(status=InterviewSession.Status.ASSESSED).count(),
                 'question_seconds': settings.INTERVIEW_QUESTION_SECONDS,
             })
         return Response({
@@ -44,7 +45,7 @@ class DashboardView(APIView):
             'candidates': User.objects.filter(role='candidate').count(),
             'recruiters': User.objects.filter(role='recruiter').count(),
             'interviews': InterviewSession.objects.count(),
-            'assessments': Assessment.objects.count(),
+            'assessments': ready_assessments.count(),
             'question_seconds': settings.INTERVIEW_QUESTION_SECONDS,
         })
 

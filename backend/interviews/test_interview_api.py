@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 from datetime import timedelta
@@ -8,10 +9,17 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.models import User
+from analysis.scoring_config import FILLER_PHRASES, MAX_FACE_FRAMES, MAX_FACE_METRICS_BYTES
 from resumes.models import Resume
 from .models import Answer, InterviewQuestion, InterviewSession
 
 WEBM = b'\x1a\x45\xdf\xa3' + b'\x00' * 200   # starts like a real webm file
+FACE_SUMMARY = {
+    'frames_analysed': 12,
+    'face_visible_percent': 91.5,
+    'eye_contact_percent': 75,
+    'engagement_score': 0,
+}
 
 
 def set_started(question_id, seconds_ago):
@@ -243,6 +251,85 @@ class InterviewApiTests(APITestCase):
         second = self.answer(session_id, question_id, text_answer='Changed my mind')
         self.assertEqual(second.status_code, 409)
         self.assertEqual(Answer.objects.get().text_answer, 'My first answer')
+
+    def test_answer_accepts_optional_browser_signals_in_multipart(self):
+        session_id = self.create_started()
+        question_id = self.first_question(session_id)
+        res = self.answer(
+            session_id, question_id, text_answer='My answer',
+            first_word_delay_seconds=2.5, speaking_seconds=20, recognition_confidence=0.85,
+            face_metrics=json.dumps({**FACE_SUMMARY, 'unrecognised_key': 'ignored'}),
+            analysis=json.dumps({'overall_score': 100}),
+        )
+
+        self.assertEqual(res.status_code, 201)
+        saved = Answer.objects.get(question_id=question_id)
+        self.assertEqual(saved.first_word_delay_seconds, 2.5)
+        self.assertEqual(saved.speaking_seconds, 20)
+        self.assertEqual(saved.recognition_confidence, 0.85)
+        self.assertEqual(saved.face_metrics, FACE_SUMMARY)
+        self.assertEqual(saved.analysis, {})
+        self.assertNotIn('face_metrics', res.data)
+
+    def test_old_answer_requests_keep_empty_signal_defaults(self):
+        session_id = self.create_started()
+        question_id = self.first_question(session_id)
+        self.assertEqual(self.answer(session_id, question_id, text_answer='Typed answer').status_code, 201)
+
+        saved = Answer.objects.get(question_id=question_id)
+        self.assertIsNone(saved.first_word_delay_seconds)
+        self.assertIsNone(saved.speaking_seconds)
+        self.assertIsNone(saved.recognition_confidence)
+        self.assertEqual(saved.face_metrics, {})
+        self.assertEqual(saved.analysis, {})
+
+    def test_answer_rejects_invalid_speech_signals(self):
+        session_id = self.create_started()
+        question_id = self.first_question(session_id)
+        url = f'/api/interviews/{session_id}/answers/'
+        body = {'question_id': question_id, 'text_answer': 'Answer'}
+        for field, value in (
+            ('first_word_delay_seconds', -1),
+            ('first_word_delay_seconds', 121),
+            ('speaking_seconds', 121),
+            ('speaking_seconds', True),
+            ('recognition_confidence', -0.1),
+            ('recognition_confidence', 1.1),
+            ('recognition_confidence', '0.5'),
+        ):
+            with self.subTest(field=field, value=value):
+                self.assertEqual(self.client.post(url, {**body, field: value}, format='json').status_code, 400)
+        for value in ('NaN', 'Infinity', '-Infinity'):
+            with self.subTest(value=value):
+                self.assertEqual(self.answer(session_id, question_id, text_answer='Answer', speaking_seconds=value).status_code, 400)
+        self.assertFalse(Answer.objects.filter(question_id=question_id).exists())
+
+    def test_answer_validates_face_summary_shape_ranges_and_size(self):
+        session_id = self.create_started()
+        question_id = self.first_question(session_id)
+        url = f'/api/interviews/{session_id}/answers/'
+        body = {'question_id': question_id, 'text_answer': 'Answer'}
+        for value in (
+            [],
+            {'frames_analysed': 12},
+            {**FACE_SUMMARY, 'frames_analysed': True},
+            {**FACE_SUMMARY, 'frames_analysed': MAX_FACE_FRAMES + 1},
+            {**FACE_SUMMARY, 'face_visible_percent': '80'},
+            {**FACE_SUMMARY, 'eye_contact_percent': 101},
+            {**FACE_SUMMARY, 'engagement_score': -1},
+            {**FACE_SUMMARY, 'unknown': 'x' * MAX_FACE_METRICS_BYTES},
+        ):
+            with self.subTest(metrics=type(value).__name__, keys=list(value)):
+                self.assertEqual(self.client.post(url, {**body, 'face_metrics': value}, format='json').status_code, 400)
+        self.assertEqual(self.answer(session_id, question_id, text_answer='Answer', face_metrics='{').status_code, 400)
+        valid = self.client.post(url, {**body, 'face_metrics': FACE_SUMMARY}, format='json')
+        self.assertEqual(valid.status_code, 201)
+        self.assertEqual(Answer.objects.get(question_id=question_id).face_metrics, FACE_SUMMARY)
+
+    def test_interview_detail_exposes_configured_filler_phrases(self):
+        session_id = self.create_started()
+        res = self.client.get(f'/api/interviews/{session_id}/')
+        self.assertEqual(res.data['filler_phrases'], list(FILLER_PHRASES))
 
     def test_question_must_belong_to_session(self):
         mine = self.create_started()

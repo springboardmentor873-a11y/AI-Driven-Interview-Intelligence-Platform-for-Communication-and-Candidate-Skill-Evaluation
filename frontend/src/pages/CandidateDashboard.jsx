@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../api/client'
+import { canViewAssessment } from '../api/assessment'
 import { errorText } from '../api/errors'
 import { useAuth } from '../context/AuthContext'
 import Shell from '../components/Shell'
 import StatCard from '../components/StatCard'
 import ResumeDetails from '../components/ResumeDetails'
+import InterviewDeleteAction from '../components/InterviewDeleteAction'
 import { categoryLabel, difficultyLabel, resumeStatusLabel, resumeStatusStyle, sessionStatusLabel } from '../labels'
+import { displayScore } from '../reportLabels'
 
 const greeting = () => {
   const h = new Date().getHours()
@@ -47,21 +50,29 @@ export default function CandidateDashboard() {
   const [resumesError, setResumesError] = useState('')
   const [interviews, setInterviews] = useState([])
   const [interviewsError, setInterviewsError] = useState('')
+  const [historyMessage, setHistoryMessage] = useState('')
   const [message, setMessage] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const inputRef = useRef(null)
+  const statsRequest = useRef(0)
+  const historyRequest = useRef(0)
 
   // Each section loads and fails on its own - one going wrong never hides the others.
-  const loadStats = () =>
-    api
+  const loadStats = () => {
+    const request = ++statsRequest.current
+    return api
       .get('/dashboard/')
       .then((r) => {
+        if (request !== statsRequest.current) return
         setStats(r.data)
         setStatsError('')
       })
-      .catch((err) => setStatsError(errorText(err, 'We could not load your stats.')))
+      .catch((err) => {
+        if (request === statsRequest.current) setStatsError(errorText(err, 'We could not load your stats.'))
+      })
+  }
 
   const loadResumes = () =>
     api
@@ -72,14 +83,31 @@ export default function CandidateDashboard() {
       })
       .catch((err) => setResumesError(errorText(err, 'We could not load your resumes.')))
 
-  const loadInterviews = () =>
-    api
+  const loadInterviews = () => {
+    const request = ++historyRequest.current
+    return api
       .get('/interviews/')
       .then((r) => {
+        if (request !== historyRequest.current) return
         setInterviews(r.data)
         setInterviewsError('')
       })
-      .catch((err) => setInterviewsError(errorText(err, 'We could not load your practice history.')))
+      .catch((err) => {
+        if (request === historyRequest.current) setInterviewsError(errorText(err, 'We could not load your practice history.'))
+      })
+  }
+
+  const deleteInterview = async (id) => {
+    try {
+      await api.delete(`/interviews/${id}/`)
+    } catch (err) {
+      if (err.response?.status !== 404) throw err
+    }
+    historyRequest.current++
+    setInterviews((all) => all.filter((interview) => interview.id !== id))
+    setHistoryMessage('Interview removed from your practice history.')
+    loadStats()
+  }
 
   // Used after an upload or a delete: the resume list is reloaded, and if that
   // first attempt fails it is retried once more before showing an error, so a
@@ -267,6 +295,7 @@ export default function CandidateDashboard() {
 
         <aside className='h-fit rounded-3xl bg-ink p-7 text-paper'>
           <h3 className='font-display text-2xl font-semibold'>Practice history</h3>
+          {historyMessage && <p role='status' className='mt-2 text-sm text-paper/85'>{historyMessage}</p>}
           {interviewsError ? (
             <div className='mt-4'>
               <SectionError message={interviewsError} onRetry={loadInterviews} dark />
@@ -289,12 +318,26 @@ export default function CandidateDashboard() {
                       {sessionStatusLabel[s.status] || s.status} · {s.answered_count}/{s.num_questions} answered
                     </p>
                     <p className='text-xs text-paper/50'>{new Date(s.created_at).toLocaleDateString()}</p>
-                    <Link
-                      to={`/interview/${s.id}`}
-                      className='mt-2 inline-block text-sm font-semibold text-saffron underline underline-offset-4'
-                    >
-                      {open ? 'Continue' : 'Review'}
-                    </Link>
+                    {s.assessment_summary && (
+                      <p className='mt-2 text-sm font-semibold text-paper tabular-nums'>
+                        {displayScore(s.assessment_summary.overall_score)} / 100
+                        {s.assessment_summary.rating && ` · ${s.assessment_summary.rating}`}
+                      </p>
+                    )}
+                    <div className='mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold'>
+                      <Link
+                        to={`/interview/${s.id}`}
+                        className={`underline underline-offset-4 ${canViewAssessment(s) ? 'text-paper/80' : 'text-saffron'}`}
+                      >
+                        {open ? 'Continue' : 'Review'}
+                      </Link>
+                      {canViewAssessment(s) && (
+                        <Link to={`/interview/${s.id}/report`} className='text-saffron underline underline-offset-4'>
+                          View report
+                        </Link>
+                      )}
+                      <InterviewDeleteAction onDelete={() => deleteInterview(s.id)} />
+                    </div>
                   </li>
                 )
               })}

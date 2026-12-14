@@ -89,8 +89,8 @@ def close_if_abandoned(session, now=None):
 
     with transaction.atomic():
         # lock the row and look again, in case another request just answered or completed it
-        locked = InterviewSession.objects.select_for_update().get(pk=session.pk)
-        if locked.status != InterviewSession.Status.IN_PROGRESS:
+        locked = InterviewSession.objects.select_for_update().filter(pk=session.pk).first()
+        if locked is None or locked.status != InterviewSession.Status.IN_PROGRESS:
             return False
         has_answer = any(_has_answer(q) for q in questions)
         locked.status = InterviewSession.Status.COMPLETED if has_answer else InterviewSession.Status.ABANDONED

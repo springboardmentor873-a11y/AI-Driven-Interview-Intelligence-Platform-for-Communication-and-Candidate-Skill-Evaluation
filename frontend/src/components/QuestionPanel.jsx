@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorText } from '../api/errors'
 import CameraPreview from './CameraPreview'
 import VoiceRecorder from './VoiceRecorder'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
+import { countFillers, countWords } from '../speechCounters'
 
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
@@ -25,7 +26,7 @@ function MicIcon({ className = '' }) {
 // One question, on screen for as long as it is active. Mounting this component IS
 // "showing the question" - it is re-created (via its `key`) for every new question,
 // which is what gives every question a fresh timer and a fresh speech-recognition session.
-export default function QuestionPanel({ question, index, total, mediaStream, onAnswer, onSkip }) {
+export default function QuestionPanel({ question, index, total, mediaStream, cameraVideoRef, fillerPhrases, onAnswer, onSkip }) {
   const isLast = index === total - 1
   const [text, setText] = useState(question.answer_text || '')
   const [remaining, setRemaining] = useState(question.seconds_left ?? 0)
@@ -36,16 +37,20 @@ export default function QuestionPanel({ question, index, total, mediaStream, onA
   const recordingRef = useRef(null)
   const textRef = useRef(text)
 
-  const speech = useSpeechRecognition({ onResult: setText, autoStart: Boolean(mediaStream) })
+  const updateText = useCallback((value) => {
+    textRef.current = value
+    setText(value)
+  }, [])
+  const speech = useSpeechRecognition({ onResult: updateText, autoStart: Boolean(mediaStream) })
   const mountedRef = useRef(true)
 
-  useEffect(() => () => {
-    mountedRef.current = false
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
   }, [])
 
-  useEffect(() => {
-    textRef.current = text
-  }, [text])
   useEffect(() => {
     recordingRef.current = recording
   }, [recording])
@@ -72,7 +77,7 @@ export default function QuestionPanel({ question, index, total, mediaStream, onA
     setBusy(true)
     setError('')
     try {
-      await onAnswer(question, textRef.current.trim(), rec)
+      await onAnswer(question, textRef.current.trim(), rec, speech.getSpeechSignals())
       if (mountedRef.current) dropRecording()
       else if (rec) URL.revokeObjectURL(rec.url)
     } catch (err) {
@@ -113,7 +118,7 @@ export default function QuestionPanel({ question, index, total, mediaStream, onA
 
   const handleTextChange = (e) => {
     const value = e.target.value
-    setText(value)
+    updateText(value)
     speech.setBaseText(value)
   }
 
@@ -128,6 +133,10 @@ export default function QuestionPanel({ question, index, total, mediaStream, onA
   }
 
   const low = remaining <= 15
+  const words = countWords(text)
+  const fillers = countFillers(text, fillerPhrases)
+  const elapsed = Math.max(0, (question.seconds_left ?? 0) - remaining)
+  const wordsPerMinute = elapsed > 0 ? Math.round((words * 60) / elapsed) : null
 
   return (
     <div className='space-y-5 rounded-3xl bg-white/70 p-7'>
@@ -147,7 +156,7 @@ export default function QuestionPanel({ question, index, total, mediaStream, onA
 
       <h2 className='font-display text-2xl font-semibold leading-snug'>{question.question_text}</h2>
 
-      {mediaStream && <CameraPreview stream={mediaStream} className='max-w-lg' />}
+      {mediaStream && <CameraPreview stream={mediaStream} videoRef={cameraVideoRef} className='max-w-lg' />}
 
       <div>
         <div className='mb-1.5 flex flex-wrap items-center justify-between gap-2'>
@@ -188,6 +197,11 @@ export default function QuestionPanel({ question, index, total, mediaStream, onA
               <MicIcon className='h-5 w-5' />
             </button>
           )}
+        </div>
+        <div className='mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-ink/65'>
+          <span>Words {words}</span>
+          <span>Fillers {fillers}</span>
+          <span>Words per minute {wordsPerMinute ?? '—'}</span>
         </div>
         {!speech.supported && (
           <p className='mt-2 text-xs text-ink/55'>

@@ -1,9 +1,20 @@
+import json
+import math
+
 from django.conf import settings
 from rest_framework import serializers
+from rest_framework.utils.html import is_html_input
 
+from analysis.scoring_config import (
+    FILLER_PHRASES,
+    MAX_FACE_FRAMES,
+    MAX_FACE_METRICS_BYTES,
+    PERCENT_MAX,
+    RECOGNITION_CONFIDENCE_MAX,
+)
 from resumes.models import Resume
 from .lifecycle import active_question, question_seconds_left, question_status
-from .models import CATEGORIES, DIFFICULTIES, InterviewQuestion, InterviewSession
+from .models import Assessment, CATEGORIES, DIFFICULTIES, InterviewQuestion, InterviewSession
 
 MAX_AUDIO_SIZE = 10 * 1024 * 1024   # 10 MB
 MAX_TEXT_LENGTH = 10000
@@ -71,6 +82,7 @@ class QuestionSerializer(serializers.ModelSerializer):
 class InterviewListSerializer(serializers.ModelSerializer):
     answered_count = serializers.IntegerField(read_only=True)
     resume_name = serializers.CharField(source='resume.original_name', read_only=True, default='')
+    assessment_summary = serializers.SerializerMethodField()
     question_seconds = serializers.SerializerMethodField()
     active_question_id = serializers.SerializerMethodField()
 
@@ -78,7 +90,7 @@ class InterviewListSerializer(serializers.ModelSerializer):
         model = InterviewSession
         fields = (
             'id', 'category', 'domain', 'difficulty', 'status', 'num_questions', 'time_limit_minutes',
-            'question_source', 'resume', 'resume_name', 'answered_count',
+            'question_source', 'resume', 'resume_name', 'answered_count', 'assessment_summary',
             'question_seconds', 'active_question_id',
             'started_at', 'ended_at', 'created_at',
         )
@@ -86,6 +98,14 @@ class InterviewListSerializer(serializers.ModelSerializer):
 
     def get_question_seconds(self, obj):
         return settings.INTERVIEW_QUESTION_SECONDS
+
+    def get_assessment_summary(self, obj):
+        if obj.status != InterviewSession.Status.ASSESSED:
+            return None
+        assessment = getattr(obj, 'assessment', None)
+        if assessment is None or assessment.status != Assessment.Status.READY:
+            return None
+        return {'overall_score': assessment.overall_score, 'rating': assessment.rating}
 
     def get_active_question_id(self, obj):
         if obj.status != InterviewSession.Status.IN_PROGRESS:
@@ -97,13 +117,36 @@ class InterviewListSerializer(serializers.ModelSerializer):
 class InterviewDetailSerializer(InterviewListSerializer):
     questions = QuestionSerializer(many=True, read_only=True)
     answered_count = serializers.SerializerMethodField()
+    filler_phrases = serializers.SerializerMethodField()
 
     class Meta(InterviewListSerializer.Meta):
-        fields = InterviewListSerializer.Meta.fields + ('questions',)
+        fields = InterviewListSerializer.Meta.fields + ('questions', 'filler_phrases')
         read_only_fields = fields
 
     def get_answered_count(self, obj):
         return sum(1 for q in obj.questions.all() if getattr(q, 'answer', None) is not None)
+
+    def get_filler_phrases(self, obj):
+        return list(FILLER_PHRASES)
+
+
+class AssessmentSerializer(serializers.ModelSerializer):
+    interview_id = serializers.IntegerField(source='session_id', read_only=True)
+
+    class Meta:
+        model = Assessment
+        fields = (
+            'id', 'interview_id', 'status', 'communication', 'confidence_indicator', 'technical_relevance',
+            'professionalism', 'overall_score', 'details', 'rating', 'score_version', 'ai_model', 'ai_used',
+            'vision_used', 'feedback', 'disclaimer', 'created_at',
+        )
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if instance.status != Assessment.Status.READY:
+            return {name: data[name] for name in ('id', 'interview_id', 'status', 'disclaimer')}
+        return data
 
 
 # Start of a file for each audio format a browser may record.
@@ -119,13 +162,72 @@ def _looks_like_audio(header):
     )
 
 
+class BrowserNumberField(serializers.FloatField):
+    def get_value(self, dictionary):
+        value = super().get_value(dictionary)
+        if is_html_input(dictionary) and isinstance(value, str):
+            # Multipart form values arrive as strings. JSON values must already be numbers.
+            try:
+                return json.loads(value)
+            except ValueError:
+                pass
+        return value
+
+    def to_internal_value(self, data):
+        if type(data) not in (int, float):
+            self.fail('invalid')
+        try:
+            value = super().to_internal_value(data)
+        except OverflowError:
+            self.fail('invalid')
+        if not math.isfinite(value):
+            self.fail('invalid')
+        return value
+
+
+class FaceSummaryField(serializers.JSONField):
+    percentage_fields = ('face_visible_percent', 'eye_contact_percent', 'engagement_score')
+    default_error_messages = {
+        'size': 'Face metrics must be at most {max_bytes} bytes.',
+        'object': 'Face metrics must be an object.',
+        'frames': 'Frames analysed must be an integer from 1 to {max_frames}.',
+        'percentage': '{field} must be a number from 0 to {max_percent}.',
+    }
+
+    def to_internal_value(self, data):
+        if getattr(data, 'is_json_string', False) and len(data.encode()) > MAX_FACE_METRICS_BYTES:
+            self.fail('size', max_bytes=MAX_FACE_METRICS_BYTES)
+        data = super().to_internal_value(data)
+        if not isinstance(data, dict):
+            self.fail('object')
+        if len(json.dumps(data, ensure_ascii=True).encode()) > MAX_FACE_METRICS_BYTES:
+            self.fail('size', max_bytes=MAX_FACE_METRICS_BYTES)
+
+        if not any(key in data for key in ('frames_analysed', *self.percentage_fields)):
+            return {}
+        frames = data.get('frames_analysed')
+        if type(frames) is not int or not 1 <= frames <= MAX_FACE_FRAMES:
+            self.fail('frames', max_frames=MAX_FACE_FRAMES)
+        summary = {'frames_analysed': frames}
+        for key in self.percentage_fields:
+            value = data.get(key)
+            if type(value) not in (int, float) or not 0 <= value <= PERCENT_MAX:
+                self.fail('percentage', field=key, max_percent=PERCENT_MAX)
+            summary[key] = value
+        return summary
+
+
 class AnswerInputSerializer(serializers.Serializer):
-    """duration_seconds is NOT accepted here any more - the server works it out
-    from the question's own started_at, so the browser's clock cannot be trusted
-    or spoofed for it."""
+    """Accept optional browser signals alongside the server-timed answer."""
     question_id = serializers.IntegerField()
     text_answer = serializers.CharField(max_length=MAX_TEXT_LENGTH, required=False, allow_blank=True, default='')
     audio_file = serializers.FileField(required=False, allow_null=True)
+    first_word_delay_seconds = BrowserNumberField(required=False, allow_null=True, min_value=0)
+    speaking_seconds = BrowserNumberField(required=False, allow_null=True, min_value=0)
+    recognition_confidence = BrowserNumberField(
+        required=False, allow_null=True, min_value=0, max_value=RECOGNITION_CONFIDENCE_MAX,
+    )
+    face_metrics = FaceSummaryField(required=False)
 
     def validate_audio_file(self, f):
         if f is None:
@@ -144,4 +246,8 @@ class AnswerInputSerializer(serializers.Serializer):
     def validate(self, data):
         if not data.get('text_answer', '').strip() and not data.get('audio_file'):
             raise serializers.ValidationError('Write an answer or record one.')
+        for name in ('first_word_delay_seconds', 'speaking_seconds'):
+            value = data.get(name)
+            if value is not None and value > settings.INTERVIEW_QUESTION_SECONDS:
+                raise serializers.ValidationError({name: f'Use at most {settings.INTERVIEW_QUESTION_SECONDS} seconds.'})
         return data

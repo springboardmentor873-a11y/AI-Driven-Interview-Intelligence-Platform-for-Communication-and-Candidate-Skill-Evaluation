@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { countWords } from '../speechCounters'
 
 const SpeechRecognitionClass =
   typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null
@@ -26,6 +27,23 @@ export default function useSpeechRecognition({ onResult, autoStart = false }) {
   const recognitionRef = useRef(null)
   const finalTextRef = useRef('')
   const shouldRunRef = useRef(false)
+  const questionShownAtRef = useRef(null)
+  const speechSignalsRef = useRef({ first: null, last: null, confidenceSum: 0, confidenceCount: 0 })
+
+  useEffect(() => {
+    questionShownAtRef.current ??= performance.now()
+  }, [])
+
+  const getSpeechSignals = useCallback(() => {
+    const { first, last, confidenceSum, confidenceCount } = speechSignalsRef.current
+    if (first === null) return {}
+    const signals = {
+      first_word_delay_seconds: (first - questionShownAtRef.current) / 1000,
+      speaking_seconds: (last - first) / 1000,
+    }
+    if (confidenceCount) signals.recognition_confidence = confidenceSum / confidenceCount
+    return signals
+  }, [])
 
   const startRecognition = useCallback(() => {
     if (!SPEECH_RECOGNITION_SUPPORTED) return
@@ -33,30 +51,54 @@ export default function useSpeechRecognition({ onResult, autoStart = false }) {
     recognition.continuous = true
     recognition.interimResults = true
     recognition.lang = 'en-IN'
+    const longestResult = new Map()
 
     // All state updates happen inside these event callbacks (asynchronous, fired by
     // the browser) rather than right after calling start() - start() only asks the
     // browser to begin, it does not mean listening has begun yet.
     recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return
+      longestResult.clear()
       setListening(true)
       setErrorMessage('')
     }
     recognition.onresult = (event) => {
-      let interim = ''
+      if (recognitionRef.current !== recognition) return
+      const signals = speechSignalsRef.current
+      const now = performance.now()
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const transcript = event.results[i][0].transcript
-        if (event.results[i].isFinal) finalTextRef.current += transcript
-        else interim += transcript
+        const result = event.results[i]
+        const { transcript, confidence } = result[0]
+        const wordCount = countWords(transcript)
+        // An interim result can be repeated or finalized with the same words.
+        if (wordCount > (longestResult.get(i) || 0)) {
+          longestResult.set(i, wordCount)
+          signals.first ??= now
+          signals.last = now
+        }
+        if (result.isFinal) {
+          finalTextRef.current += transcript
+          if (wordCount && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1) {
+            signals.confidenceSum += confidence
+            signals.confidenceCount++
+          }
+        }
+      }
+      let interim = ''
+      for (let i = event.results.length - 1; i >= 0 && !event.results[i].isFinal; i--) {
+        interim = event.results[i][0].transcript + interim
       }
       onResult(`${finalTextRef.current}${interim}`)
     }
     recognition.onerror = (event) => {
+      if (recognitionRef.current !== recognition) return
       // 'aborted' is what the browser reports when WE stop it on purpose (pause,
       // moving to the next question, pausing to restart) - not a real problem.
       if (event.error === 'aborted') return
       setErrorMessage(ERROR_MESSAGES[event.error] || 'Listening stopped unexpectedly. You can still type your answer.')
     }
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return
       setListening(false)
       // The browser stops listening after a while (silence, internal time limits).
       // Restart automatically unless the candidate paused it.
@@ -125,5 +167,8 @@ export default function useSpeechRecognition({ onResult, autoStart = false }) {
     recognitionRef.current = null
   }, [])
 
-  return { listening, errorMessage, start, stop, toggle, setBaseText, supported: SPEECH_RECOGNITION_SUPPORTED }
+  return {
+    listening, errorMessage, getSpeechSignals, start, stop, toggle, setBaseText,
+    supported: SPEECH_RECOGNITION_SUPPORTED,
+  }
 }

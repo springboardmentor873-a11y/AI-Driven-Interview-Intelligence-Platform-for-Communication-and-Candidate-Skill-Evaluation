@@ -79,15 +79,34 @@ class Answer(models.Model):
     text_answer = models.TextField(blank=True)
     transcript = models.TextField(blank=True)
     duration_seconds = models.FloatField(default=0)
+    first_word_delay_seconds = models.FloatField(null=True, blank=True)
+    speaking_seconds = models.FloatField(null=True, blank=True)
+    recognition_confidence = models.FloatField(null=True, blank=True)
+    face_metrics = models.JSONField(default=dict, blank=True)
+    analysis = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 
 class Assessment(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending'
+        READY = 'ready'
+        FAILED = 'failed'
+
     session = models.OneToOneField(InterviewSession, on_delete=models.CASCADE, related_name='assessment')
-    communication = models.FloatField(default=0)
-    confidence_indicator = models.FloatField(default=0)
-    technical_relevance = models.FloatField(default=0)
-    professionalism = models.FloatField(default=0)
+    communication = models.FloatField(null=True, blank=True)
+    confidence_indicator = models.FloatField(null=True, blank=True)
+    technical_relevance = models.FloatField(null=True, blank=True)
+    professionalism = models.FloatField(null=True, blank=True)
     overall_score = models.FloatField(default=0)
+    details = models.JSONField(default=dict, blank=True)
+    rating = models.CharField(max_length=24, blank=True, default='')
+    score_version = models.CharField(max_length=40, blank=True, default='')
+    ai_model = models.CharField(max_length=200, blank=True, default='')
+    ai_used = models.BooleanField(default=False)
+    vision_used = models.BooleanField(default=False)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     feedback = models.JSONField(default=dict, blank=True)
+    disclaimer = models.TextField(default='This is practice feedback, not a hiring decision.')
+    processing_started_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

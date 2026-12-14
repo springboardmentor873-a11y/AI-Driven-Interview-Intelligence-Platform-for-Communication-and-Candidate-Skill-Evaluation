@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom'
+import { canViewAssessment } from '../api/assessment'
+import useAssessment from '../hooks/useAssessment'
 import StatCard from './StatCard'
 
 const formatDuration = (seconds) => {
@@ -29,6 +31,8 @@ function AnswerStatus({ q }) {
 // Shown after the interview (completed, or any later status).
 export default function InterviewSummary({ session }) {
   const answered = session.questions.filter((q) => q.answered).length
+  const canAssess = canViewAssessment(session)
+  const assessment = useAssessment(canAssess ? session.id : null, { existingOnly: session.status === 'assessed' })
 
   return (
     <div className='space-y-8'>
@@ -43,12 +47,29 @@ export default function InterviewSummary({ session }) {
         />
       </div>
 
-      <div className='rounded-3xl bg-ink p-7 text-paper'>
-        <span className='rounded-full bg-saffron px-3 py-1 text-xs font-bold text-ink'>Coming next</span>
-        <p className='mt-3 text-paper/80'>
-          Scoring and detailed feedback for your answers arrive in the next milestone. Your answers are saved safely.
-        </p>
-      </div>
+      {canAssess && (
+        <section className='flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-ink p-7 text-paper'>
+          <div>
+            <h2 className='font-display text-2xl font-semibold'>Interview report</h2>
+            {assessment.loading && <p role='status' className='mt-2 text-paper/80'>Analysing your answers...</p>}
+            {assessment.error && <p role='alert' className='mt-2 text-paper/80'>{assessment.error}</p>}
+            {assessment.report && <p className='mt-2 text-paper/80'>Your scores and practice feedback are ready.</p>}
+          </div>
+          <div className='flex flex-wrap items-center gap-4'>
+            {assessment.error && (
+              <button type='button' onClick={assessment.retry} className='text-sm font-semibold underline underline-offset-4'>
+                Retry
+              </button>
+            )}
+            <Link
+              to={`/interview/${session.id}/report`}
+              className='rounded-full bg-saffron px-5 py-2.5 text-sm font-semibold text-ink hover:bg-sand'
+            >
+              View report
+            </Link>
+          </div>
+        </section>
+      )}
 
       <section>
         <h2 className='mb-3 font-display text-2xl font-semibold'>Your answers</h2>

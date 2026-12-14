@@ -8,6 +8,7 @@ import RecruiterDashboard from './pages/RecruiterDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 import NewInterview from './pages/NewInterview'
 import InterviewRoom from './pages/InterviewRoom'
+import InterviewReport from './pages/InterviewReport'
 
 const homeFor = { candidate: '/candidate', recruiter: '/recruiter', admin: '/admin' }
 
@@ -47,6 +48,14 @@ export default function App() {
             element={
               <ProtectedRoute roles={['candidate']}>
                 <InterviewRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/interview/:id/report'
+            element={
+              <ProtectedRoute roles={['candidate']}>
+                <InterviewReport />
               </ProtectedRoute>
             }
           />

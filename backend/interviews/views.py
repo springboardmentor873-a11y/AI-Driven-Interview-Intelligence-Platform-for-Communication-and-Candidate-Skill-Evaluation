@@ -45,7 +45,13 @@ def own_sessions(request):
 
 
 def detail_data(session, request):
-    session = own_sessions(request).prefetch_related('questions__answer').select_related('resume').get(pk=session.pk)
+    sessions = (
+        own_sessions(request)
+        .prefetch_related('questions__answer')
+        .select_related('resume', 'assessment')
+        .defer('assessment__details', 'assessment__feedback')
+    )
+    session = get_object_or_404(sessions, pk=session.pk)
     return InterviewDetailSerializer(session).data
 
 
@@ -56,7 +62,8 @@ class InterviewListCreateView(APIView):
         close_abandoned_for(request.user)   # stale interviews are closed before listing
         sessions = (
             own_sessions(request)
-            .select_related('resume')
+            .select_related('resume', 'assessment')
+            .defer('assessment__details', 'assessment__feedback')
             .prefetch_related('questions__answer')
             .annotate(answered_count=Count('questions__answer', distinct=True))
             .order_by('-created_at')
@@ -115,6 +122,20 @@ class InterviewDetailView(APIView):
         session = get_object_or_404(own_sessions(request), pk=pk)
         close_if_abandoned(session)
         return Response(detail_data(session, request))
+
+    def delete(self, request, pk):
+        try:
+            with transaction.atomic():
+                session = get_object_or_404(own_sessions(request).select_for_update(), pk=pk)
+                answers = Answer.objects.filter(question__session=session).only('audio_file')
+                recordings = [answer.audio_file for answer in answers if answer.audio_file]
+                session.delete()
+                # Keep the database rows retryable if the storage cannot remove a recording.
+                for recording in recordings:
+                    recording.delete(save=False)
+        except OSError:
+            return error('A recording could not be removed. Please retry deleting this interview.', status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InterviewStartView(APIView):
@@ -221,8 +242,12 @@ class InterviewAnswerView(APIView):
                 text_answer=data.get('text_answer', ''),
                 audio_file=data.get('audio_file'),
                 duration_seconds=round((now - question.started_at).total_seconds(), 1),
+                first_word_delay_seconds=data.get('first_word_delay_seconds'),
+                speaking_seconds=data.get('speaking_seconds'),
+                recognition_confidence=data.get('recognition_confidence'),
+                face_metrics=data.get('face_metrics', {}),
             )
-        question = InterviewQuestion.objects.select_related('answer').get(pk=question.pk)
+        question = get_object_or_404(InterviewQuestion.objects.select_related('answer'), pk=question.pk)
         return Response(QuestionSerializer(question).data, status=status.HTTP_201_CREATED)
 
 
