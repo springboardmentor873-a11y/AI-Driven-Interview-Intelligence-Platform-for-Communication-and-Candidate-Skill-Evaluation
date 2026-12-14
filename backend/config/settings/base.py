@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.analytics",
     "apps.system",
     "apps.reports",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -111,6 +112,10 @@ REST_FRAMEWORK = {
         "ai_settings_test": "10/hour",
         # downloading PDF and CSV reports
         "report_download": "60/hour",
+        # the public "stop all emails" link, per IP address
+        "unsubscribe": "30/hour",
+        # an admin pressing "Send test email" (each one is a real email)
+        "email_test": "5/hour",
     },
 }
 
@@ -122,3 +127,21 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+# --- email and notifications (Milestone 4, Day 6) ---
+# Where links in emails point to (the web app) and where the one-click unsubscribe header points to (this API)
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000")
+# Real email needs EMAIL_HOST_USER and EMAIL_HOST_PASSWORD (for Gmail: an App Password, never the account password).
+# Without them the emails are printed in the server log instead, which is what you want while developing.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in ("1", "true", "yes")
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD else "django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or (f"SmartHire <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "SmartHire <noreply@smarthire.local>")
+# The most emails one person can get in 24 hours, whatever happens
+NOTIFY_DAILY_EMAIL_CAP = int(os.getenv("NOTIFY_DAILY_EMAIL_CAP", "10"))

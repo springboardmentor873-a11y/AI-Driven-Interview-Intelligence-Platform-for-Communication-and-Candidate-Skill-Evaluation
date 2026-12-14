@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsCandidate, IsRecruiter
 from apps.ai.throttles import AIReviewThrottle
 
+from apps.notifications import events
 from apps.scoring import engine, feedback as feedback_writer
 from apps.scoring.models import Score
 
@@ -122,13 +123,14 @@ class SessionViewSet(
             session = InterviewSession.objects.create(
                 candidate=request.user, resume=data["resume"], template=template,
                 interview_type=data["interview_type"], difficulty=data["difficulty"],
-                domain=data["domain"], question_source=source,
+                domain=data["domain"], question_source=source, scheduled_at=data.get("scheduled_at"),
             )
             Question.objects.bulk_create([
                 Question(session=session, order=i, text=q["text"], category=q["category"],
                          time_limit_seconds=q["time_limit_seconds"])
                 for i, q in enumerate(questions, start=1)
             ])
+        events.session_scheduled(session)
         response = self._detail(session)
         response.status_code = status.HTTP_201_CREATED
         return response
@@ -154,10 +156,13 @@ class SessionViewSet(
         with transaction.atomic():
             session = self._locked(pk)
             self._require(session, "scheduled", "in_progress")  # starting twice is harmless
-            if session.status == "scheduled":
+            first_start = session.status == "scheduled"
+            if first_start:
                 session.status = "in_progress"
                 session.started_at = timezone.now()
                 session.save(update_fields=["status", "started_at"])
+        if first_start:
+            events.session_started(session)
         return self._detail(session, next_question=_question_payload(self._current_question(session)))
 
     @action(detail=True, methods=["get"], url_path="next-question")
@@ -242,6 +247,7 @@ class SessionViewSet(
         for answer_id, analysis in updates.items():
             Answer.objects.filter(pk=answer_id, question__session=session).update(analysis=analysis)
         engine.score_session(session)
+        events.session_scored(session)
         return self._detail(session, analysis_source=source)
 
     @action(detail=True, methods=["post"], throttle_classes=[AIReviewThrottle])

@@ -255,6 +255,8 @@ def _admin_summary(entry):
     if entry.action == "report.candidates_csv":
         rows = details.get("rows", 0)
         return f"{who} exported a list of {rows} {'candidate' if rows == 1 else 'candidates'} (CSV)"
+    if entry.action == "settings.email_tested":
+        return f"{who} sent a test email ({'it worked' if details.get('ok') else 'it did not work'})"
     if entry.action == "settings.ai_tested":
         return f"{who} tested the AI connection ({'it worked' if details.get('ok') else 'it did not work'})"
     return f"{who}: {entry.action}"

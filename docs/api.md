@@ -448,3 +448,59 @@ number of rows). A candidate downloading their own report is not recorded.
 no system fonts. It covers Latin (with accents), Greek and Cyrillic and common symbols. Letters it cannot draw, such
 as Devanagari or Telugu, are printed as `?` instead of broken boxes. Text is escaped, so a name like `<b>x</b>` is
 printed as typed.
+
+## Notifications and email
+
+Every signed-in person has notifications that appear in the app (the bell). Some are also sent by email. All
+endpoints below work on the signed-in person's own notifications only; someone else's id is a 404.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/notifications/` | The notifications, newest first: `count`, `unread_count`, `limit`, `offset`, `results` (`id`, `kind`, `kind_label`, `title`, `body`, `link`, `created_at`, `read`). `?unread=1`, `?limit=` (1 to 50, default 20), `?offset=` |
+| `GET /api/notifications/unread-count/` | `{unread_count}`, one small query, for the bell (asked once a minute) |
+| `POST /api/notifications/<id>/read/` | Mark one read (repeating it is harmless) |
+| `POST /api/notifications/read-all/` | Mark all read, returns `{updated}` |
+| `DELETE /api/notifications/<id>/` | Remove one |
+| `GET /api/notifications/preferences/` | The email choices that apply to the person's role, each with `key`, `label`, `description`, `enabled` |
+| `PATCH /api/notifications/preferences/` | `{"reminders": false, ...}`. Only keys for the person's role, each `true` or `false`, otherwise 400. Switching a choice off also drops the emails already waiting for it |
+| `POST /api/notifications/unsubscribe/` | The "stop all emails" link. No sign-in; `{"token": "..."}` or `?token=`. Switches every email choice off and drops waiting emails. 400 if the link is wrong or older than a year. 30 an hour per address |
+| `GET /api/admin/settings/email/` | Admins: how email is set up and how sending is going (below) |
+| `POST /api/admin/settings/email/test/` | Admins: send one real email to the admin's own address. 5 an hour. Returns `{ok, backend, to}` or `{ok: false, error_kind, message}` |
+
+**Who is told what**
+
+| Kind | Who | When | Email choice (default) |
+|---|---|---|---|
+| `results_ready` | Candidate | Their interview has been scored | Results (on) |
+| `interview_reminder` | Candidate | An interview planned for later is coming up: once about a day before, once in the last hour | Reminders (on) |
+| `interview_waiting` | Candidate | They missed a planned time by 2 hours, left an interview open for 3 hours, or never started one for a day | Reminders (on) |
+| `practice_nudge` | Candidate | A week since their last interview, nothing open (at most once every 2 weeks, and not after 3 months of quiet) | Reminders (on) |
+| `candidate_finished` | Recruiter | A candidate's interview on their template was scored | Results (on) |
+| `candidate_scheduled`, `candidate_started` | Recruiter | A candidate planned or started an interview on their template | Candidate activity (**off**) |
+| `ai_degraded` | Admins | More than half of at least 5 AI calls in the last hour failed (at most every 6 hours) | System alerts (on) |
+
+Each announcement has a key, so the same thing is never announced twice (for example scoring an interview again does
+not notify again). A reminder is only sent when it makes sense: no "tomorrow" reminder for an interview booked this
+afternoon, and none for one booked less than 70 minutes ahead.
+
+**Planning an interview.** `POST /api/interviews/sessions/` takes an optional `scheduled_at` (an ISO date and time, at
+least 5 minutes ahead and at most 60 days). Sessions show it as `scheduled_at`. Starting one early is fine.
+
+**How email is sent.** A notification that should be emailed is saved as `pending`, and a background task
+(`python manage.py notifications_tick`, run every minute by the `scheduler` service) sends it, so a slow or broken mail
+server never slows down or breaks an interview. A failed email is retried after 2, 4, 8... minutes (up to an hour) and
+given up on after 5 tries. If the mail server itself cannot be used (wrong login, no connection), the rest wait for the
+next run instead of failing one by one. A person never gets more than `NOTIFY_DAILY_EMAIL_CAP` (10) emails in 24
+hours, and an email still waiting after 2 days is dropped. Each email is plain text and HTML, has a button into the
+app, a link to the email settings and a "Stop all emails" link, and carries the `List-Unsubscribe` headers so mail apps
+can show an Unsubscribe button. All text is escaped, and the subject cannot contain line breaks.
+
+**Email status** (admin): `backend` (`smtp`, `console` or `other`), `configured`, `host`, `port`, `uses_tls`, `account`
+(masked, like `s***@gmail.com`), `from_address`, `app_url`, `daily_limit_per_person`, `stats` (`waiting`, `retrying`,
+`sent_last_24_hours`, `failed_last_24_hours`) and `recent_problems` (when, kind, masked address, tries, error). The
+password is never returned.
+
+Settings (in `.env`): `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` (a Gmail App Password), `EMAIL_HOST`, `EMAIL_PORT`,
+`EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`, `FRONTEND_URL`, `PUBLIC_API_URL`, `NOTIFY_DAILY_EMAIL_CAP`. Without a user and
+password, emails are printed in the backend log instead of sent. Old notifications are removed automatically (read ones
+after 90 days, all after 180).

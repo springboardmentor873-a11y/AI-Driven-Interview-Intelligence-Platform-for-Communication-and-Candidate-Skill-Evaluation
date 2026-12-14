@@ -29,6 +29,21 @@ services:
       db:
         condition: service_healthy
 
+  # Makes reminders and alerts and sends the emails that are waiting, once a minute (see docs/milestone-4.md, Day 6)
+  scheduler:
+    build: ./backend
+    command: python manage.py notifications_tick --loop 60
+    env_file: ./backend/.env
+    environment:
+      DB_HOST: db
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+
   frontend:
     build: ./frontend
     ports:

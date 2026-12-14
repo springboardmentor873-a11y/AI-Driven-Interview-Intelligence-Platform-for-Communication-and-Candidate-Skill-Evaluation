@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import NotificationBell from "../notifications/NotificationBell";
 import Button from "../ui/Button";
 
 function Logo() {
@@ -71,6 +72,7 @@ export default function Navbar() {
             </div>
 
             <div className="order-2 flex items-center gap-2 sm:order-3">
+              <NotificationBell />
               <span className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 pl-1 pr-3 sm:flex">
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-btn-brand text-xs font-bold">
                   {initial}

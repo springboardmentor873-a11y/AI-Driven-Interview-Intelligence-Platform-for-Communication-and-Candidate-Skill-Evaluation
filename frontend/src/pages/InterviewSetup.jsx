@@ -4,6 +4,7 @@ import Navbar from "../components/layout/Navbar";
 import Button from "../components/ui/Button";
 import client from "../api/client";
 import { parseError } from "../utils/errors";
+import { MAX_DAYS_AHEAD, MIN_LEAD_MINUTES, formatPlanned, localInputToIso, scheduleProblem, toLocalInputValue } from "../utils/notifications";
 
 const TYPES = { hr: "HR", technical: "Technical", behavioral: "Behavioral", aptitude: "Aptitude" };
 const LEVELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
@@ -36,6 +37,10 @@ export default function InterviewSetup() {
   const [form, setForm] = useState({ interview_type: "technical", difficulty: "medium", domain: "", question_count: 5 });
   const [errors, setErrors] = useState({ fields: {}, general: "" });
   const [creating, setCreating] = useState(false);
+  const [later, setLater] = useState(false); // plan it for a later time instead of starting now
+  const [whenValue, setWhenValue] = useState("");
+  const [bounds, setBounds] = useState({ min: "", max: "" }); // the earliest and latest time the box accepts, set when "later" is chosen
+  const [planned, setPlanned] = useState(null); // the interview that was just planned
 
   useEffect(() => {
     client.get("/api/interviews/templates/").then((r) => setTemplates(r.data)).catch(() => {});
@@ -48,14 +53,31 @@ export default function InterviewSetup() {
 
   const create = async (e) => {
     e.preventDefault();
-    setCreating(true);
     setErrors({ fields: {}, general: "" });
+    setPlanned(null);
+    if (later) {
+      const problem = scheduleProblem(whenValue);
+      if (problem) {
+        setErrors({ fields: { scheduled_at: problem }, general: "" });
+        return;
+      }
+    }
+    setCreating(true);
     const body = template
       ? { template_id: template.id }
       : { ...form, question_count: Number(form.question_count) };
+    if (later) body.scheduled_at = localInputToIso(whenValue);
     try {
       const { data } = await client.post("/api/interviews/sessions/", body);
-      navigate(`/interview/${data.id}`);
+      if (!later) {
+        navigate(`/interview/${data.id}`);
+        return;
+      }
+      setPlanned({ id: data.id, at: data.scheduled_at });
+      setWhenValue("");
+      setLater(false);
+      setCreating(false);
+      client.get("/api/interviews/sessions/").then((r) => setSessions(r.data)).catch(() => {});
     } catch (err) {
       setErrors(parseError(err));
       setCreating(false);
@@ -82,7 +104,7 @@ export default function InterviewSetup() {
           Pick a recruiter's template or set up your own. You will check your camera and microphone before the first question.
         </p>
 
-        <form onSubmit={create} className="mt-6 space-y-4 rounded-3xl border border-white/10 bg-surface p-6">
+        <form onSubmit={create} noValidate={later} className="mt-6 space-y-4 rounded-3xl border border-white/10 bg-surface p-6">
           <Field label="Interview" error={f.template_id}>
             <select className={fieldClass} value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
               <option value="">Custom interview</option>
@@ -129,6 +151,41 @@ export default function InterviewSetup() {
             </div>
           )}
 
+          <fieldset className="rounded-xl border border-white/10 p-4">
+            <legend className="px-2 text-sm font-medium text-white/80">When do you want to take it?</legend>
+            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="radio" name="when" className="accent-brand-500" checked={!later} onChange={() => setLater(false)} />
+                Start now
+              </label>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="when"
+                  className="accent-brand-500"
+                  checked={later}
+                  onChange={() => {
+                    const now = Date.now();
+                    setBounds({ min: toLocalInputValue(new Date(now + MIN_LEAD_MINUTES * 60 * 1000)), max: toLocalInputValue(new Date(now + MAX_DAYS_AHEAD * 24 * 60 * 60 * 1000)) });
+                    setLater(true);
+                  }}
+                />
+                Schedule for later
+              </label>
+            </div>
+            {later && (
+              <div className="mt-3">
+                <Field label="Date and time" error={f.scheduled_at}>
+                  <input type="datetime-local" className={fieldClass} value={whenValue} min={bounds.min} max={bounds.max} onChange={(e) => setWhenValue(e.target.value)} required />
+                </Field>
+                <p className="mt-2 text-xs text-white/50">
+                  We will remind you before it starts, in the app and by email if you have email reminders on in{" "}
+                  <Link to="/notifications/settings" className="font-semibold text-brand-400">Email settings</Link>.
+                </p>
+              </div>
+            )}
+          </fieldset>
+
           <p className="text-sm text-white/50">
             {resume === undefined
               ? "Checking your resume..."
@@ -145,9 +202,14 @@ export default function InterviewSetup() {
 
           {errors.general && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{errors.general}</p>}
           <Button type="submit" variant="solid" disabled={creating}>
-            {creating ? "Preparing your questions..." : "Create interview"}
+            {creating ? "Preparing your questions..." : later ? "Schedule interview" : "Create interview"}
           </Button>
         </form>
+        {planned && (
+          <p role="status" className="mt-4 rounded-lg bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+            Scheduled for {formatPlanned(planned.at)}. Your questions are ready, and you can open it from the list below any time before then.
+          </p>
+        )}
 
         <h2 className="mt-12 text-xl font-bold">Your interviews</h2>
         <div className="mt-4 space-y-3">
@@ -165,7 +227,8 @@ export default function InterviewSetup() {
                   </p>
                   <p className="mt-1 text-sm text-white/50">
                     {[TYPES[s.interview_type], LEVELS[s.difficulty], s.domain].filter(Boolean).join(" · ")} · answered{" "}
-                    {s.answered_count} of {s.question_total} · {new Date(s.created_at).toLocaleDateString()}
+                    {s.answered_count} of {s.question_total} ·{" "}
+                    {s.scheduled_at && s.status === "scheduled" ? `planned for ${formatPlanned(s.scheduled_at)}` : new Date(s.created_at).toLocaleDateString()}
                   </p>
                 </div>
                 <div className="flex gap-2">

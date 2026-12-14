@@ -3,12 +3,14 @@ import { useSearchParams } from "react-router-dom";
 import Navbar from "../components/layout/Navbar";
 import ActivityTab from "../components/admin/ActivityTab";
 import AITab from "../components/admin/AITab";
+import EmailTab from "../components/admin/EmailTab";
 import PlatformTab from "../components/admin/PlatformTab";
 
 const TABS = [
   { key: "overview", label: "Platform overview" },
   { key: "activity", label: "Activity" },
   { key: "ai", label: "AI settings and usage" },
+  { key: "email", label: "Email" },
 ];
 
 export default function AdminAnalytics() {
@@ -49,6 +51,7 @@ export default function AdminAnalytics() {
           {tab === "overview" && <PlatformTab onOpenTab={openTab} attempt={attempt} onRetry={retry} />}
           {tab === "activity" && <ActivityTab attempt={attempt} onRetry={retry} />}
           {tab === "ai" && <AITab attempt={attempt} onRetry={retry} />}
+          {tab === "email" && <EmailTab attempt={attempt} onRetry={retry} />}
         </div>
       </main>
     </div>

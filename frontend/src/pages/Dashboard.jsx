@@ -8,6 +8,7 @@ import Button from "../components/ui/Button";
 import Icon from "../components/ui/Icon";
 import { useAuth } from "../context/AuthContext";
 import client from "../api/client";
+import { formatPlanned } from "../utils/notifications";
 
 const TYPES = { hr: "HR", technical: "Technical", behavioral: "Behavioral", aptitude: "Aptitude" };
 const LEVELS = { easy: "Easy", medium: "Medium", hard: "Hard" };
@@ -105,7 +106,7 @@ function InterviewRow({ session }) {
         <p className="truncate font-semibold">{session.template_title || `${TYPES[session.interview_type]} interview`}</p>
         <p className="mt-0.5 truncate text-xs text-white/50">
           {[TYPES[session.interview_type], LEVELS[session.difficulty], session.domain].filter(Boolean).join(" · ")} ·{" "}
-          {new Date(session.created_at).toLocaleDateString()}
+          {session.scheduled_at && session.status === "scheduled" ? `planned for ${formatPlanned(session.scheduled_at)}` : new Date(session.created_at).toLocaleDateString()}
         </p>
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-btn-brand" style={{ width: `${percent}%` }} />

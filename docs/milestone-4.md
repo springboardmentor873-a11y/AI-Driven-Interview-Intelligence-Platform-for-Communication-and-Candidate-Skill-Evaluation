@@ -14,7 +14,7 @@ online. This page is filled in day by day.
 | Recruiter analytics (candidate reports, comparison, monitoring) | Done | `/recruiter/analytics`, `/recruiter/candidates/:id` (Day 3) |
 | Admin analytics (platform-wide stats, activity, AI settings) | Done | `/admin/analytics` (Day 4) |
 | Downloadable reports and performance summaries | Done | `apps/reports` (Day 5) |
-| Notifications (reminders, session alerts, email) | Planned | Day 6 |
+| Notifications (reminders, session alerts, email) | Done | `apps/notifications` (Day 6) |
 | Testing and validation, production setup, CI | Planned | Day 7 |
 | Cloud deployment on AWS, end-to-end demo | Planned | Day 8 |
 
@@ -301,3 +301,92 @@ and white, and "Page X of Y" on every page.
   (PDF header, size, dated names, CSV byte-order mark and contents), the type and search filters being sent, the
   failure message, no button when nothing is scored, and the audit entries seen by the admin.
 - It has not been looked at in a real browser from here. Please open a downloaded PDF once and check it looks right.
+
+## Day 6: notifications, reminders and email
+
+### What people get
+
+- **A bell in the navbar** for everyone: the number of unread notifications, a short list when it is opened (click one
+  to open what it is about), "Mark all as read", and links to the full **Notifications** page (filter, mark read,
+  delete) and the **Email settings** page.
+- **Candidates** hear when their results are ready, are reminded before an interview they planned for later, are
+  nudged about an interview they left open or never started, and get a gentle "keep practising" after a quiet week.
+- **Recruiters** hear when a candidate finishes an interview on their template (and, if they switch it on, when one is
+  scheduled or started).
+- **Admins** hear when the AI service is failing.
+- **Planning an interview for later is new.** The setup page has "Start now / Schedule for later". The reminders need
+  a time to remind about, and `scheduled_at` existed in the database but nothing could set it. The planned time shows
+  on the dashboard and in the list of open interviews.
+- **Admins get an Email tab** under Platform analytics: how email is set up (the account is masked, the password is
+  never shown), delivery numbers, recent problems, a **Send test email** button, and Gmail set-up steps.
+
+### Setting up Gmail (do this in your own files, never in chat)
+
+1. Use a Gmail account for the platform and turn on **2-Step Verification** for it.
+2. In Google Account, Security, **App passwords**, create one called SmartHire. Google shows 16 letters once.
+3. In `backend/.env` set `EMAIL_HOST_USER=you@gmail.com` and `EMAIL_HOST_PASSWORD=` the 16 letters without spaces.
+   Set `FRONTEND_URL` and `PUBLIC_API_URL` to the real addresses of the app and the API. `.env` must never be committed.
+4. Restart the backend and the scheduler, sign in as an admin, open Platform analytics, Email, and press
+   **Send test email**. If it fails, the page says what to check.
+
+Without these two settings nothing breaks: emails are printed in the backend log and notifications still appear in
+the app. Gmail allows about 500 emails a day.
+
+### Running the scheduler
+
+Reminders and emails are made by one command that is meant to run every minute:
+
+- **With Docker:** the new `scheduler` service in `docker-compose.yml` runs `python manage.py notifications_tick --loop 60`.
+  Rebuild with `docker compose up --build`.
+- **Without Docker:** in a fourth terminal, in `backend`, run `python manage.py notifications_tick --loop 60`
+  (or run `python manage.py notifications_tick` once a minute from cron). `--no-email` makes notifications without sending.
+
+If the scheduler is not running, the bell still works for results and recruiter alerts (those are made at once), but
+timed reminders and all emails wait. The admin Email tab shows "Waiting to send" growing when that happens.
+
+### What changed behind it
+
+- **A new `apps/notifications` app** (one migration, run `python manage.py migrate`): `Notification` (with the email
+  outbox fields) and `NotificationPreference`.
+- **Interview changes:** an optional `scheduled_at` when creating an interview, and three small calls in the
+  interview views (when one is planned, started, and scored). They are wrapped so that a problem there can never
+  break an interview.
+- **Emails** are rendered in `emails.py` and sent by `delivery.py`; the timed checks are in `schedule.py`.
+- `useApi` can now refresh without flashing the loading state, and there is a shared `Switch` component.
+
+### Decisions and limits
+
+- **Emails go through an outbox**, not straight from the request, so a slow or failing mail server can never slow or
+  break an interview. The price is up to a minute of delay.
+- **Recruiter "started" and "scheduled" emails are off by default**, because they would be one email per interview.
+  In-app alerts are always on.
+- **Safety limits on email:** 10 a day per person, retries with growing pauses, gives up after 5 tries, drops anything
+  older than 2 days, and stops a run early when the mail server itself is unusable.
+- **Nobody can be emailed against their wishes:** every email has a one-click "Stop all emails" link and the
+  `List-Unsubscribe` header, switching a choice off also cancels emails already waiting, and the link works without
+  signing in because it is signed (valid for a year, rate limited).
+- **Times in notifications are written in the server's time zone** (set to India Standard Time) when the notification
+  is made. The pages show times in the viewer's own time zone.
+- **No push or SMS.** Email and the in-app bell only.
+- **Polling, not live push:** the bell asks for its number once a minute.
+
+### Checked
+
+- 107 new backend tests (the service and its dedupe, every event, every timed rule and its edge cases, sending and
+  retrying with a controlled clock, the daily limit, error reasons, header injection and escaping, the API and its
+  scoping, preferences per role, the unsubscribe links and their expiry and rate limit, the admin status and test
+  endpoints, and the command including loop mode). The interview tests still pass.
+- **Real email, end to end.** A real SMTP server with a login ran on this computer. The real task sent 6 emails
+  through it, and the messages were read back: right recipients, text and HTML parts, working links, and the
+  one-click unsubscribe header. The server was then stopped and restarted to check retries: the email was kept, retried
+  after its pause and then sent, and a wrong password was recorded as a login error while the rest of the batch waited.
+- **The real app against the real server:** 41 checks with no console errors: the bell and its count for a candidate,
+  a recruiter and an admin, opening and reading notifications, the Notifications page (filters, mark read, delete),
+  the email settings per role, planning an interview in the setup page (empty and past times refused with clear
+  messages, the template alert reaching the recruiter), the stop-emails page opened with the token taken from a real
+  email, the one-click header link used as a POST, and the admin Email tab including a test email that arrived and
+  one with the mail server shut down.
+- Two things this found and fixed while building: the browser's own pop-up check was hiding the page's clearer
+  message for the time box, and an unfinished refactor left an impure call during rendering.
+- **Not checked:** a real Gmail account (this needs your App Password, which stays with you), and the layout in a real
+  browser.

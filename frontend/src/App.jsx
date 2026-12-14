@@ -12,6 +12,9 @@ import Templates from "./pages/Templates";
 import InterviewSetup from "./pages/InterviewSetup";
 import InterviewRoom from "./pages/InterviewRoom";
 import Analytics from "./pages/Analytics";
+import NotificationSettings from "./pages/NotificationSettings";
+import Notifications from "./pages/Notifications";
+import Unsubscribe from "./pages/Unsubscribe";
 import CandidateReport from "./pages/CandidateReport";
 import RecruiterAnalytics from "./pages/RecruiterAnalytics";
 
@@ -24,9 +27,12 @@ export default function App() {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/unsubscribe" element={<Unsubscribe />} />
 
             <Route element={<ProtectedRoute />}>
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/notifications" element={<Notifications />} />
+              <Route path="/notifications/settings" element={<NotificationSettings />} />
             </Route>
                <Route element={<ProtectedRoute roles={["candidate"]} />}>
               <Route path="/resumes" element={<Resumes />} />

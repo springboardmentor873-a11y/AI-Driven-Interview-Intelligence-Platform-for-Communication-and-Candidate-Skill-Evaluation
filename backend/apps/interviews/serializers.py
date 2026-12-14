@@ -1,3 +1,6 @@
+from datetime import timedelta
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.resumes.models import Resume
@@ -11,6 +14,10 @@ MAX_QUESTIONS = 20
 MIN_SECONDS_PER_QUESTION = 30
 MAX_SECONDS_PER_QUESTION = 600
 FINISHED_STATUSES = (InterviewSession.Status.COMPLETED, InterviewSession.Status.CANCELLED)
+
+
+MIN_SCHEDULE_LEAD = timedelta(minutes=5)
+MAX_SCHEDULE_AHEAD = timedelta(days=60)
 
 
 class GenerateQuestionsSerializer(serializers.Serializer):
@@ -88,7 +95,7 @@ class SessionSerializer(serializers.ModelSerializer):
         fields = (
             "id", "interview_type", "difficulty", "domain", "status", "question_source",
             "resume", "resume_name", "template", "template_title", "question_total", "answered_count",
-            "created_at", "started_at", "ended_at", "has_video", "has_audio", "questions", "speech_summary", "score", "feedback",
+            "scheduled_at", "created_at", "started_at", "ended_at", "has_video", "has_audio", "questions", "speech_summary", "score", "feedback",
         )
         read_only_fields = fields
 
@@ -141,6 +148,18 @@ class CreateSessionSerializer(GenerateQuestionsSerializer):
 
     interview_type = serializers.ChoiceField(choices=InterviewType.choices, required=False)
     template_id = serializers.IntegerField(required=False, allow_null=True)
+    # Optional: when the candidate plans to take it. Reminders are sent before this time.
+    scheduled_at = serializers.DateTimeField(required=False, allow_null=True)
+
+    def validate_scheduled_at(self, value):
+        if value is None:
+            return value
+        now = timezone.now()
+        if value < now + MIN_SCHEDULE_LEAD:
+            raise serializers.ValidationError("Pick a time at least 5 minutes from now, or start the interview now.")
+        if value > now + MAX_SCHEDULE_AHEAD:
+            raise serializers.ValidationError("Pick a time within the next 60 days.")
+        return value
 
     def validate(self, attrs):
         template_id = attrs.get("template_id")

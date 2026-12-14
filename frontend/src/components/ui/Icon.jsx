@@ -8,6 +8,7 @@ const PATHS = {
     </>
   ),
   chart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  bell: <path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17zM10 21a2 2 0 0 0 4 0" />,
   users: (
     <>
       <circle cx="9" cy="8" r="3.5" />
