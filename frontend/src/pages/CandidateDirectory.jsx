@@ -13,9 +13,29 @@ import {
   ChevronLeft,
   ChevronRight,
   UserCheck,
+  Mic,
+  Eye,
+  Info,
 } from "lucide-react";
 import { PageHeading, Badge, SectionTitle, EmptyState, Modal } from "../components/UI";
 import { recruiterApi } from "../lib/api";
+
+const RECRUITER_PILLARS = [
+  { key: "communication", label: "Communication (30%)" },
+  { key: "confidence", label: "Confidence (25%)" },
+  { key: "technical_relevance", label: "Technical Relevance (30%)" },
+  { key: "professionalism", label: "Professionalism (15%)" },
+];
+
+function getRecruiterRatingLabel(score) {
+  if (score === null || score === undefined) return "Not assessed";
+  const val = Number(score);
+  if (val >= 90) return "Excellent";
+  if (val >= 75) return "Good";
+  if (val >= 60) return "Average";
+  if (val >= 40) return "Needs Improvement";
+  return "Poor";
+}
 
 export default function CandidateDirectory() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -317,7 +337,9 @@ export default function CandidateDirectory() {
                           {new Date(r.created_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <Badge variant="blue">PDF Document</Badge>
+                      <Badge variant="blue">
+                        {r.filename?.toLowerCase().endsWith(".docx") ? "DOCX Document" : "PDF Document"}
+                      </Badge>
                     </div>
                   ))}
                 </div>
@@ -337,44 +359,178 @@ export default function CandidateDirectory() {
                 </span>
               </h4>
               {selectedCandidate.interviews?.length > 0 ? (
-                <div className="space-y-2.5">
-                  {selectedCandidate.interviews.map((iv) => (
-                    <div
-                      key={iv.id}
-                      className="p-3 border border-slate-200 rounded-lg bg-white"
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-bold text-slate-800">
-                          {iv.category} Track
-                        </span>
-                        {iv.score !== null && (
-                          <Badge variant="green">{iv.score}% Score</Badge>
+                <div className="space-y-3" data-testid="recruiter-interview-list">
+                  {selectedCandidate.interviews.map((iv) => {
+                    const ev = iv.evaluation || null;
+                    const breakdown = ev?.scoring_breakdown || null;
+                    const pillars = ev?.pillar_scores || null;
+                    const speech = iv.speech_metrics || null;
+                    const vision = iv.vision_metrics || null;
+                    const isDegradedVision = vision?.analysis_engine === "opencv_haar_fallback";
+                    const coveragePct =
+                      breakdown?.available_weight_coverage !== undefined
+                        ? Math.round(breakdown.available_weight_coverage * 100)
+                        : null;
+                    const isComplete = breakdown?.is_complete_assessment;
+                    const ratingText =
+                      iv.score === null || iv.score === undefined
+                        ? "Not assessed"
+                        : ev?.rating_label || getRecruiterRatingLabel(iv.score);
+
+                    return (
+                      <div
+                        key={iv.id}
+                        className="p-3.5 border border-slate-200 rounded-lg bg-white space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div>
+                            <span className="font-bold text-slate-900 block">
+                              {iv.job_role || "Software Engineer"} · {iv.category} Track
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              Difficulty: {iv.difficulty} · Duration:{" "}
+                              {Math.floor(iv.duration_seconds / 60)}m{" "}
+                              {iv.duration_seconds % 60}s · {iv.question_count} questions
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {iv.score !== null && iv.score !== undefined ? (
+                              <Badge variant={iv.score >= 75 ? "green" : iv.score >= 60 ? "blue" : "amber"}>
+                                {iv.score}% · {ratingText}
+                              </Badge>
+                            ) : (
+                              <Badge variant="slate">Not assessed</Badge>
+                            )}
+                            {breakdown && iv.score !== null && (
+                              <Badge variant={isComplete ? "green" : "amber"}>
+                                {isComplete
+                                  ? "Complete (100%)"
+                                  : `Incomplete (${coveragePct ?? 75}% coverage)`}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Four-Pillar Summary */}
+                        {pillars && iv.score !== null && (
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            {RECRUITER_PILLARS.map((p) => {
+                              const val = pillars[p.key];
+                              const avail = val !== null && val !== undefined;
+                              return (
+                                <div
+                                  key={p.key}
+                                  className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-100 flex items-center justify-between text-[11px]"
+                                >
+                                  <span className="text-slate-600 font-medium">{p.label}</span>
+                                  <span
+                                    className={
+                                      avail
+                                        ? "font-bold text-slate-900"
+                                        : "text-slate-400 italic"
+                                    }
+                                  >
+                                    {avail ? `${val}%` : "Unavailable"}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {breakdown && !isComplete && iv.score !== null && (
+                          <div className="p-2 rounded bg-amber-50/70 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-1.5">
+                            <Info size={13} className="mt-0.5 flex-shrink-0" />
+                            <span>
+                              Incomplete assessment ({coveragePct}% nominal weight coverage):{" "}
+                              {breakdown.calculation_method}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Aggregated Multimodal Summary (No raw audio/video exposed) */}
+                        {(speech || vision) && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                            <div className="p-2 rounded bg-slate-50 border border-slate-100">
+                              <span className="font-semibold text-slate-700 flex items-center gap-1 mb-1">
+                                <Mic size={12} className="text-indigo-600" />
+                                <span>Speech Delivery</span>
+                              </span>
+                              {speech?.status === "completed" ? (
+                                <span className="text-slate-600 block">
+                                  Pace: {speech.average_wpm ? `${speech.average_wpm} WPM` : "Unavailable"} ·
+                                  Fillers: {speech.total_fillers ?? 0} ({speech.filler_rate_percent ?? 0}%)
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 italic block">
+                                  Speech metrics unavailable
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="p-2 rounded bg-slate-50 border border-slate-100">
+                              <span className="font-semibold text-slate-700 flex items-center gap-1 mb-1">
+                                <Eye size={12} className="text-indigo-600" />
+                                <span>Visual Observations</span>
+                              </span>
+                              {vision && vision.total_frames > 0 ? (
+                                <span className="text-slate-600 block">
+                                  {!isDegradedVision && vision.status === "completed"
+                                    ? `Eye contact: ${vision.eye_contact_percentage}% · `
+                                    : "Eye contact: Unavailable · "}
+                                  Frames: {vision.valid_observation_frames ?? 0}/{vision.total_frames} valid
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 italic block">
+                                  Camera observations unavailable
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {vision && vision.total_frames > 0 && (
+                          <p className="text-[10px] text-slate-400">
+                            Visual indicators reflect technical camera framing and gaze alignment only, not psychological state or honesty.
+                          </p>
+                        )}
+
+                        {iv.responses?.length > 0 && (
+                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              Captured Answers Sample
+                            </span>
+                            {iv.responses.slice(0, 2).map((ans, idx) => {
+                              const typed = (ans.answer || "").trim();
+                              const spoken = (ans.audio_transcript || "").trim();
+                              return (
+                                <div key={idx} className="bg-slate-50 p-2 rounded text-slate-700 space-y-0.5">
+                                  <p className="font-semibold text-slate-800">
+                                    Q: {ans.question}
+                                  </p>
+                                  {typed && (
+                                    <p className="text-slate-600 truncate">
+                                      Typed: {typed}
+                                    </p>
+                                  )}
+                                  {spoken && (
+                                    <p className="text-indigo-800 truncate">
+                                      Spoken: {spoken}
+                                    </p>
+                                  )}
+                                  {!typed && !spoken && (
+                                    <p className="text-slate-400 italic">
+                                      (No response recorded)
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 mb-2">
-                        Difficulty: {iv.difficulty} · Duration:{" "}
-                        {Math.floor(iv.duration_seconds / 60)}m{" "}
-                        {iv.duration_seconds % 60}s · {iv.question_count} questions
-                      </div>
-                      {iv.responses?.length > 0 && (
-                        <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Captured Answers Sample
-                          </span>
-                          {iv.responses.slice(0, 2).map((ans, idx) => (
-                            <div key={idx} className="bg-slate-50 p-2 rounded text-slate-700">
-                              <p className="font-semibold text-slate-800 mb-0.5">
-                                Q: {ans.question}
-                              </p>
-                              <p className="text-slate-600 truncate">
-                                A: {ans.answer || "(No response recorded)"}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-slate-500 text-xs italic">

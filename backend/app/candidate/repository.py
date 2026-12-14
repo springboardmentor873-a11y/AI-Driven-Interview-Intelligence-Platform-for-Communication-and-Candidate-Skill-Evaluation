@@ -106,6 +106,7 @@ async def save_interview_answer(
 
     resp = dict(responses[question_index])
     resp["answer"] = answer
+    resp.setdefault("audio_transcript", None)
     resp["duration_seconds"] = duration_seconds
     resp["saved_at"] = utcnow().isoformat()
     responses[question_index] = resp
@@ -116,6 +117,99 @@ async def save_interview_answer(
         session.duration_seconds = duration_seconds
 
     session.updated_at = utcnow()
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
+async def update_monitoring_consent(
+    db: AsyncSession,
+    *,
+    interview_id: uuid.UUID,
+    user_id: uuid.UUID,
+    consented: bool,
+) -> InterviewSession | None:
+    """Grant or revoke audio/video monitoring consent without altering saved answers."""
+    session = await get_interview(db, interview_id, user_id)
+    if not session:
+        return None
+
+    now = utcnow()
+    session.monitoring_consent = consented
+    if consented:
+        session.consent_granted_at = now
+        session.consent_revoked_at = None
+        session.monitoring_status = "active"
+    else:
+        session.consent_revoked_at = now
+        session.monitoring_status = "revoked"
+
+    session.updated_at = now
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
+async def save_question_audio_analysis(
+    db: AsyncSession,
+    *,
+    interview_id: uuid.UUID,
+    user_id: uuid.UUID,
+    question_index: int,
+    question_result: dict[str, Any],
+    aggregated_speech_metrics: dict[str, Any],
+) -> InterviewSession | None:
+    """Persist spoken transcript separately from typed answer along with speech_metrics."""
+    session = await get_interview(db, interview_id, user_id)
+    if not session:
+        return None
+
+    responses = list(session.responses or [])
+    while len(responses) <= question_index:
+        responses.append({
+            "question_order": len(responses) + 1,
+            "question": "",
+            "answer": "",
+            "audio_transcript": None,
+            "duration_seconds": 0,
+            "audio_duration_seconds": 0,
+            "saved_at": None,
+        })
+
+    resp = dict(responses[question_index])
+    # Never overwrite candidate's manually typed answer
+    if question_result.get("audio_transcript") is not None:
+        resp["audio_transcript"] = question_result["audio_transcript"]
+    resp["audio_duration_seconds"] = question_result.get("audio_duration_seconds", 0)
+    resp["transcription_status"] = question_result.get("transcription_status")
+    resp["audio_recorded_at"] = question_result.get("recorded_at")
+    responses[question_index] = resp
+
+    session.responses = responses
+    session.speech_metrics = aggregated_speech_metrics
+    session.current_question_index = question_index
+    session.updated_at = utcnow()
+
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
+async def save_video_frame_metrics(
+    db: AsyncSession,
+    *,
+    interview_id: uuid.UUID,
+    user_id: uuid.UUID,
+    aggregated_vision_metrics: dict[str, Any],
+) -> InterviewSession | None:
+    """Persist aggregated non-raw facial engagement and eye-contact metrics."""
+    session = await get_interview(db, interview_id, user_id)
+    if not session:
+        return None
+
+    session.vision_metrics = aggregated_vision_metrics
+    session.updated_at = utcnow()
+
     await db.commit()
     await db.refresh(session)
     return session

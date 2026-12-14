@@ -87,12 +87,12 @@ api.interceptors.response.use(
       (error?.response?.status === 404
         ? "The requested information could not be found."
         : error?.response?.status === 401
-        ? "Invalid email or password."
-        : error?.response?.status === 403
-        ? "You do not have permission to access this resource."
-        : !error?.response
-        ? "Unable to connect to the service. Please check your network connection and try again."
-        : error.message || "Request failed. Please try again.");
+          ? "Invalid email or password."
+          : error?.response?.status === 403
+            ? "You do not have permission to access this resource."
+            : !error?.response
+              ? "Unable to connect to the service. Please check your network connection and try again."
+              : error.message || "Request failed. Please try again.");
 
     return Promise.reject(
       new Error(typeof message === "string" ? message : "Request failed.")
@@ -129,6 +129,28 @@ export const candidateApi = {
     api.post(`/candidate/interviews/${interviewId}/evaluate`),
   getInterviewEvaluation: (interviewId) =>
     api.get(`/candidate/interviews/${interviewId}/evaluation`),
+  updateMonitoringConsent: (interviewId, consented) =>
+    api.post(`/candidate/interviews/${interviewId}/consent`, { consented }),
+  uploadQuestionAudio: (interviewId, { questionIndex, durationSeconds, file, filename = "answer.webm", signal }) => {
+    const formData = new FormData();
+    formData.append("question_index", String(questionIndex));
+    formData.append("duration_seconds", String(durationSeconds));
+    formData.append("file", file, filename);
+    return api.post(`/candidate/interviews/${interviewId}/audio`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 60000,
+      signal,
+    });
+  },
+  analyzeVideoFrame: (interviewId, { file, signal }) => {
+    const formData = new FormData();
+    formData.append("file", file, "frame.jpg");
+    return api.post(`/candidate/interviews/${interviewId}/video-frames`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 15000,
+      signal,
+    });
+  },
   createInterview: (data) => api.post("/candidate/interviews", data),
   getResumes: () => api.get("/candidate/resumes"),
   getResume: (id) => api.get(`/candidate/resumes/${id}`),

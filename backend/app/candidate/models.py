@@ -1,7 +1,7 @@
 from datetime import datetime
 import uuid
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -31,6 +31,20 @@ class InterviewSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     evaluation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     evaluation_status: Mapped[str] = mapped_column(String(30), default="pending")
     evaluated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    monitoring_consent: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    consent_granted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    consent_revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    monitoring_status: Mapped[str] = mapped_column(
+        String(30), default="not_started", server_default="not_started", nullable=False
+    )
+    speech_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    vision_metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class Resume(UUIDPrimaryKeyMixin, TimestampMixin, Base):

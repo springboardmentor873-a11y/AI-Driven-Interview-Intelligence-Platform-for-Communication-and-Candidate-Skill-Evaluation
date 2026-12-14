@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     resume_upload_dir: str = "uploads/resumes"
     max_resume_file_size_mb: int = Field(10, ge=1, le=50)
 
+    # --- Milestone 3: Speech & AI Monitoring ---
+    max_audio_file_size_mb: int = Field(15, ge=1, le=50)
+    max_audio_duration_seconds: int = Field(300, ge=10, le=1800)
+    gemini_audio_timeout_seconds: int = Field(45, ge=5, le=180)
+    max_video_frame_size_mb: int = Field(2, ge=1, le=10)
+    face_landmarker_model_path: str = "app/ai/assets/face_landmarker.task"
+
     # --- JWT access tokens (algorithm is fixed to HS256 in code, never configurable) ---
     jwt_secret_key: SecretStr
     jwt_issuer: str = "smarthire-ai"

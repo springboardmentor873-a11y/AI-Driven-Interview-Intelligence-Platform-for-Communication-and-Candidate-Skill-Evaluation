@@ -21,10 +21,65 @@ import {
   Brain,
   MessageSquare,
   PlayCircle,
+  Mic,
+  Eye,
+  ShieldAlert,
+  Info,
 } from "lucide-react";
 import { PageHeading, Badge, SectionTitle, ProgressBar, EmptyState } from "../components/UI";
 import { candidateApi } from "../lib/api";
 import { formatStatus } from "../lib/status";
+
+const PILLAR_META = [
+  { key: "communication", label: "Communication", nominalPct: 30, icon: MessageSquare, color: "text-blue-600" },
+  { key: "confidence", label: "Confidence", nominalPct: 25, icon: ShieldAlert, color: "text-indigo-600" },
+  { key: "technical_relevance", label: "Technical Relevance", nominalPct: 30, icon: Target, color: "text-emerald-600" },
+  { key: "professionalism", label: "Professionalism", nominalPct: 15, icon: Award, color: "text-amber-600" },
+];
+
+function getRubricLabel(score) {
+  if (score === null || score === undefined) return "Not assessed";
+  const val = Number(score);
+  if (val >= 90) return "Excellent";
+  if (val >= 75) return "Good";
+  if (val >= 60) return "Average";
+  if (val >= 40) return "Needs Improvement";
+  return "Poor";
+}
+
+function formatObservableExpression(expr) {
+  if (!expr) return "Unavailable";
+  const labels = {
+    attentive_neutral: "Attentive neutral",
+    smiling_engaged: "Smiling / engaged",
+    focused_brow_furrow: "Focused concentration",
+    speaking_active: "Active speaking",
+    looking_away_or_distracted: "Looking away from camera",
+  };
+  return labels[expr] || String(expr).replace(/_/g, " ");
+}
+
+function hasQuestionContent(resp) {
+  if (!resp) return false;
+  return Boolean(
+    (resp.answer && resp.answer.trim().length > 0) ||
+      (resp.audio_transcript && resp.audio_transcript.trim().length > 0)
+  );
+}
+
+function countWordsForResponse(resp) {
+  if (!resp) return 0;
+  const typed = (resp.answer || "").trim();
+  const spoken = (resp.audio_transcript || "").trim();
+  if (typed && spoken && typed.toLowerCase() !== spoken.toLowerCase()) {
+    return (
+      typed.split(/\s+/).filter(Boolean).length +
+      spoken.split(/\s+/).filter(Boolean).length
+    );
+  }
+  const combined = typed || spoken;
+  return combined ? combined.split(/\s+/).filter(Boolean).length : 0;
+}
 
 export default function Report() {
   const [searchParams] = useSearchParams();
@@ -100,16 +155,44 @@ export default function Report() {
   const handleExportText = () => {
     if (!session) return;
     const ev = session.evaluation || {};
-    const answeredCount = (session.responses || []).filter(
-      (r) => r.answer && r.answer.trim().length > 0
-    ).length;
+    const qList = session.questions || [];
+    const rList = session.responses || [];
+    const answeredCount = rList.filter((r) => hasQuestionContent(r)).length;
     const isZeroAnswer = answeredCount === 0;
+    const breakdown = ev.scoring_breakdown || {};
+    const pillars = ev.pillar_scores || {};
+    const speech = session.speech_metrics || null;
+    const vision = session.vision_metrics || null;
+    const feedback = ev.monitoring_feedback || {};
+    const isDegradedVision = vision?.analysis_engine === "opencv_haar_fallback";
+    const coveragePct =
+      breakdown.available_weight_coverage !== undefined
+        ? Math.round(breakdown.available_weight_coverage * 100)
+        : isZeroAnswer
+        ? 0
+        : pillars.confidence === null || pillars.confidence === undefined
+        ? 75
+        : 100;
+    const completenessText = isZeroAnswer
+      ? "Not assessed (No answers submitted)"
+      : breakdown.is_complete_assessment
+      ? `Complete Assessment (${coveragePct}% weight coverage)`
+      : `Incomplete Assessment (${coveragePct}% weight coverage — weights renormalized over available pillars)`;
+
+    const formatPillarLine = (meta) => {
+      const val = pillars[meta.key];
+      const eff = breakdown.effective_weights?.[meta.key];
+      const effText = eff !== undefined ? ` | Effective weight: ${Math.round(eff * 100)}%` : "";
+      const scoreText = val === null || val === undefined ? "Unavailable" : `${val}/100`;
+      return `- ${meta.label} (Nominal ${meta.nominalPct}%${effText}): ${scoreText}`;
+    };
 
     const body = `SmartHire AI — Candidate Interview Assessment Summary
 ========================================================================
 Target Role: ${session.job_role || "Software Engineer"}
 Track: ${session.category} Track (${session.difficulty})
-Status: ${isZeroAnswer ? "Not assessed (No answers submitted)" : (session.score !== null ? `Score: ${session.score}/100` : formatStatus(session.status))}
+Status: ${isZeroAnswer ? "Not assessed (No answers submitted)" : (session.score !== null ? `Score: ${session.score}/100 (${ev.rating_label || getRubricLabel(session.score)})` : formatStatus(session.status))}
+Assessment Completeness: ${completenessText}
 Date: ${new Date(session.created_at).toLocaleDateString()}
 Duration: ${Math.floor(session.duration_seconds / 60)}m ${session.duration_seconds % 60}s
 Questions Answered: ${answeredCount} of ${session.question_count}
@@ -117,11 +200,24 @@ Questions Answered: ${answeredCount} of ${session.question_count}
 EXECUTIVE ASSESSMENT SUMMARY:
 ${isZeroAnswer ? "Your interview was submitted without any answers. We couldn't assess your performance this time. Try another practice interview and answer the questions to receive personalized feedback." : (ev.summary || "No executive summary available.")}
 
-${!isZeroAnswer && ev ? `COMPETENCY RATINGS:
-- Technical Knowledge: ${ev.technical_proficiency ?? "N/A"}/100
-- Communication: ${ev.communication_and_clarity ?? "N/A"}/100
-- Problem-Solving: ${ev.problem_solving ?? "N/A"}/100
-- Role Relevance: ${ev.relevance_and_depth ?? "N/A"}/100
+${!isZeroAnswer && ev ? `FOUR-PILLAR SCORE BREAKDOWN:
+${PILLAR_META.map(formatPillarLine).join("\n")}
+Calculation Method: ${breakdown.calculation_method || "Weighted average across available assessment pillars."}
+
+SPEECH & COMMUNICATION INSIGHTS:
+- Speaking Pace: ${speech?.average_wpm ? `${speech.average_wpm} WPM` : "Unavailable"}
+- Total Spoken Words: ${speech?.total_spoken_words ?? "Unavailable"}
+- Filler Words: ${speech?.status === "completed" ? `${speech.total_fillers ?? 0} (${speech.filler_rate_percent ?? 0}%)` : "Unavailable"}
+- Pronunciation Scoring: Unavailable with current speech service
+- Filler Observation: ${feedback.filler_word_observations || "Unavailable"}
+- Pace Feedback: ${feedback.speaking_pace_feedback || "Unavailable"}
+
+VISUAL PRESENTATION & EYE-CONTACT OBSERVATIONS:
+- Face Visibility: ${vision && vision.total_frames > 0 ? `${vision.face_visibility_percentage ?? 0}% (${vision.valid_observation_frames ?? 0}/${vision.total_frames} valid frames)` : "Unavailable"}
+- Eye-Contact Alignment: ${!isDegradedVision && vision?.status === "completed" && vision.eye_contact_percentage !== null && vision.eye_contact_percentage !== undefined ? `${vision.eye_contact_percentage}%` : "Unavailable"}
+- Facial Presentation Engagement: ${!isDegradedVision && vision?.status === "completed" && vision.facial_engagement_score !== null && vision.facial_engagement_score !== undefined ? `${vision.facial_engagement_score}/100` : "Unavailable"}
+- Dominant Observable Expression: ${!isDegradedVision && vision?.dominant_observable_expression ? formatObservableExpression(vision.dominant_observable_expression) : "Unavailable"}
+- Observation Note: ${vision?.observation_note || "Visual metrics reflect observable framing and gaze alignment signals only, not psychological states, personality, or honesty."}
 
 KEY STRENGTHS:
 ${(ev.key_strengths || []).map((s) => `• ${s}`).join("\n")}
@@ -133,21 +229,25 @@ RECOMMENDED TOPICS:
 ${(ev.recommended_topics || []).map((t) => `• ${t}`).join("\n")}
 ` : ""}
 QUESTION-BY-QUESTION ASSESSMENT:
-${(ev?.question_evaluations?.length > 0 ? ev.question_evaluations : (responsesList.length > 0 ? responsesList : questionsList))
+${(ev?.question_evaluations?.length > 0 ? ev.question_evaluations : (rList.length > 0 ? rList : qList))
   .map((q, i) => {
-    const qText = q.question || q.question_text || `Question ${i + 1}`;
-    const ans = q.submitted_answer || q.answer || "(No response recorded)";
+    const qText = q.question || qList[i]?.question_text || qList[i]?.question || `Question ${i + 1}`;
+    const typed = (q.submitted_answer ?? rList[i]?.answer ?? "").trim();
+    const spoken = (q.audio_transcript ?? rList[i]?.audio_transcript ?? "").trim();
+    const isAns = Boolean(typed || spoken);
     const sampleAns =
       q.sample_strong_answer ||
-      questionsList[i]?.sample_strong_answer ||
-      (questionsList[i]?.evaluation_guidance
-        ? `A structured response addresses: ${questionsList[i].evaluation_guidance}`
+      qList[i]?.sample_strong_answer ||
+      (qList[i]?.evaluation_guidance
+        ? `A structured response addresses: ${qList[i].evaluation_guidance}`
         : "A structured response covers core fundamentals, system architecture, and trade-offs.");
     return `
 [Question ${i + 1}]: ${qText}
-[Status]: ${q.status === "answered" || (q.answer && q.answer.trim()) ? "Answered" : "Not answered"} | [Score]: ${isZeroAnswer ? "Not assessed" : (q.score !== undefined ? `${q.score}/10` : "N/A")}
-[Candidate Response]:
-${ans}
+[Status]: ${isAns ? "Answered" : "Not answered"} | [Score]: ${isZeroAnswer ? "Not assessed" : (q.score !== undefined ? `${q.score}/10` : "N/A")}
+[Typed Response]:
+${typed || "(No typed response recorded)"}
+[Spoken Transcript]:
+${spoken || "(No spoken recording transcribed)"}
 ${q.what_went_well ? `[Feedback]:
 - What went well: ${q.what_went_well}
 - Improvement suggestions: ${q.areas_for_improvement || "N/A"}` : ""}
@@ -204,18 +304,68 @@ Assessment compiled by SmartHire AI Platform.`;
   const questionsList = session.questions || [];
   const responsesList = session.responses || [];
   const evalQuestions = evaluation?.question_evaluations || [];
+  const speechMetrics = session.speech_metrics || null;
+  const visionMetrics = session.vision_metrics || null;
+  const scoringBreakdown = evaluation?.scoring_breakdown || null;
+  const monitoringFeedback = evaluation?.monitoring_feedback || null;
+  const isDegradedVision = visionMetrics?.analysis_engine === "opencv_haar_fallback";
 
-  const answeredCount = responsesList.filter(
-    (r) => r.answer && r.answer.trim().length > 0
-  ).length;
-
+  const answeredCount = responsesList.filter((r) => hasQuestionContent(r)).length;
   const isZeroAnswer = answeredCount === 0;
 
-  const totalWords = responsesList.reduce((acc, r) => {
-    return acc + (r.answer ? r.answer.trim().split(/\s+/).filter(Boolean).length : 0);
-  }, 0);
+  const totalWords = responsesList.reduce((acc, r) => acc + countWordsForResponse(r), 0);
 
   const overallScore = session.score ?? evaluation?.overall_score ?? null;
+  const ratingLabel = isZeroAnswer
+    ? "Not assessed"
+    : evaluation?.rating_label || getRubricLabel(overallScore);
+
+  // Derive 4-pillar scores safely (preserve null as unavailable, never 0)
+  const rawPillars = evaluation?.pillar_scores || {
+    communication: evaluation?.communication_and_clarity ?? null,
+    confidence: null,
+    technical_relevance: evaluation?.technical_proficiency ?? null,
+    professionalism: evaluation?.relevance_and_depth ?? null,
+  };
+
+  const nominalWeights = scoringBreakdown?.nominal_weights || {
+    communication: 0.3,
+    confidence: 0.25,
+    technical_relevance: 0.3,
+    professionalism: 0.15,
+  };
+
+  const availableWeightSum = PILLAR_META.reduce(
+    (sum, m) => (rawPillars[m.key] !== null && rawPillars[m.key] !== undefined ? sum + (nominalWeights[m.key] ?? m.nominalPct / 100) : sum),
+    0
+  );
+
+  const weightCoverage =
+    scoringBreakdown?.available_weight_coverage ??
+    (isZeroAnswer ? 0 : Number(availableWeightSum.toFixed(4)));
+
+  const effectiveWeights =
+    scoringBreakdown?.effective_weights ||
+    Object.fromEntries(
+      PILLAR_META.map((m) => {
+        const hasVal = rawPillars[m.key] !== null && rawPillars[m.key] !== undefined;
+        const nom = nominalWeights[m.key] ?? m.nominalPct / 100;
+        return [m.key, hasVal && availableWeightSum > 0 ? Number((nom / availableWeightSum).toFixed(4)) : 0];
+      })
+    );
+
+  const isCompleteAssessment =
+    scoringBreakdown?.is_complete_assessment ??
+    (!isZeroAnswer && PILLAR_META.every((m) => rawPillars[m.key] !== null && rawPillars[m.key] !== undefined));
+
+  const speechStatus = speechMetrics?.status || "unavailable";
+  const hasCompletedSpeech =
+    speechStatus === "completed" && (speechMetrics?.transcribed_question_count || 0) > 0;
+  const hasCompletedVision =
+    !isDegradedVision &&
+    visionMetrics?.status === "completed" &&
+    visionMetrics?.eye_contact_percentage !== null &&
+    visionMetrics?.eye_contact_percentage !== undefined;
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -281,6 +431,13 @@ Assessment compiled by SmartHire AI Platform.`;
               <Badge variant="green" icon={CheckCircle2}>
                 {formatStatus(session.status)}
               </Badge>
+              {!isZeroAnswer && evaluation && (
+                <Badge variant={isCompleteAssessment ? "green" : "amber"}>
+                  {isCompleteAssessment
+                    ? "Complete Assessment (100%)"
+                    : `Incomplete Assessment (${Math.round(weightCoverage * 100)}% coverage)`}
+                </Badge>
+              )}
             </div>
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">
               {session.job_role || "Software Engineer"} – Interview Assessment
@@ -300,19 +457,20 @@ Assessment compiled by SmartHire AI Platform.`;
           <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 flex-shrink-0">
             <div className="text-right">
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                {isZeroAnswer ? "Assessment Status" : "Overall Performance"}
+                {isZeroAnswer ? "Assessment Status" : "Overall Rating"}
               </span>
-              <span className="text-xs text-slate-600 font-medium">
+              <span className="text-xs text-slate-700 font-semibold">
                 {isZeroAnswer
                   ? "Not assessed"
-                  : overallScore !== null && overallScore >= 75
-                  ? "Strong Fit"
-                  : overallScore !== null && overallScore >= 50
-                  ? "Competent"
                   : overallScore !== null
-                  ? "Developing"
+                  ? ratingLabel
                   : "Feedback pending"}
               </span>
+              {!isZeroAnswer && overallScore !== null && !isCompleteAssessment && (
+                <span className="text-[10px] text-amber-700 block">
+                  {Math.round(weightCoverage * 100)}% weight coverage
+                </span>
+              )}
             </div>
             <div
               className={`w-16 h-16 rounded-xl flex flex-col items-center justify-center font-bold shadow-sm ${
@@ -320,7 +478,7 @@ Assessment compiled by SmartHire AI Platform.`;
                   ? "bg-slate-100 text-slate-500 border border-slate-200"
                   : overallScore !== null && overallScore >= 75
                   ? "bg-emerald-600 text-white"
-                  : overallScore !== null && overallScore >= 50
+                  : overallScore !== null && overallScore >= 60
                   ? "bg-indigo-600 text-white"
                   : overallScore !== null
                   ? "bg-amber-600 text-white"
@@ -366,7 +524,7 @@ Assessment compiled by SmartHire AI Platform.`;
           </div>
         ) : null}
 
-        {/* Competency Ratings Progress Bars */}
+        {/* Four-Pillar Weighted Assessment Breakdown */}
         {isZeroAnswer ? (
           <div className="mt-6 pt-5 border-t border-slate-100">
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex items-center gap-2">
@@ -375,79 +533,96 @@ Assessment compiled by SmartHire AI Platform.`;
             </div>
           </div>
         ) : evaluation ? (
-          <div className="mt-6 pt-5 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Competency Breakdown
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Performance across core technical and communication competencies
-              </span>
+          <div className="mt-6 pt-5 border-t border-slate-100" data-testid="four-pillar-breakdown">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <div>
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+                  Four-Pillar Weighted Assessment
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Nominal weights: Communication 30% • Confidence 25% • Technical Relevance 30% • Professionalism 15%
+                </span>
+              </div>
+              <Badge variant={isCompleteAssessment ? "green" : "amber"}>
+                {isCompleteAssessment
+                  ? "100% Weight Coverage"
+                  : `${Math.round(weightCoverage * 100)}% Coverage (Renormalized)`}
+              </Badge>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                    <Target size={13} className="text-indigo-600" />
-                    <span>Technical Knowledge</span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {evaluation.technical_proficiency ?? 0}%
-                  </span>
-                </div>
-                <ProgressBar
-                  value={evaluation.technical_proficiency ?? 0}
-                  color="bg-indigo-600"
-                />
-              </div>
+              {PILLAR_META.map((pillar) => {
+                const IconComp = pillar.icon;
+                const scoreVal = rawPillars[pillar.key];
+                const isAvail = scoreVal !== null && scoreVal !== undefined;
+                const effPct = Math.round((effectiveWeights[pillar.key] || 0) * 100);
 
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                    <MessageSquare size={13} className="text-blue-600" />
-                    <span>Communication</span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {evaluation.communication_and_clarity ?? 0}%
-                  </span>
-                </div>
-                <ProgressBar
-                  value={evaluation.communication_and_clarity ?? 0}
-                  color="bg-blue-600"
-                />
-              </div>
+                return (
+                  <div
+                    key={pillar.key}
+                    className={`p-3.5 rounded-lg border ${
+                      isAvail
+                        ? "bg-slate-50 border-slate-100"
+                        : "bg-slate-50/50 border-dashed border-slate-200"
+                    }`}
+                  >
+                    <div className="flex justify-between items-start text-xs mb-1.5 gap-2">
+                      <div>
+                        <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                          <IconComp size={13} className={pillar.color} />
+                          <span>{pillar.label}</span>
+                        </span>
+                        <span className="text-[10px] text-slate-500 block mt-0.5">
+                          Nominal {pillar.nominalPct}%
+                          {isAvail && effPct !== pillar.nominalPct
+                            ? ` • Effective ${effPct}%`
+                            : isAvail
+                            ? ` • Weight ${effPct}%`
+                            : " • Excluded (Unavailable)"}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-bold ${
+                          isAvail ? "text-slate-900" : "text-slate-500 italic font-medium"
+                        }`}
+                      >
+                        {isAvail ? `${scoreVal}%` : "Unavailable"}
+                      </span>
+                    </div>
+                    {isAvail ? (
+                      <ProgressBar value={scoreVal} />
+                    ) : (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Not measured (never scored as zero).
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                    <Brain size={13} className="text-emerald-600" />
-                    <span>Problem-Solving</span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {evaluation.problem_solving ?? 0}%
-                  </span>
-                </div>
-                <ProgressBar
-                  value={evaluation.problem_solving ?? 0}
-                  color="bg-emerald-600"
-                />
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                <div className="flex justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-                    <TrendingUp size={13} className="text-amber-600" />
-                    <span>Role Relevance</span>
-                  </span>
-                  <span className="font-bold text-slate-900">
-                    {evaluation.relevance_and_depth ?? 0}%
-                  </span>
-                </div>
-                <ProgressBar
-                  value={evaluation.relevance_and_depth ?? 0}
-                  color="bg-amber-600"
-                />
+            {/* Transparent Calculation & Completeness Disclosure */}
+            <div
+              className={`mt-4 p-3 rounded-lg border text-[11px] leading-relaxed flex items-start gap-2 ${
+                isCompleteAssessment
+                  ? "bg-slate-50 border-slate-200 text-slate-600"
+                  : "bg-amber-50/70 border-amber-200 text-amber-900"
+              }`}
+              data-testid="scoring-transparency-note"
+            >
+              <Info size={14} className="mt-0.5 flex-shrink-0" />
+              <div>
+                <strong className="font-semibold block">
+                  {isCompleteAssessment
+                    ? "Complete Assessment Calculation"
+                    : "Incomplete Assessment — Weight Renormalization Applied"}
+                </strong>
+                <span>
+                  {scoringBreakdown?.calculation_method ||
+                    (isCompleteAssessment
+                      ? "Calculated using the four-pillar formula across all available measurements."
+                      : "One or more monitoring modalities were unavailable, so weights were proportionally renormalized across available pillars without treating missing measurements as zero.")}
+                </span>
               </div>
             </div>
           </div>
@@ -481,10 +656,10 @@ Assessment compiled by SmartHire AI Platform.`;
 
           <div className="p-2.5 bg-slate-50 rounded-lg">
             <span className="text-[10px] text-slate-500 font-bold uppercase block mb-0.5">
-              Words Written
+              Words Recorded
             </span>
             <span className="text-base font-bold text-slate-900">{totalWords}</span>
-            <span className="text-[10px] text-slate-500 block">Recorded Words</span>
+            <span className="text-[10px] text-slate-500 block">Typed & Spoken</span>
           </div>
 
           <div className="p-2.5 bg-slate-50 rounded-lg">
@@ -500,6 +675,178 @@ Assessment compiled by SmartHire AI Platform.`;
           </div>
         </div>
       </div>
+
+      {/* Speech & Visual Presentation Multimodal Insights */}
+      {!isZeroAnswer && evaluation && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-7">
+          {/* Speech & Communication Delivery Panel */}
+          <div className="panel p-5 bg-white border border-slate-200 space-y-3" data-testid="speech-insights-panel">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-slate-800 text-xs font-bold uppercase tracking-wider">
+                <Mic size={15} className="text-indigo-600" />
+                <span>Speech & Delivery Insights</span>
+              </div>
+              <Badge variant={hasCompletedSpeech ? "green" : "slate"}>
+                {hasCompletedSpeech
+                  ? "Audio analyzed"
+                  : speechStatus === "failed"
+                  ? "Transcription failed"
+                  : "Unavailable"}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-[10px] text-slate-500 font-bold uppercase block">Pace</span>
+                <span className="text-sm font-bold text-slate-900">
+                  {hasCompletedSpeech && speechMetrics?.average_wpm
+                    ? `${speechMetrics.average_wpm} WPM`
+                    : "Unavailable"}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-[10px] text-slate-500 font-bold uppercase block">Fillers</span>
+                <span className="text-sm font-bold text-slate-900">
+                  {hasCompletedSpeech
+                    ? `${speechMetrics.total_fillers ?? 0} (${speechMetrics.filler_rate_percent ?? 0}%)`
+                    : "Unavailable"}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-[10px] text-slate-500 font-bold uppercase block">Pronunciation</span>
+                <span className="text-xs font-semibold text-slate-500">Unavailable</span>
+              </div>
+            </div>
+
+            {hasCompletedSpeech &&
+              Object.keys(speechMetrics?.per_filler_counts || {}).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(speechMetrics.per_filler_counts).map(([word, cnt]) => (
+                    <span
+                      key={word}
+                      className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-medium"
+                    >
+                      "{word}" × {cnt}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+            <div className="text-xs text-slate-600 space-y-1.5 leading-relaxed">
+              <p>
+                <strong className="text-slate-800">Filler Analysis:</strong>{" "}
+                {monitoringFeedback?.filler_word_observations ||
+                  "Unavailable — no spoken audio responses were recorded."}
+              </p>
+              <p>
+                <strong className="text-slate-800">Speaking Pace:</strong>{" "}
+                {monitoringFeedback?.speaking_pace_feedback ||
+                  "Unavailable — speaking pace requires recorded audio responses."}
+              </p>
+              {monitoringFeedback?.communication_strengths?.length > 0 && (
+                <p>
+                  <strong className="text-slate-800">Communication Notes:</strong>{" "}
+                  {monitoringFeedback.communication_strengths.join(" ")}
+                </p>
+              )}
+              <p className="text-[10px] text-slate-400">
+                {monitoringFeedback?.pronunciation_note ||
+                  "Phoneme-level pronunciation scoring is unavailable with the configured speech service."}
+              </p>
+            </div>
+          </div>
+
+          {/* Visual Engagement & Eye-Contact Panel */}
+          <div className="panel p-5 bg-white border border-slate-200 space-y-3" data-testid="vision-insights-panel">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-slate-800 text-xs font-bold uppercase tracking-wider">
+                <Eye size={15} className="text-indigo-600" />
+                <span>Visual Presentation Observations</span>
+              </div>
+              <Badge variant={hasCompletedVision ? "green" : "slate"}>
+                {hasCompletedVision
+                  ? "Observations recorded"
+                  : visionMetrics?.total_frames > 0
+                  ? "Insufficient frames"
+                  : "Unavailable"}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-[10px] text-slate-500 font-bold uppercase block">Face Visibility</span>
+                <span className="text-sm font-bold text-slate-900">
+                  {visionMetrics && visionMetrics.total_frames > 0
+                    ? `${visionMetrics.face_visibility_percentage ?? 0}%`
+                    : "Unavailable"}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-[10px] text-slate-500 font-bold uppercase block">Eye Contact</span>
+                <span className="text-sm font-bold text-slate-900">
+                  {hasCompletedVision ? `${visionMetrics.eye_contact_percentage}%` : "Unavailable"}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-[10px] text-slate-500 font-bold uppercase block">Valid Frames</span>
+                <span className="text-sm font-bold text-slate-900">
+                  {visionMetrics
+                    ? `${visionMetrics.valid_observation_frames ?? 0} / ${visionMetrics.total_frames ?? 0}`
+                    : "0 / 0"}
+                </span>
+              </div>
+            </div>
+
+            {!isDegradedVision &&
+              visionMetrics?.expression_counts &&
+              Object.keys(visionMetrics.expression_counts).length > 0 && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
+                    Observable Facial Presentation Categories
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(visionMetrics.expression_counts).map(([expr, cnt]) => (
+                      <span
+                        key={expr}
+                        className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-100 text-[11px] font-medium"
+                      >
+                        {formatObservableExpression(expr)} ({cnt})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {isDegradedVision && (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 p-2 rounded">
+                Basic camera framing checks were recorded, so eye-contact and expression metrics are marked unavailable.
+              </p>
+            )}
+
+            <div className="text-xs text-slate-600 space-y-1.5 leading-relaxed">
+              <p>
+                <strong className="text-slate-800">Eye Contact:</strong>{" "}
+                {isDegradedVision
+                  ? "Unavailable in basic camera detection mode."
+                  : monitoringFeedback?.eye_contact_observations ||
+                    "Unavailable — camera monitoring was not active."}
+              </p>
+              <p>
+                <strong className="text-slate-800">Frame Quality & Engagement:</strong>{" "}
+                {isDegradedVision
+                  ? `${visionMetrics?.face_detected_frames ?? 0} frame(s) detected face presence; lighting issues: ${visionMetrics?.poor_lighting_frames ?? 0}.`
+                  : monitoringFeedback?.facial_engagement_observations ||
+                    "Unavailable — no facial engagement observations recorded."}
+              </p>
+              <p className="text-[10px] text-slate-500 bg-slate-50 p-2 rounded border border-slate-100">
+                <strong>Technical Observation Disclaimer:</strong>{" "}
+                {visionMetrics?.observation_note ||
+                  "Metrics reflect observable camera framing, lighting, approximate gaze alignment, and visible facial movements only. They are not psychological diagnoses and do not infer honesty, personality, or internal emotional states."}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Two Column Grid: Strengths vs Gaps (Only shown if answers were evaluated) */}
       {!isZeroAnswer && evaluation && (
@@ -569,8 +916,11 @@ Assessment compiled by SmartHire AI Platform.`;
             const qText = item.question || questionsList[idx]?.question_text || questionsList[idx]?.question || `Question ${qNumber}`;
             const categoryLabel = item.category || session.category;
             const topicLabel = item.related_skill_or_topic || questionsList[idx]?.related_skill_or_topic;
-            const candidateAnswer = item.submitted_answer ?? item.answer ?? "";
-            const isAnswered = Boolean(candidateAnswer && candidateAnswer.trim());
+            const typedAnswer = (item.submitted_answer ?? responsesList[idx]?.answer ?? "").trim();
+            const spokenTranscript = (item.audio_transcript ?? responsesList[idx]?.audio_transcript ?? "").trim();
+            const qSpeechMeta = speechMetrics?.per_question?.[String(idx)];
+            const qTransStatus = qSpeechMeta?.transcription_status || responsesList[idx]?.transcription_status;
+            const isAnswered = Boolean(typedAnswer || spokenTranscript);
             const scoreVal = item.score !== undefined ? item.score : null;
             const isExpanded = expandedQuestions[idx] ?? true;
             const benchmarkAnswer =
@@ -647,19 +997,50 @@ Assessment compiled by SmartHire AI Platform.`;
                       </p>
                     </div>
 
-                    {/* Candidate's Response */}
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                        Your Answer
-                      </span>
-                      {isAnswered ? (
-                        <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 text-slate-800 leading-relaxed whitespace-pre-wrap font-sans">
-                          {candidateAnswer}
-                        </div>
-                      ) : (
-                        <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-slate-600 italic flex items-center gap-2">
-                          <AlertCircle size={14} className="text-slate-400 flex-shrink-0" />
-                          <span>No response was submitted for this question.</span>
+                    {/* Candidate's Responses (Typed vs Spoken kept distinct) */}
+                    <div className="space-y-3">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                          Your Typed Answer
+                        </span>
+                        {typedAnswer ? (
+                          <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 text-slate-800 leading-relaxed whitespace-pre-wrap font-sans">
+                            {typedAnswer}
+                          </div>
+                        ) : (
+                          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-slate-500 italic flex items-center gap-2">
+                            <AlertCircle size={14} className="text-slate-400 flex-shrink-0" />
+                            <span>No typed response was submitted for this question.</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {(spokenTranscript || qTransStatus) && (
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                              Your Spoken Transcript
+                            </span>
+                            {qSpeechMeta && (
+                              <span className="text-[10px] text-slate-500">
+                                {qSpeechMeta.speaking_pace?.wpm
+                                  ? `${qSpeechMeta.speaking_pace.wpm} WPM`
+                                  : "Pace unavailable"}
+                                {qSpeechMeta.filler_analysis
+                                  ? ` • ${qSpeechMeta.filler_analysis.total_fillers} filler(s)`
+                                  : ""}
+                              </span>
+                            )}
+                          </div>
+                          {spokenTranscript ? (
+                            <div className="p-3.5 bg-indigo-50/40 rounded-lg border border-indigo-100 text-slate-800 leading-relaxed whitespace-pre-wrap font-sans">
+                              {spokenTranscript}
+                            </div>
+                          ) : (
+                            <div className="p-3 bg-amber-50/60 rounded-lg border border-amber-200 text-amber-800 italic">
+                              Spoken audio status: {formatStatus(qTransStatus)}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

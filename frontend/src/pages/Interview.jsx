@@ -12,9 +12,9 @@ import {
   ArrowLeft,
   AlertCircle,
   ShieldCheck,
+  ShieldOff,
   Send,
   HelpCircle,
-  Sliders,
   Sparkles,
   FileText,
   Save,
@@ -23,9 +23,48 @@ import {
   LogOut,
   ChevronDown,
   ChevronUp,
+  Square,
+  Radio,
+  Eye,
+  Loader2,
 } from "lucide-react";
-import { PageHeading, Badge, SectionTitle, ProgressBar, Modal } from "../components/UI";
+import { PageHeading, Badge, SectionTitle, Modal } from "../components/UI";
 import { candidateApi } from "../lib/api";
+import { formatStatus } from "../lib/status";
+
+const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB backend limit
+const MAX_AUDIO_DURATION_SECONDS = 300; // 5 min backend limit
+const MAX_VIDEO_FRAME_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB backend limit
+const VIDEO_SAMPLING_INTERVAL_MS = 3000;
+
+function getSupportedAudioOption() {
+  if (typeof window === "undefined" || typeof window.MediaRecorder === "undefined") {
+    return null;
+  }
+  const candidates = [
+    { mimeType: "audio/webm;codecs=opus", ext: "webm" },
+    { mimeType: "audio/webm", ext: "webm" },
+    { mimeType: "audio/mp4", ext: "mp4" },
+    { mimeType: "audio/ogg;codecs=opus", ext: "ogg" },
+    { mimeType: "audio/wav", ext: "wav" },
+  ];
+  if (typeof window.MediaRecorder.isTypeSupported === "function") {
+    for (const option of candidates) {
+      if (window.MediaRecorder.isTypeSupported(option.mimeType)) {
+        return option;
+      }
+    }
+  }
+  return { mimeType: "", ext: "webm" };
+}
+
+function hasAnyQuestionResponse(resp) {
+  if (!resp) return false;
+  return Boolean(
+    (resp.answer && resp.answer.trim().length > 0) ||
+    (resp.audio_transcript && resp.audio_transcript.trim().length > 0)
+  );
+}
 
 const STANDARD_ROLES = [
   "Software Engineer",
@@ -70,12 +109,42 @@ export default function Interview() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Media preview
+  // Media preview & Milestone 3 consent/monitoring state
   const [cameraActive, setCameraActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [deviceError, setDeviceError] = useState("");
+  const [monitoringConsent, setMonitoringConsent] = useState(false);
+  const [monitoringStatus, setMonitoringStatus] = useState("not_started"); // "not_started" | "active" | "revoked"
+  const [writtenOnlyChosen, setWrittenOnlyChosen] = useState(false);
+  const [consentLoading, setConsentLoading] = useState(false);
+
+  // Audio recording & transcription state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [audioStatusMsg, setAudioStatusMsg] = useState("");
+  const [audioErrorMsg, setAudioErrorMsg] = useState("");
+  const [perQuestionAudioMeta, setPerQuestionAudioMeta] = useState({});
+
+  // Webcam frame sampling telemetry state
+  const [visionStatus, setVisionStatus] = useState("unavailable"); // "sampling" | "unavailable" | "failed" | "stopped"
+  const [visionLastFrame, setVisionLastFrame] = useState(null);
+  const [visionErrorMsg, setVisionErrorMsg] = useState("");
+
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const audioStreamRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const recordingTimerRef = useRef(null);
+  const recordingDurationRef = useRef(0);
+  const recordingQuestionRef = useRef(0);
+  const discardRecordingOnStopRef = useRef(false);
+  const consentActiveRef = useRef(false);
+  const samplingIntervalRef = useRef(null);
+  const frameInFlightRef = useRef(false);
+  const audioAbortRef = useRef(null);
+  const frameAbortRef = useRef(null);
 
   // Auto-save debounce timer
   const autoSaveTimerRef = useRef(null);
@@ -108,6 +177,20 @@ export default function Interview() {
             setCurrentIndex(idx);
             setCurrentAnswer(s.responses?.[idx]?.answer || "");
             setSessionSeconds(s.duration_seconds || 0);
+            const restoredConsent = Boolean(s.monitoring_consent);
+            setMonitoringConsent(restoredConsent);
+            consentActiveRef.current = restoredConsent;
+            setMonitoringStatus(s.monitoring_status || "not_started");
+            if (s.speech_metrics?.per_question) {
+              setPerQuestionAudioMeta(s.speech_metrics.per_question);
+            }
+            if (s.vision_metrics?.last_frame_status) {
+              setVisionLastFrame({
+                frame_status: s.vision_metrics.last_frame_status,
+                lighting_status: s.vision_metrics.last_lighting_status,
+                vision_metrics: s.vision_metrics,
+              });
+            }
           }
         }
       } catch (err) {
@@ -120,6 +203,15 @@ export default function Interview() {
     init();
   }, [existingSessionId, navigate]);
 
+  // Keep <video> element synchronized with active MediaStream across view transitions
+  useEffect(() => {
+    if (videoRef.current && streamRef.current && cameraActive) {
+      videoRef.current.srcObject = streamRef.current;
+    } else if (videoRef.current && !cameraActive) {
+      videoRef.current.srcObject = null;
+    }
+  }, [cameraActive, activeSession?.id]);
+
   // 2. Timer interval for active session
   useEffect(() => {
     if (!activeSession || activeSession.status !== "in_progress") return;
@@ -128,17 +220,79 @@ export default function Interview() {
       setQuestionSeconds((q) => q + 1);
     }, 1000);
     return () => clearInterval(interval);
-  }, [activeSession]);
+  }, [activeSession?.id, activeSession?.status]);
 
-  // 3. Media devices cleanup
+  // Helper: immediately stop all media, timers, recorders, and in-flight uploads
+  const teardownAllMonitoring = () => {
+    consentActiveRef.current = false;
+    discardRecordingOnStopRef.current = true;
+
+    if (samplingIntervalRef.current) {
+      clearInterval(samplingIntervalRef.current);
+      samplingIntervalRef.current = null;
+    }
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (audioAbortRef.current) {
+      audioAbortRef.current.abort();
+      audioAbortRef.current = null;
+    }
+    if (frameAbortRef.current) {
+      frameAbortRef.current.abort();
+      frameAbortRef.current = null;
+    }
+    frameInFlightRef.current = false;
+
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore already-stopped recorder
+      }
+    }
+    mediaRecorderRef.current = null;
+    recordedChunksRef.current = [];
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (audioStreamRef.current) {
+      audioStreamRef.current.getTracks().forEach((track) => track.stop());
+      audioStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+
+    setCameraActive(false);
+    setMicActive(false);
+    setIsRecording(false);
+    setRecordingSeconds(0);
+    setUploadingAudio(false);
+  };
+
+  // 3. Media & timer cleanup on component unmount
   useEffect(() => {
     return () => {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+      teardownAllMonitoring();
     };
   }, []);
 
   const enableMedia = async () => {
     setDeviceError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setDeviceError("Camera and microphone capture are not supported in this browser.");
+      setCameraActive(false);
+      setMicActive(false);
+      return false;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
@@ -148,36 +302,405 @@ export default function Interview() {
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
-      setCameraActive(true);
-      setMicActive(true);
+      setCameraActive(stream.getVideoTracks().some((t) => t.enabled));
+      setMicActive(stream.getAudioTracks().some((t) => t.enabled));
+      return true;
     } catch {
-      setDeviceError("Camera/microphone permission not granted. You can proceed with written answers.");
+      setDeviceError(
+        "Camera or microphone permission was denied. You can continue with written answers."
+      );
       setCameraActive(false);
       setMicActive(false);
+      return false;
     }
   };
 
-  const toggleCamera = () => {
+  const toggleCamera = async () => {
     if (streamRef.current) {
       const track = streamRef.current.getVideoTracks()[0];
       if (track) {
         track.enabled = !track.enabled;
         setCameraActive(track.enabled);
+        if (!track.enabled) {
+          if (samplingIntervalRef.current) {
+            clearInterval(samplingIntervalRef.current);
+            samplingIntervalRef.current = null;
+          }
+          frameAbortRef.current?.abort();
+          setVisionStatus("unavailable");
+        }
+        return;
       }
-    } else {
-      enableMedia();
     }
+    await enableMedia();
   };
 
-  const toggleMic = () => {
+  const toggleMic = async () => {
     if (streamRef.current) {
       const track = streamRef.current.getAudioTracks()[0];
       if (track) {
         track.enabled = !track.enabled;
         setMicActive(track.enabled);
+        return;
       }
-    } else {
-      enableMedia();
+    }
+    await enableMedia();
+  };
+
+  // Milestone 3: Explicit consent grant & immediate revocation
+  const handleGrantConsent = async () => {
+    if (!activeSession) return;
+    setConsentLoading(true);
+    setErrorMsg("");
+    setAudioErrorMsg("");
+    setVisionErrorMsg("");
+    try {
+      const res = await candidateApi.updateMonitoringConsent(activeSession.id, true);
+      const granted = Boolean(res.data?.monitoring_consent);
+      consentActiveRef.current = granted;
+      setMonitoringConsent(granted);
+      setMonitoringStatus(res.data?.monitoring_status || "active");
+      setWrittenOnlyChosen(false);
+      setActiveSession((prev) =>
+        prev
+          ? {
+            ...prev,
+            monitoring_consent: granted,
+            monitoring_status: res.data?.monitoring_status || "active",
+          }
+          : prev
+      );
+      if (granted) {
+        await enableMedia();
+      }
+    } catch (err) {
+      setErrorMsg(err.message || "Could not update monitoring consent.");
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+
+  const handleContinueWrittenOnly = () => {
+    teardownAllMonitoring();
+    setMonitoringConsent(false);
+    setWrittenOnlyChosen(true);
+    setVisionStatus("unavailable");
+  };
+
+  const handleRevokeConsent = async () => {
+    // Immediately halt local recording, tracks, sampling, and in-flight uploads synchronously
+    teardownAllMonitoring();
+    setMonitoringConsent(false);
+    setMonitoringStatus("revoked");
+    setWrittenOnlyChosen(true);
+    setVisionStatus("stopped");
+    setAudioStatusMsg("Audio and video monitoring stopped. Your typed answers remain saved.");
+    setAudioErrorMsg("");
+    setVisionErrorMsg("");
+
+    if (activeSession) {
+      setActiveSession((prev) =>
+        prev
+          ? {
+            ...prev,
+            monitoring_consent: false,
+            monitoring_status: "revoked",
+          }
+          : prev
+      );
+      try {
+        await candidateApi.updateMonitoringConsent(activeSession.id, false);
+      } catch {
+        // Local capture & uploads are already stopped; ignore transient network errors on revoke
+      }
+    }
+  };
+
+  // Webcam frame sampling every 3 seconds when consent & camera are both active
+  useEffect(() => {
+    if (
+      !activeSession ||
+      activeSession.status !== "in_progress" ||
+      !monitoringConsent ||
+      !cameraActive
+    ) {
+      if (samplingIntervalRef.current) {
+        clearInterval(samplingIntervalRef.current);
+        samplingIntervalRef.current = null;
+      }
+      if (!monitoringConsent && monitoringStatus === "revoked") {
+        setVisionStatus("stopped");
+      } else if (!cameraActive || !monitoringConsent) {
+        setVisionStatus((prev) => (prev === "stopped" ? "stopped" : "unavailable"));
+      }
+      return;
+    }
+
+    setVisionStatus("sampling");
+
+    const sampleAndUploadFrame = () => {
+      if (!consentActiveRef.current || frameInFlightRef.current) return;
+      const videoEl = videoRef.current;
+      if (!videoEl || videoEl.videoWidth <= 0 || videoEl.videoHeight <= 0) return;
+
+      const targetWidth = Math.min(480, videoEl.videoWidth);
+      const targetHeight = Math.round((videoEl.videoHeight / videoEl.videoWidth) * targetWidth);
+      const canvas = document.createElement("canvas");
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(videoEl, 0, 0, targetWidth, targetHeight);
+
+      canvas.toBlob(
+        async (blob) => {
+          if (!blob || !consentActiveRef.current) return;
+          if (blob.size === 0 || blob.size > MAX_VIDEO_FRAME_SIZE_BYTES) return;
+
+          frameInFlightRef.current = true;
+          const controller = new AbortController();
+          frameAbortRef.current = controller;
+
+          try {
+            const res = await candidateApi.analyzeVideoFrame(activeSession.id, {
+              file: blob,
+              signal: controller.signal,
+            });
+            if (!consentActiveRef.current) return;
+            setVisionLastFrame(res.data);
+            setVisionErrorMsg("");
+            setVisionStatus("sampling");
+            if (res.data?.vision_metrics) {
+              setActiveSession((prev) =>
+                prev ? { ...prev, vision_metrics: res.data.vision_metrics } : prev
+              );
+            }
+          } catch (err) {
+            if (err?.name === "CanceledError" || err?.name === "AbortError" || err?.code === "ERR_CANCELED") {
+              return;
+            }
+            setVisionStatus("failed");
+            setVisionErrorMsg("Camera analysis temporarily unavailable.");
+          } finally {
+            frameInFlightRef.current = false;
+            if (frameAbortRef.current === controller) {
+              frameAbortRef.current = null;
+            }
+          }
+        },
+        "image/jpeg",
+        0.72
+      );
+    };
+
+    const timerId = setInterval(sampleAndUploadFrame, VIDEO_SAMPLING_INTERVAL_MS);
+    samplingIntervalRef.current = timerId;
+
+    return () => {
+      clearInterval(timerId);
+      if (samplingIntervalRef.current === timerId) {
+        samplingIntervalRef.current = null;
+      }
+    };
+  }, [activeSession?.id, activeSession?.status, monitoringConsent, cameraActive, monitoringStatus]);
+
+  // Audio recording per question
+  const uploadRecordedAudio = async (blob, questionIdx, durationSec, fileExt) => {
+    if (!activeSession || !consentActiveRef.current) return;
+    if (!blob || blob.size === 0) {
+      setAudioErrorMsg("Audio recording was empty. Please check your microphone and try again.");
+      return;
+    }
+    if (blob.size > MAX_AUDIO_SIZE_BYTES) {
+      setAudioErrorMsg("Recording exceeds the 15 MB size limit. Please keep answers concise.");
+      return;
+    }
+
+    setUploadingAudio(true);
+    setAudioErrorMsg("");
+    setAudioStatusMsg("Transcribing your spoken response...");
+
+    const controller = new AbortController();
+    audioAbortRef.current = controller;
+
+    try {
+      const res = await candidateApi.uploadQuestionAudio(activeSession.id, {
+        questionIndex: questionIdx,
+        durationSeconds: durationSec,
+        file: blob,
+        filename: `question-${questionIdx + 1}.${fileExt}`,
+        signal: controller.signal,
+      });
+
+      if (!consentActiveRef.current) return;
+
+      const data = res.data;
+      if (data.transcription_status === "completed" && data.audio_transcript) {
+        setAudioStatusMsg("Spoken response transcribed and saved separately.");
+      } else {
+        setAudioStatusMsg("");
+        setAudioErrorMsg(
+          data.message || "No clear speech was detected. Your typed answer remains unaffected."
+        );
+      }
+
+      // Preserve manually typed answer; update only audio transcript & speech metrics
+      setActiveSession((prev) => {
+        if (!prev) return prev;
+        const nextResponses = [...(prev.responses || [])];
+        if (nextResponses[questionIdx]) {
+          nextResponses[questionIdx] = {
+            ...nextResponses[questionIdx],
+            audio_transcript:
+              data.audio_transcript ?? nextResponses[questionIdx].audio_transcript ?? null,
+            audio_duration_seconds: data.audio_duration_seconds ?? durationSec,
+            transcription_status: data.transcription_status,
+          };
+        }
+        return {
+          ...prev,
+          responses: nextResponses,
+          speech_metrics: data.speech_metrics || prev.speech_metrics,
+        };
+      });
+
+      setPerQuestionAudioMeta((prev) => ({
+        ...prev,
+        [String(questionIdx)]: {
+          transcription_status: data.transcription_status,
+          audio_transcript: data.audio_transcript,
+          audio_duration_seconds: data.audio_duration_seconds,
+          filler_analysis: data.filler_analysis,
+          speaking_pace: data.speech_metrics?.per_question?.[String(questionIdx)]?.speaking_pace,
+          pronunciation: { status: data.pronunciation_status || "unavailable" },
+        },
+      }));
+    } catch (err) {
+      if (err?.name === "CanceledError" || err?.name === "AbortError" || err?.code === "ERR_CANCELED") {
+        return;
+      }
+      setAudioStatusMsg("");
+      setAudioErrorMsg(
+        err.message || "Could not upload or transcribe audio. Your typed answer is safe."
+      );
+    } finally {
+      setUploadingAudio(false);
+      if (audioAbortRef.current === controller) {
+        audioAbortRef.current = null;
+      }
+    }
+  };
+
+  const stopAudioRecording = (discard = false) => {
+    discardRecordingOnStopRef.current = discard;
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore
+      }
+    }
+    setIsRecording(false);
+  };
+
+  const startAudioRecording = async () => {
+    if (!activeSession || !consentActiveRef.current || uploadingAudio) return;
+    setAudioErrorMsg("");
+    setAudioStatusMsg("");
+
+    const option = getSupportedAudioOption();
+    if (!option) {
+      setAudioErrorMsg("Audio recording is not supported in this browser. You can type your answer.");
+      return;
+    }
+
+    let micStream = null;
+    try {
+      const existingAudioTracks = streamRef.current
+        ?.getAudioTracks()
+        .filter((t) => t.readyState === "live" && t.enabled);
+
+      if (existingAudioTracks && existingAudioTracks.length > 0) {
+        micStream = new MediaStream(existingAudioTracks);
+      } else if (navigator.mediaDevices?.getUserMedia) {
+        const freshStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioStreamRef.current = freshStream;
+        micStream = freshStream;
+        setMicActive(true);
+      } else {
+        setAudioErrorMsg("Microphone access is not available in this browser.");
+        return;
+      }
+    } catch {
+      setAudioErrorMsg(
+        "Microphone permission was denied. Enable microphone access or type your answer below."
+      );
+      setMicActive(false);
+      return;
+    }
+
+    try {
+      const recorder = option.mimeType
+        ? new window.MediaRecorder(micStream, { mimeType: option.mimeType })
+        : new window.MediaRecorder(micStream);
+
+      mediaRecorderRef.current = recorder;
+      recordedChunksRef.current = [];
+      recordingDurationRef.current = 0;
+      recordingQuestionRef.current = currentIndex;
+      discardRecordingOnStopRef.current = false;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          recordedChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        stopAudioRecording(true);
+        setAudioErrorMsg("Audio recording failed unexpectedly. Please retry or type your answer.");
+      };
+
+      recorder.onstop = () => {
+        const shouldDiscard = discardRecordingOnStopRef.current || !consentActiveRef.current;
+        const chunks = recordedChunksRef.current;
+        const recordedSec = recordingDurationRef.current;
+        const targetQuestionIdx = recordingQuestionRef.current;
+
+        recordedChunksRef.current = [];
+        if (audioStreamRef.current) {
+          audioStreamRef.current.getTracks().forEach((t) => t.stop());
+          audioStreamRef.current = null;
+        }
+
+        if (shouldDiscard) {
+          return;
+        }
+
+        const mimeUsed = recorder.mimeType || option.mimeType || "audio/webm";
+        const audioBlob = new Blob(chunks, { type: mimeUsed });
+        uploadRecordedAudio(audioBlob, targetQuestionIdx, recordedSec, option.ext);
+      };
+
+      recorder.start(1000);
+      setIsRecording(true);
+      setRecordingSeconds(0);
+
+      recordingTimerRef.current = setInterval(() => {
+        recordingDurationRef.current += 1;
+        setRecordingSeconds(recordingDurationRef.current);
+        if (recordingDurationRef.current >= MAX_AUDIO_DURATION_SECONDS) {
+          stopAudioRecording(false);
+        }
+      }, 1000);
+    } catch {
+      setAudioErrorMsg("Could not start audio recording. Please type your response below.");
+      setIsRecording(false);
     }
   };
 
@@ -198,11 +721,22 @@ export default function Interview() {
       });
 
       const newSession = res.data;
+      teardownAllMonitoring();
       setActiveSession(newSession);
       setCurrentIndex(0);
       setCurrentAnswer(newSession.responses?.[0]?.answer || "");
       setSessionSeconds(0);
       setQuestionSeconds(0);
+      setMonitoringConsent(Boolean(newSession.monitoring_consent));
+      consentActiveRef.current = Boolean(newSession.monitoring_consent);
+      setMonitoringStatus(newSession.monitoring_status || "not_started");
+      setWrittenOnlyChosen(false);
+      setPerQuestionAudioMeta({});
+      setVisionLastFrame(null);
+      setVisionStatus("unavailable");
+      setAudioStatusMsg("");
+      setAudioErrorMsg("");
+      setVisionErrorMsg("");
       setSearchParams({ session_id: newSession.id });
     } catch (err) {
       setErrorMsg(err.message || "Failed to generate interview questions. Please try again.");
@@ -244,6 +778,9 @@ export default function Interview() {
   // 6. Navigation
   const navigateToQuestion = async (targetIndex) => {
     if (!activeSession || targetIndex === currentIndex) return;
+    if (isRecording) {
+      stopAudioRecording(false);
+    }
     // Save current before switching
     await saveCurrentAnswer(currentAnswer, currentIndex);
     setCurrentIndex(targetIndex);
@@ -251,6 +788,8 @@ export default function Interview() {
     setCurrentAnswer(existing);
     setQuestionSeconds(0);
     setShowGuidance(false);
+    setAudioStatusMsg("");
+    setAudioErrorMsg("");
   };
 
   const handleNext = () => {
@@ -267,6 +806,9 @@ export default function Interview() {
 
   // 7. Submit Interview
   const handleOpenReviewModal = async () => {
+    if (isRecording) {
+      stopAudioRecording(false);
+    }
     if (activeSession && currentAnswer !== (activeSession.responses?.[currentIndex]?.answer || "")) {
       await saveCurrentAnswer(currentAnswer, currentIndex);
     }
@@ -277,6 +819,7 @@ export default function Interview() {
     if (!activeSession) return;
     setSubmitting(true);
     setErrorMsg("");
+    teardownAllMonitoring();
     try {
       await saveCurrentAnswer(currentAnswer, currentIndex);
       const res = await candidateApi.submitInterview(activeSession.id, {
@@ -377,11 +920,10 @@ export default function Interview() {
                       key={cat}
                       type="button"
                       onClick={() => setCategory(cat)}
-                      className={`py-2.5 px-3 rounded-lg text-xs font-semibold border transition-all text-center ${
-                        category === cat
-                          ? "bg-indigo-50 border-indigo-600 text-indigo-700 shadow-sm"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                      }`}
+                      className={`py-2.5 px-3 rounded-lg text-xs font-semibold border transition-all text-center ${category === cat
+                        ? "bg-indigo-50 border-indigo-600 text-indigo-700 shadow-sm"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                        }`}
                     >
                       {cat}
                     </button>
@@ -416,11 +958,10 @@ export default function Interview() {
                         key={cnt}
                         type="button"
                         onClick={() => setQuestionCount(cnt)}
-                        className={`flex-1 h-10 rounded-lg text-xs font-bold border transition-all ${
-                          questionCount === cnt
-                            ? "bg-indigo-600 text-white border-indigo-600"
-                            : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
-                        }`}
+                        className={`flex-1 h-10 rounded-lg text-xs font-bold border transition-all ${questionCount === cnt
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"
+                          }`}
                       >
                         {cnt}
                       </button>
@@ -505,7 +1046,7 @@ export default function Interview() {
                 </Badge>
               </div>
               <p className="text-[11px] text-slate-500 mb-3 leading-relaxed">
-                Client-side hardware preview via browser media permissions. No automated AI proctoring is active.
+                Optional local hardware check. Audio and camera monitoring only start inside the interview after your explicit consent.
               </p>
 
               <div className="aspect-video bg-slate-900 rounded-lg overflow-hidden relative flex items-center justify-center mb-3">
@@ -559,9 +1100,24 @@ export default function Interview() {
   const questions = activeSession.questions || [];
   const currentQ = questions[currentIndex] || {};
   const totalQuestions = questions.length;
-  const answeredCount = (activeSession.responses || []).filter(
-    (r) => r && r.answer && r.answer.trim().length > 0
+  const currentResp = activeSession.responses?.[currentIndex] || {};
+  const currentTranscript = currentResp.audio_transcript || "";
+  const currentAudioMeta =
+    perQuestionAudioMeta[String(currentIndex)] ||
+    activeSession.speech_metrics?.per_question?.[String(currentIndex)] ||
+    null;
+
+  const answeredCount = (activeSession.responses || []).filter((r) =>
+    hasAnyQuestionResponse(r)
   ).length;
+
+  const totalVisionFrames = activeSession.vision_metrics?.total_frames || 0;
+  const validVisionFrames = activeSession.vision_metrics?.valid_observation_frames || 0;
+  const lastFrameLabel = visionLastFrame?.frame_status
+    ? formatStatus(visionLastFrame.frame_status)
+    : activeSession.vision_metrics?.last_frame_status
+      ? formatStatus(activeSession.vision_metrics.last_frame_status)
+      : null;
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -583,7 +1139,7 @@ export default function Interview() {
         </div>
 
         {/* Timers & Control Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-mono font-bold text-slate-700">
             <Clock size={14} className="text-slate-500" />
             <span>{formatTimer(sessionSeconds)}</span>
@@ -592,6 +1148,7 @@ export default function Interview() {
           <button
             type="button"
             onClick={async () => {
+              teardownAllMonitoring();
               await saveCurrentAnswer(currentAnswer, currentIndex);
               navigate("/app");
             }}
@@ -604,7 +1161,7 @@ export default function Interview() {
 
           <button
             type="button"
-            onClick={() => setSubmitModalOpen(true)}
+            onClick={handleOpenReviewModal}
             className="btn-brand text-xs"
           >
             <Send size={13} />
@@ -612,6 +1169,115 @@ export default function Interview() {
           </button>
         </div>
       </div>
+
+      {/* Monitoring Privacy Consent & Revocation Controls */}
+      {!monitoringConsent && monitoringStatus !== "revoked" && !writtenOnlyChosen ? (
+        <div
+          className="panel mb-6 border-indigo-200 bg-indigo-50/60 p-5"
+          data-testid="monitoring-consent-panel"
+        >
+          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex items-center gap-2 text-indigo-900 text-xs font-bold uppercase tracking-wider">
+                <ShieldCheck size={16} className="text-indigo-600" />
+                <span>Audio & Camera Monitoring Consent (Optional)</span>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                With your permission, SmartHire AI analyzes spoken delivery and camera presentation
+                alongside your written answers:
+              </p>
+              <ul className="text-xs text-slate-600 space-y-1 list-disc pl-4 leading-relaxed">
+                <li>
+                  <strong>Microphone audio:</strong> Recorded per question when you press Record to
+                  transcribe speech, count hesitation fillers, and estimate speaking pace. Recordings
+                  are discarded after transcription.
+                </li>
+                <li>
+                  <strong>Camera sampling:</strong> Still frames are sampled every 3 seconds in memory
+                  to evaluate lighting, face visibility, camera eye-contact alignment, and observable
+                  facial presentation signals. Raw frames are never saved to browser storage or disk.
+                </li>
+              </ul>
+              <p className="text-[11px] text-slate-500">
+                You can revoke consent at any time without losing your typed answers.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row md:flex-col gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={handleGrantConsent}
+                disabled={consentLoading}
+                className="btn-brand text-xs whitespace-nowrap justify-center"
+              >
+                <ShieldCheck size={14} />
+                <span>
+                  {consentLoading ? "Enabling..." : "Enable Audio & Video Monitoring"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleContinueWrittenOnly}
+                disabled={consentLoading}
+                className="btn-secondary text-xs whitespace-nowrap justify-center"
+              >
+                <span>Continue in Written-Only Mode</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : monitoringConsent ? (
+        <div
+          className="mb-6 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          data-testid="monitoring-active-banner"
+        >
+          <div className="flex items-center gap-2.5 text-xs text-emerald-900">
+            <ShieldCheck size={16} className="text-emerald-600 flex-shrink-0" />
+            <span>
+              <strong>Monitoring active:</strong> Spoken recordings and 3-second camera checks are
+              enabled with your consent. Typed answers remain independent.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRevokeConsent}
+            className="btn-danger text-xs py-1.5 px-3 whitespace-nowrap self-start sm:self-center"
+          >
+            <ShieldOff size={13} />
+            <span>Revoke Consent & Stop Monitoring</span>
+          </button>
+        </div>
+      ) : (
+        <div
+          className="mb-6 p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          data-testid="monitoring-stopped-banner"
+        >
+          <div className="flex items-center gap-2.5 text-xs text-slate-700">
+            <ShieldOff size={16} className="text-slate-500 flex-shrink-0" />
+            <span>
+              {monitoringStatus === "revoked" ? (
+                <>
+                  <strong>Monitoring stopped:</strong> Consent was revoked. Continuing in
+                  written-only mode with all typed answers preserved.
+                </>
+              ) : (
+                <>
+                  <strong>Written-only mode:</strong> Audio and camera monitoring are disabled.
+                </>
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleGrantConsent}
+            disabled={consentLoading}
+            className="btn-secondary text-xs py-1.5 px-3 whitespace-nowrap self-start sm:self-center"
+          >
+            <ShieldCheck size={13} />
+            <span>{consentLoading ? "Enabling..." : "Enable Monitoring"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Progress Bar & Question Palette */}
       <div className="mb-6">
@@ -629,20 +1295,19 @@ export default function Interview() {
         {/* Clickable Question Number Palette */}
         <div className="flex flex-wrap items-center gap-2">
           {questions.map((q, idx) => {
-            const hasAnswer = (activeSession.responses?.[idx]?.answer || "").trim().length > 0;
+            const hasAnswer = hasAnyQuestionResponse(activeSession.responses?.[idx]);
             const isCurrent = idx === currentIndex;
             return (
               <button
                 key={idx}
                 type="button"
                 onClick={() => navigateToQuestion(idx)}
-                className={`w-8 h-8 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${
-                  isCurrent
-                    ? "bg-indigo-600 text-white shadow-md ring-2 ring-indigo-200"
-                    : hasAnswer
+                className={`w-8 h-8 rounded-lg text-xs font-bold transition-all flex items-center justify-center ${isCurrent
+                  ? "bg-indigo-600 text-white shadow-md ring-2 ring-indigo-200"
+                  : hasAnswer
                     ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
+                  }`}
               >
                 {idx + 1}
               </button>
@@ -727,7 +1392,7 @@ export default function Interview() {
             />
 
             <div className="flex items-center justify-between mt-3 text-xs text-slate-400">
-              <span>{currentAnswer.trim().split(/\s+/).filter(Boolean).length} words</span>
+              <span>{currentAnswer.trim().split(/\s+/).filter(Boolean).length} words typed</span>
               <button
                 type="button"
                 onClick={() => saveCurrentAnswer(currentAnswer, currentIndex)}
@@ -737,6 +1402,137 @@ export default function Interview() {
                 <span>Save Now</span>
               </button>
             </div>
+          </div>
+
+          {/* Spoken Audio Recording & Separate Transcript Preview */}
+          <div
+            className="panel p-5 bg-white border border-slate-200 space-y-3"
+            data-testid="spoken-response-panel"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Spoken Response & Transcript
+                  </span>
+                  <Badge
+                    variant={
+                      isRecording
+                        ? "red"
+                        : uploadingAudio
+                          ? "blue"
+                          : currentTranscript
+                            ? "green"
+                            : "slate"
+                    }
+                  >
+                    {isRecording
+                      ? "Recording"
+                      : uploadingAudio
+                        ? "Transcribing"
+                        : currentTranscript
+                          ? "Transcribed"
+                          : monitoringConsent
+                            ? "Ready"
+                            : "Consent required"}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Saved separately from your typed answer so neither overwrites the other.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {isRecording ? (
+                  <button
+                    type="button"
+                    onClick={() => stopAudioRecording(false)}
+                    className="btn-danger text-xs"
+                  >
+                    <Square size={12} />
+                    <span>Stop & Transcribe ({formatTimer(recordingSeconds)} / 05:00)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startAudioRecording}
+                    disabled={!monitoringConsent || uploadingAudio}
+                    className="btn-secondary text-xs"
+                  >
+                    {uploadingAudio ? (
+                      <Loader2 size={13} className="animate-spin text-indigo-600" />
+                    ) : (
+                      <Mic size={13} className={monitoringConsent ? "text-indigo-600" : ""} />
+                    )}
+                    <span>
+                      {uploadingAudio
+                        ? "Processing Audio..."
+                        : currentTranscript
+                          ? "Re-record Spoken Answer"
+                          : "Record Spoken Answer"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {isRecording && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
+                <Radio size={14} className="animate-pulse text-red-600 flex-shrink-0" />
+                <span>
+                  Microphone recording active ({formatTimer(recordingSeconds)}). Speak clearly; max
+                  5 minutes / 15 MB per answer.
+                </span>
+              </div>
+            )}
+
+            {audioStatusMsg && !audioErrorMsg && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
+                <CheckCircle2 size={14} className="text-emerald-600 flex-shrink-0" />
+                <span>{audioStatusMsg}</span>
+              </div>
+            )}
+
+            {audioErrorMsg && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                <AlertCircle size={14} className="text-amber-600 flex-shrink-0" />
+                <span>{audioErrorMsg}</span>
+              </div>
+            )}
+
+            {currentTranscript ? (
+              <div
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+                data-testid="transcript-preview-box"
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-500">
+                  <span className="font-semibold text-slate-700">Transcribed Speech</span>
+                  <div className="flex items-center gap-2">
+                    {currentResp.audio_duration_seconds > 0 && (
+                      <span>{currentResp.audio_duration_seconds}s recorded</span>
+                    )}
+                    {currentAudioMeta?.filler_analysis && (
+                      <span>• {currentAudioMeta.filler_analysis.total_fillers} filler(s)</span>
+                    )}
+                    {currentAudioMeta?.speaking_pace?.wpm && (
+                      <span>• {currentAudioMeta.speaking_pace.wpm} WPM</span>
+                    )}
+                  </div>
+                </div>
+                <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+                  {currentTranscript}
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  Pronunciation scoring: Unavailable with current speech service.
+                </p>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400 italic">
+                {monitoringConsent
+                  ? "No spoken recording for this question yet. Record above or rely on your typed response."
+                  : "Enable monitoring consent above to record spoken answers, or type your response in the editor."}
+              </p>
+            )}
           </div>
 
           {/* Navigation Controls */}
@@ -785,14 +1581,28 @@ export default function Interview() {
 
         {/* Right Col: Media & Progress summary */}
         <div className="space-y-5">
-          {/* Camera View Box */}
+          {/* Camera & Visual Telemetry Box */}
           <div className="panel p-4 bg-white border border-slate-200">
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Camera Feed (Hardware Check)
+                Camera & Presentation
               </span>
-              <Badge variant={cameraActive ? "green" : "slate"}>
-                {cameraActive ? "Live" : "Standby"}
+              <Badge
+                variant={
+                  visionStatus === "sampling" && monitoringConsent && cameraActive
+                    ? "green"
+                    : visionStatus === "failed"
+                      ? "amber"
+                      : "slate"
+                }
+              >
+                {visionStatus === "sampling" && monitoringConsent && cameraActive
+                  ? "Sampling active"
+                  : monitoringStatus === "revoked"
+                    ? "Stopped"
+                    : cameraActive && monitoringConsent
+                      ? "Live"
+                      : "Unavailable"}
               </Badge>
             </div>
 
@@ -802,33 +1612,66 @@ export default function Interview() {
                 autoPlay
                 playsInline
                 muted
-                className={`w-full h-full object-cover ${cameraActive ? "block" : "hidden"}`}
+                className={`w-full h-full object-cover ${cameraActive && monitoringConsent ? "block" : "hidden"
+                  }`}
               />
-              {!cameraActive && (
+              {(!cameraActive || !monitoringConsent) && (
                 <div className="text-center text-slate-500 p-2">
                   <VideoOff size={24} className="mx-auto mb-1 opacity-50" />
-                  <span className="text-[10px] block">Camera not enabled</span>
+                  <span className="text-[10px] block">
+                    {monitoringConsent ? "Camera paused" : "Monitoring not active"}
+                  </span>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            {deviceError && (
+              <p className="text-[11px] text-amber-700 mb-2 leading-relaxed">{deviceError}</p>
+            )}
+            {visionErrorMsg && monitoringConsent && (
+              <p className="text-[11px] text-amber-700 mb-2 leading-relaxed">{visionErrorMsg}</p>
+            )}
+
+            <div className="flex items-center gap-2 mb-3">
               <button
                 type="button"
                 onClick={toggleCamera}
+                disabled={!monitoringConsent}
                 className="btn-secondary text-xs flex-1 justify-center py-1.5"
               >
                 {cameraActive ? <Video size={12} /> : <VideoOff size={12} />}
-                <span>{cameraActive ? "Mute Cam" : "Enable Cam"}</span>
+                <span>{cameraActive ? "Pause Cam" : "Enable Cam"}</span>
               </button>
               <button
                 type="button"
                 onClick={toggleMic}
+                disabled={!monitoringConsent}
                 className="btn-secondary text-xs flex-1 justify-center py-1.5"
               >
                 {micActive ? <Mic size={12} /> : <MicOff size={12} />}
                 <span>{micActive ? "Mute Mic" : "Enable Mic"}</span>
               </button>
+            </div>
+
+            <div
+              className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1.5 text-[11px]"
+              data-testid="vision-status-box"
+            >
+              <div className="flex items-center justify-between text-slate-600">
+                <span className="flex items-center gap-1">
+                  <Eye size={12} className="text-slate-400" />
+                  <span>Frame Check</span>
+                </span>
+                <span className="font-semibold text-slate-800">
+                  {lastFrameLabel || (monitoringConsent && cameraActive ? "Warming up..." : "Unavailable")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-slate-500">
+                <span>Valid Observations</span>
+                <span>
+                  {validVisionFrames} / {totalVisionFrames}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -928,17 +1771,17 @@ export default function Interview() {
             <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1 border border-slate-200 rounded-lg p-2.5 bg-slate-50/50">
               {activeSession.questions?.map((q, idx) => {
                 const resp = activeSession.responses?.[idx];
-                const ans = (resp?.answer || "").trim();
-                const isAnswered = Boolean(ans);
+                const typedAns = (resp?.answer || "").trim();
+                const spokenAns = (resp?.audio_transcript || "").trim();
+                const isAnswered = Boolean(typedAns || spokenAns);
 
                 return (
                   <div
                     key={q.id || idx}
-                    className={`p-3 rounded-lg border text-xs transition-all ${
-                      isAnswered
-                        ? "bg-white border-slate-200"
-                        : "bg-amber-50/50 border-amber-200"
-                    }`}
+                    className={`p-3 rounded-lg border text-xs transition-all ${isAnswered
+                      ? "bg-white border-slate-200"
+                      : "bg-amber-50/50 border-amber-200"
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -952,7 +1795,13 @@ export default function Interview() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge variant={isAnswered ? "green" : "amber"}>
-                          {isAnswered ? "Answered" : "Unanswered"}
+                          {typedAns && spokenAns
+                            ? "Typed + Spoken"
+                            : spokenAns
+                              ? "Spoken"
+                              : typedAns
+                                ? "Typed"
+                                : "Unanswered"}
                         </Badge>
                         <button
                           type="button"
@@ -974,8 +1823,19 @@ export default function Interview() {
                     </p>
 
                     {isAnswered ? (
-                      <div className="bg-slate-50 p-2 rounded text-[11px] text-slate-600 border border-slate-100 line-clamp-3 whitespace-pre-wrap">
-                        {ans}
+                      <div className="space-y-1.5">
+                        {typedAns && (
+                          <div className="bg-slate-50 p-2 rounded text-[11px] text-slate-600 border border-slate-100 line-clamp-3 whitespace-pre-wrap">
+                            <span className="font-semibold text-slate-700">Typed: </span>
+                            {typedAns}
+                          </div>
+                        )}
+                        {spokenAns && (
+                          <div className="bg-indigo-50/40 p-2 rounded text-[11px] text-slate-600 border border-indigo-100 line-clamp-3 whitespace-pre-wrap">
+                            <span className="font-semibold text-indigo-900">Spoken transcript: </span>
+                            {spokenAns}
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="text-[11px] text-amber-700 italic flex items-center gap-1">

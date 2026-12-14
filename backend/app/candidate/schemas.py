@@ -65,8 +65,51 @@ class InterviewRead(BaseModel):
     evaluation: dict[str, Any] | None = None
     evaluation_status: str = "pending"
     evaluated_at: datetime | None = None
+    monitoring_consent: bool = False
+    consent_granted_at: datetime | None = None
+    consent_revoked_at: datetime | None = None
+    monitoring_status: str = "not_started"
+    speech_metrics: dict[str, Any] | None = None
+    vision_metrics: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime | None = None
+
+
+class MonitoringConsentRequest(BaseModel):
+    consented: bool
+
+
+class MonitoringConsentResponse(BaseModel):
+    interview_id: uuid.UUID
+    monitoring_consent: bool
+    consent_granted_at: datetime | None = None
+    consent_revoked_at: datetime | None = None
+    monitoring_status: str
+
+
+class AudioTranscriptionResponse(BaseModel):
+    interview_id: uuid.UUID
+    question_index: int
+    transcription_status: str
+    audio_transcript: str | None = None
+    audio_duration_seconds: int = 0
+    filler_analysis: dict[str, Any] | None = None
+    communication_metrics: dict[str, Any] | None = None
+    pronunciation_status: str = "unavailable"
+    message: str | None = None
+    speech_metrics: dict[str, Any] | None = None
+
+
+class VideoFrameAnalyzeResponse(BaseModel):
+    interview_id: uuid.UUID
+    monitoring_status: str
+    frame_status: str
+    face_detected: bool
+    face_count: int
+    lighting_status: str
+    eye_contact_in_frame: bool | None = None
+    observable_expression: str | None = None
+    vision_metrics: dict[str, Any] | None = None
 
 
 class InterviewEvaluateResponse(BaseModel):

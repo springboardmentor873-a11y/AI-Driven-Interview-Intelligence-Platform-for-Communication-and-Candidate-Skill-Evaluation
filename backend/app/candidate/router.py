@@ -5,22 +5,33 @@ from pathlib import Path
 from typing import Annotated, Any
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.gemini import GeminiService
 from app.auth.dependencies import AuthContext, get_auth_context
-from app.candidate import document_service, parser_service, repository
+from app.candidate import (
+    document_service,
+    parser_service,
+    repository,
+    scoring_engine,
+    speech_service,
+    vision_service,
+)
 from app.candidate.schemas import (
+    AudioTranscriptionResponse,
     CandidateStats,
     InterviewAnswerRequest,
     InterviewCreateRequest,
     InterviewGenerateRequest,
     InterviewRead,
     InterviewSubmitRequest,
+    MonitoringConsentRequest,
+    MonitoringConsentResponse,
     ResumeRead,
     ResumeUploadRequest,
+    VideoFrameAnalyzeResponse,
 )
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
@@ -358,6 +369,204 @@ async def save_answer(
 
 
 @router.post(
+    "/interviews/{interview_id}/consent",
+    response_model=MonitoringConsentResponse,
+    summary="Grant or revoke audio and video monitoring consent for an interview session",
+)
+async def update_monitoring_consent(
+    interview_id: uuid.UUID,
+    body: MonitoringConsentRequest,
+    auth: Auth,
+    db: DB,
+) -> MonitoringConsentResponse:
+    existing = await repository.get_interview(db, interview_id, auth.user.id)
+    if not existing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found"
+        )
+    if existing.status == "completed" and body.consented:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot enable monitoring on a completed interview session.",
+        )
+
+    session = await repository.update_monitoring_consent(
+        db,
+        interview_id=interview_id,
+        user_id=auth.user.id,
+        consented=body.consented,
+    )
+    assert session is not None  # noqa: S101
+    return MonitoringConsentResponse(
+        interview_id=session.id,
+        monitoring_consent=session.monitoring_consent,
+        consent_granted_at=session.consent_granted_at,
+        consent_revoked_at=session.consent_revoked_at,
+        monitoring_status=session.monitoring_status,
+    )
+
+
+@router.post(
+    "/interviews/{interview_id}/audio",
+    response_model=AudioTranscriptionResponse,
+    summary="Upload and transcribe recorded question audio without overwriting typed answers",
+)
+async def upload_question_audio(
+    interview_id: uuid.UUID,
+    auth: Auth,
+    db: DB,
+    settings: AppSettings,
+    question_index: Annotated[int, Form(ge=0, le=50)],
+    duration_seconds: Annotated[int, Form(ge=0)] = 0,
+    file: UploadFile = File(...),
+) -> AudioTranscriptionResponse:
+    session = await repository.get_interview(db, interview_id, auth.user.id)
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found"
+        )
+    if session.status == "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Interview session is already completed.",
+        )
+    if not session.monitoring_consent:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Explicit monitoring consent is required before uploading interview audio.",
+        )
+
+    questions = session.questions or []
+    if question_index >= len(questions):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Question index is out of range for this interview session.",
+        )
+
+    try:
+        audio_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to read uploaded audio: {exc}",
+        ) from exc
+
+    q_text = questions[question_index].get("question_text", "")
+    gemini = _get_gemini_service(settings)
+
+    try:
+        q_result = await speech_service.process_question_audio(
+            gemini=gemini,
+            audio_bytes=audio_bytes,
+            content_type=file.content_type,
+            duration_seconds=duration_seconds,
+            question_text=q_text,
+            job_role=session.job_role,
+            max_size_mb=settings.max_audio_file_size_mb,
+            max_duration_seconds=settings.max_audio_duration_seconds,
+        )
+    except ValueError as val_err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_err)
+        ) from val_err
+
+    aggregated = speech_service.aggregate_session_speech_metrics(
+        session.speech_metrics, question_index, q_result
+    )
+    await repository.save_question_audio_analysis(
+        db,
+        interview_id=interview_id,
+        user_id=auth.user.id,
+        question_index=question_index,
+        question_result=q_result,
+        aggregated_speech_metrics=aggregated,
+    )
+
+    return AudioTranscriptionResponse(
+        interview_id=session.id,
+        question_index=question_index,
+        transcription_status=q_result["transcription_status"],
+        audio_transcript=q_result.get("audio_transcript"),
+        audio_duration_seconds=q_result.get("audio_duration_seconds", 0),
+        filler_analysis=q_result.get("filler_analysis"),
+        communication_metrics=q_result.get("communication_analysis"),
+        pronunciation_status="unavailable",
+        message=q_result.get("error_message"),
+        speech_metrics=aggregated,
+    )
+
+
+@router.post(
+    "/interviews/{interview_id}/video-frames",
+    response_model=VideoFrameAnalyzeResponse,
+    summary="Analyze sampled webcam frame in memory for eye contact and facial engagement",
+)
+async def analyze_interview_video_frame(
+    interview_id: uuid.UUID,
+    auth: Auth,
+    db: DB,
+    settings: AppSettings,
+    file: UploadFile = File(...),
+) -> VideoFrameAnalyzeResponse:
+    session = await repository.get_interview(db, interview_id, auth.user.id)
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found"
+        )
+    if session.status == "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Interview session is already completed.",
+        )
+    if not session.monitoring_consent:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Explicit monitoring consent is required before analyzing webcam frames.",
+        )
+
+    try:
+        frame_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to read uploaded frame: {exc}",
+        ) from exc
+
+    try:
+        frame_res = await vision_service.analyze_video_frame(
+            frame_bytes,
+            model_path=settings.face_landmarker_model_path,
+            max_size_mb=settings.max_video_frame_size_mb,
+        )
+    except ValueError as val_err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_err)
+        ) from val_err
+
+    aggregated_vision = vision_service.aggregate_session_vision_metrics(
+        session.vision_metrics, frame_res
+    )
+    await repository.save_video_frame_metrics(
+        db,
+        interview_id=interview_id,
+        user_id=auth.user.id,
+        aggregated_vision_metrics=aggregated_vision,
+    )
+
+    return VideoFrameAnalyzeResponse(
+        interview_id=session.id,
+        monitoring_status=session.monitoring_status,
+        frame_status=frame_res["frame_status"],
+        face_detected=frame_res["face_detected"],
+        face_count=frame_res["face_count"],
+        lighting_status=frame_res["lighting_status"],
+        eye_contact_in_frame=frame_res.get("eye_contact_in_frame"),
+        observable_expression=frame_res.get("observable_expression"),
+        vision_metrics=aggregated_vision,
+    )
+
+
+@router.post(
     "/interviews/{interview_id}/submit",
     response_model=InterviewRead,
     summary="Submit and complete interview session with AI evaluation",
@@ -379,16 +588,28 @@ async def submit_interview(
     resume = await repository.get_latest_resume(db, auth.user.id)
     resume_context = resume.parsed_data if resume and resume.parsed_data else None
 
+    questions = session.questions or []
+    canonical_responses = scoring_engine.build_canonical_responses(
+        questions, session.responses or []
+    )
+
     # Perform evaluation using Gemini AI or structured heuristic engine
     gemini = _get_gemini_service(settings)
     try:
-        evaluation = await gemini.evaluate_interview_answers(
+        base_evaluation = await gemini.evaluate_interview_answers(
             job_role=session.job_role,
             category=session.category,
             difficulty=session.difficulty,
-            questions=session.questions or [],
-            responses=session.responses or [],
+            questions=questions,
+            responses=canonical_responses,
             resume_context=resume_context,
+        )
+        evaluation = scoring_engine.compute_weighted_assessment(
+            questions=questions,
+            canonical_responses=canonical_responses,
+            base_evaluation=base_evaluation,
+            speech_metrics=session.speech_metrics,
+            vision_metrics=session.vision_metrics,
         )
         score = evaluation.get("overall_score")
         eval_status = "completed"
@@ -435,14 +656,26 @@ async def evaluate_interview(
     resume = await repository.get_latest_resume(db, auth.user.id)
     resume_context = resume.parsed_data if resume and resume.parsed_data else None
 
+    questions = session.questions or []
+    canonical_responses = scoring_engine.build_canonical_responses(
+        questions, session.responses or []
+    )
+
     gemini = _get_gemini_service(settings)
-    evaluation = await gemini.evaluate_interview_answers(
+    base_evaluation = await gemini.evaluate_interview_answers(
         job_role=session.job_role,
         category=session.category,
         difficulty=session.difficulty,
-        questions=session.questions or [],
-        responses=session.responses or [],
+        questions=questions,
+        responses=canonical_responses,
         resume_context=resume_context,
+    )
+    evaluation = scoring_engine.compute_weighted_assessment(
+        questions=questions,
+        canonical_responses=canonical_responses,
+        base_evaluation=base_evaluation,
+        speech_metrics=session.speech_metrics,
+        vision_metrics=session.vision_metrics,
     )
     score = evaluation.get("overall_score")
 

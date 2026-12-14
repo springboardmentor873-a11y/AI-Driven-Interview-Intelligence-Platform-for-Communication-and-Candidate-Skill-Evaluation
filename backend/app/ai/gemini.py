@@ -1,8 +1,10 @@
 """Google Gemini AI integration for resume analysis and interview question generation."""
 
+import asyncio
 import json
 import logging
 import os
+import re
 import uuid
 from typing import Any
 
@@ -824,3 +826,321 @@ Respond strictly with valid JSON using this exact schema:
             })
 
         return result
+
+    async def transcribe_audio(
+        self,
+        audio_bytes: bytes,
+        mime_type: str,
+        context_question: str = "",
+        timeout_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        """Transcribe spoken interview audio using Gemini multimodal input without blocking the loop."""
+        if not audio_bytes:
+            return {
+                "transcript": None,
+                "has_speech": False,
+                "status": "empty_audio",
+                "ai_provider": "none",
+                "model_used": None,
+                "error_message": "Audio recording is empty.",
+            }
+
+        if not self.is_configured:
+            return {
+                "transcript": None,
+                "has_speech": False,
+                "status": "unavailable",
+                "ai_provider": "unavailable",
+                "model_used": None,
+                "error_message": "Speech-to-text service is not configured.",
+            }
+
+        timeout_s = timeout_seconds or self.settings.gemini_audio_timeout_seconds
+        prompt = (
+            "Transcribe the candidate's spoken interview response verbatim. "
+            "Preserve natural spoken hesitation fillers (such as um, uh, like, you know, "
+            "actually, basically, I mean) exactly as spoken without paraphrasing or cleaning "
+            "them up. Do NOT invent speech if the audio is silent or unintelligible.\n"
+            f"Interview question context: {context_question[:300]}\n"
+            'Respond strictly with valid JSON: {"transcript": "...", "has_speech": true}'
+        )
+
+        audio_part = types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
+        candidate_models = [self.model_name, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+        def _invoke(model_id: str):
+            assert self._client is not None  # noqa: S101
+            return self._client.models.generate_content(
+                model=model_id,
+                contents=[prompt, audio_part],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.0,
+                ),
+            )
+
+        try:
+            response = None
+            last_exc: Exception | None = None
+            used_model = self.model_name
+
+            for m_name in dict.fromkeys(candidate_models):
+                try:
+                    response = await asyncio.wait_for(
+                        asyncio.to_thread(_invoke, m_name),
+                        timeout=timeout_s,
+                    )
+                    used_model = m_name
+                    break
+                except Exception as m_err:
+                    last_exc = m_err
+                    logger.warning(
+                        "Gemini audio transcription attempt failed on model %s", m_name
+                    )
+
+            if response is None:
+                raise last_exc or RuntimeError("All candidate Gemini models failed")
+
+            raw_text = (response.text or "{}").strip()
+            parsed = json.loads(raw_text)
+            transcript = (parsed.get("transcript") or "").strip()
+            has_speech = bool(parsed.get("has_speech", bool(transcript)) and transcript)
+
+            if not has_speech:
+                return {
+                    "transcript": "",
+                    "has_speech": False,
+                    "status": "empty_speech",
+                    "ai_provider": "google_gemini",
+                    "model_used": used_model,
+                    "error_message": "No intelligible speech detected in the recording.",
+                }
+
+            return {
+                "transcript": transcript,
+                "has_speech": True,
+                "status": "completed",
+                "ai_provider": "google_gemini",
+                "model_used": used_model,
+                "error_message": None,
+            }
+        except TimeoutError:
+            logger.error("Gemini audio transcription timed out after %ss", timeout_s)
+            return {
+                "transcript": None,
+                "has_speech": False,
+                "status": "failed",
+                "ai_provider": "google_gemini",
+                "model_used": self.model_name,
+                "error_message": "Audio transcription timed out. Please retry or type your answer.",
+            }
+        except Exception:
+            logger.error("Gemini audio transcription failed")
+            return {
+                "transcript": None,
+                "has_speech": False,
+                "status": "failed",
+                "ai_provider": "google_gemini",
+                "model_used": self.model_name,
+                "error_message": "Could not transcribe audio recording. Please retry or type your answer.",
+            }
+
+    async def analyze_communication(
+        self,
+        text: str,
+        question_text: str = "",
+        job_role: str = "Software Engineer",
+        has_audio: bool = False,
+        timeout_seconds: int | None = None,
+    ) -> dict[str, Any]:
+        """Evaluate clarity, grammar, completeness, and professional tone of a response."""
+        clean_text = (text or "").strip()
+        if not clean_text:
+            return {
+                "clarity_score": None,
+                "grammar_score": None,
+                "completeness_score": None,
+                "professional_tone_score": None,
+                "grammar_observations": [],
+                "strengths": [],
+                "weaknesses": [],
+                "status": "unavailable",
+                "ai_provider": "none",
+            }
+
+        if not self.is_configured:
+            return self._heuristic_analyze_communication(
+                clean_text, question_text, has_audio=has_audio, status="unconfigured"
+            )
+
+        timeout_s = timeout_seconds or self.settings.gemini_audio_timeout_seconds
+        source_label = "spoken transcript" if has_audio else "written interview response"
+        prompt = f"""You are a technical interview communication coach evaluating a {source_label}
+for the role of '{job_role}'.
+
+QUESTION:
+{question_text[:400]}
+
+CANDIDATE RESPONSE:
+{clean_text[:3000]}
+
+Assess ONLY observable communication qualities in the text provided:
+1. clarity_score (0-100): sentence clarity, logical structure, and conciseness.
+2. grammar_score (0-100): grammatical accuracy and phrasing precision.
+3. completeness_score (0-100): how directly and thoroughly the response addresses the prompt.
+4. professional_tone_score (0-100): constructive, workplace-appropriate, and professional phrasing.
+5. grammar_observations: 1-3 brief specific observations (or empty list if clean).
+6. strengths: 1-3 communication strengths grounded in the actual text.
+7. weaknesses: 1-3 communication improvement opportunities grounded in the actual text.
+
+Respond strictly with valid JSON matching:
+{{
+  "clarity_score": 80,
+  "grammar_score": 85,
+  "completeness_score": 75,
+  "professional_tone_score": 85,
+  "grammar_observations": ["..."],
+  "strengths": ["..."],
+  "weaknesses": ["..."]
+}}
+"""
+
+        candidate_models = [self.model_name, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+        def _invoke(model_id: str):
+            assert self._client is not None  # noqa: S101
+            return self._client.models.generate_content(
+                model=model_id,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.2,
+                ),
+            )
+
+        try:
+            response = None
+            last_exc: Exception | None = None
+            used_model = self.model_name
+            for m_name in dict.fromkeys(candidate_models):
+                try:
+                    response = await asyncio.wait_for(
+                        asyncio.to_thread(_invoke, m_name),
+                        timeout=timeout_s,
+                    )
+                    used_model = m_name
+                    break
+                except Exception as m_err:
+                    last_exc = m_err
+                    logger.warning("Gemini communication analysis failed on model %s", m_name)
+
+            if response is None:
+                raise last_exc or RuntimeError("All candidate Gemini models failed")
+
+            data = json.loads(response.text or "{}")
+            return {
+                "clarity_score": max(0, min(100, int(data.get("clarity_score", 70)))),
+                "grammar_score": max(0, min(100, int(data.get("grammar_score", 75)))),
+                "completeness_score": max(0, min(100, int(data.get("completeness_score", 70)))),
+                "professional_tone_score": max(
+                    0, min(100, int(data.get("professional_tone_score", 80)))
+                ),
+                "grammar_observations": list(data.get("grammar_observations") or [])[:4],
+                "strengths": list(data.get("strengths") or [])[:4],
+                "weaknesses": list(data.get("weaknesses") or [])[:4],
+                "status": "completed",
+                "ai_provider": "google_gemini",
+                "model_used": used_model,
+            }
+        except Exception:
+            logger.error("Gemini communication analysis failed; using heuristic fallback")
+            return self._heuristic_analyze_communication(
+                clean_text, question_text, has_audio=has_audio, status="fallback_error"
+            )
+
+    def _heuristic_analyze_communication(
+        self,
+        text: str,
+        question_text: str = "",
+        *,
+        has_audio: bool = False,
+        status: str = "unconfigured",
+    ) -> dict[str, Any]:
+        """Deterministic linguistic metrics fallback when Gemini is unconfigured or offline."""
+        words = re.findall(r"\b[\w']+\b", text)
+        word_count = len(words)
+        sentences = [s.strip() for s in re.split(r"[.!?]+", text) if s.strip()]
+        sentence_count = max(len(sentences), 1)
+        avg_sentence_len = word_count / sentence_count
+
+        # Clarity from reasonable sentence length & structure cues
+        clarity = 68
+        if 8 <= avg_sentence_len <= 24:
+            clarity += 12
+        elif avg_sentence_len > 35:
+            clarity -= 10
+        if any(marker in text.lower() for marker in ("first", "second", "because", "therefore", "for example")):
+            clarity += 8
+        if word_count < 12:
+            clarity -= 15
+        clarity = max(25, min(95, clarity))
+
+        # Grammar baseline from capitalization, punctuation, and repetition
+        grammar = 74
+        if not sentences[0][0].isupper():
+            grammar -= 6
+        if text[-1] not in ".!?":
+            grammar -= 4
+        if word_count >= 15 and sentence_count >= 2:
+            grammar += 8
+        grammar = max(30, min(95, grammar))
+
+        # Completeness relative to question keywords & substance
+        q_tokens = {
+            w.lower()
+            for w in re.findall(r"\b[a-zA-Z]{4,}\b", question_text)
+            if w.lower() not in {"what", "when", "where", "which", "would", "could", "explain", "describe", "about"}
+        }
+        t_tokens = {w.lower() for w in words}
+        overlap = len(q_tokens & t_tokens) / max(len(q_tokens), 1) if q_tokens else 0.5
+        completeness = 45 + min(30, int(word_count * 0.45)) + int(overlap * 20)
+        completeness = max(20, min(95, completeness))
+
+        # Professional tone heuristic
+        casual_slang = ("gonna", "wanna", "kinda", "sorta", "yeah", "stuff", "things")
+        slang_hits = sum(1 for s in casual_slang if re.search(rf"\b{s}\b", text.lower()))
+        prof_tone = max(45, min(94, 84 - slang_hits * 6 + (4 if word_count >= 20 else 0)))
+
+        strengths = []
+        weaknesses = []
+        grammar_obs = []
+
+        if clarity >= 75:
+            strengths.append("Response maintains clear sentence pacing and readable structure.")
+        else:
+            weaknesses.append("Break long or brief thoughts into structured, concise sentences.")
+
+        if completeness >= 75:
+            strengths.append("Directly addresses core aspects of the interview prompt.")
+        else:
+            weaknesses.append("Expand with specific implementation details or concrete examples.")
+
+        if slang_hits > 0 and has_audio:
+            weaknesses.append("Reduce informal phrasing in spoken answers for stronger executive delivery.")
+            grammar_obs.append("Detected informal conversational contractions in transcript.")
+
+        if not grammar_obs:
+            grammar_obs.append("Sentence mechanics and phrasing appear generally consistent.")
+
+        return {
+            "clarity_score": clarity,
+            "grammar_score": grammar,
+            "completeness_score": completeness,
+            "professional_tone_score": prof_tone,
+            "grammar_observations": grammar_obs,
+            "strengths": strengths or ["Communicated relevant points for the question."],
+            "weaknesses": weaknesses or ["Add structured examples (context, action, result) to strengthen delivery."],
+            "status": status,
+            "ai_provider": "rule_based_fallback",
+            "model_used": "rule_based_fallback",
+        }

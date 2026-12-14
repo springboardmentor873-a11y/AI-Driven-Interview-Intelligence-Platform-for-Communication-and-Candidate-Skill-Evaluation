@@ -20,6 +20,20 @@ export function formatStatus(status) {
     uploaded_pending_parsing: "Analyzing document",
     parsed: "Ready",
     failed_ocr_required: "Text scan needed",
+    not_started: "Not started",
+    active: "Active",
+    revoked: "Stopped",
+    empty_audio: "Empty recording",
+    empty_speech: "No speech detected",
+    unavailable: "Unavailable",
+    valid: "Face detected",
+    valid_basic_detection: "Face detected",
+    face_not_detected: "No face detected",
+    multiple_faces: "Multiple faces detected",
+    camera_obstructed: "Camera obstructed",
+    poor_lighting_dark: "Low light detected",
+    poor_lighting_overexposed: "Bright glare detected",
+    insufficient_observations: "Collecting observations",
   };
   return (
     map[normalized] ||
