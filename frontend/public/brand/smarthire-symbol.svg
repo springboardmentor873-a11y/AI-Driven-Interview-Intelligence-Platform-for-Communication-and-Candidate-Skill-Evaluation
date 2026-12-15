@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="shGrad" x1="18" y1="112" x2="112" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="48%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="shHead" x1="56" y1="36" x2="72" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <circle cx="66" cy="44" r="9" fill="url(#shHead)"/>
+  <path d="M22 110 C22 92, 54 88, 72 80 C84 74, 84 62, 68 57 L66 76 L60 70 L64 56 C40 52, 24 44, 24 30 C24 14, 52 10, 86 10 L82 3 L108 16 L84 31 L87 23 C58 23, 44 27, 44 33 C44 40, 62 43, 82 49 C104 56, 108 74, 92 88 C74 102, 42 104, 22 110 Z" fill="url(#shGrad)"/>
+</svg>

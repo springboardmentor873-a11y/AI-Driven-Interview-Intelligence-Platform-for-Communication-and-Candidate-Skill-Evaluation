@@ -1,0 +1,4 @@
+# Lightweight Milestone 3 CPU-friendly AI dependencies (no TensorFlow/DeepFace)
+faster-whisper>=1.0
+opencv-python-headless>=4.9
+mediapipe>=0.10

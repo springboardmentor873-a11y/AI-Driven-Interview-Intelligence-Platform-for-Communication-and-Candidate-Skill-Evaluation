@@ -1,27 +1,11 @@
-# Secrets
 .env
-.env.*
-!.env.example
-
-# Python
+backend/.env
+*.db
+*.db.bak
+media/
 __pycache__/
-*.py[cod]
-.venv/
 .pytest_cache/
-
-# Frontend
+.venv/
 node_modules/
-dist/
-
-# IDE and logs
-.vscode/
-.idea/
-*.log
-# SmartHire AI database backups and uploaded files
-*.dump
-backend/uploads/
-
-# Temporary backup/reference files
-backend/app/api/resume_backup.py
-frontend/App-css.txt
-frontend/auth-js.txt
+frontend/test-results/
+frontend/playwright-report/
