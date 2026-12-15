@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="65%" stop-color="#FFFDF5"/>
+      <stop offset="100%" stop-color="#F3F0FF"/>
+    </linearGradient>
+    <linearGradient id="shGrad" x1="18" y1="112" x2="112" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="48%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="shHead" x1="56" y1="36" x2="72" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#172033" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="2" y="2" width="1196" height="416" rx="28" fill="url(#bgGrad)" stroke="#172033" stroke-opacity="0.12" stroke-width="2"/>
+
+  <!-- Subtle Career Studio geometric accents -->
+  <circle cx="1110" cy="70" r="90" fill="#C4B5FD" fill-opacity="0.22"/>
+  <circle cx="1040" cy="360" r="110" fill="#FBE477" fill-opacity="0.26"/>
+  <circle cx="620" cy="40" r="46" fill="#FF9275" fill-opacity="0.14"/>
+
+  <!-- Left Brand & Copy Column -->
+  <!-- SmartHire AI Symbol (scaled 0.42 at 56,48) -->
+  <g transform="translate(56, 48) scale(0.42)">
+    <circle cx="66" cy="44" r="9" fill="url(#shHead)"/>
+    <path d="M22 110 C22 92, 54 88, 72 80 C84 74, 84 62, 68 57 L66 76 L60 70 L64 56 C40 52, 24 44, 24 30 C24 14, 52 10, 86 10 L82 3 L108 16 L84 31 L87 23 C58 23, 44 27, 44 33 C44 40, 62 43, 82 49 C104 56, 108 74, 92 88 C74 102, 42 104, 22 110 Z" fill="url(#shGrad)"/>
+  </g>
+  <text x="120" y="83" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="28" font-weight="800" fill="#172033">SmartHire <tspan fill="#3454D1">AI</tspan></text>
+
+  <!-- Studio pill -->
+  <rect x="58" y="114" width="248" height="28" rx="14" fill="#FBE477"/>
+  <text x="74" y="132" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#172033" letter-spacing="0.4">CAREER STUDIO • MILESTONES 1–4</text>
+
+  <!-- Hero Headline -->
+  <text x="58" y="192" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="44" font-weight="800" fill="#172033" letter-spacing="-0.8">Prepare smarter.</text>
+  <text x="58" y="242" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="44" font-weight="800" fill="#3454D1" letter-spacing="-0.8">Interview better.</text>
+
+  <text x="58" y="284" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15.5" font-weight="500" fill="#172033" fill-opacity="0.74">
+    Local-first AI interview intelligence for resume parsing, adaptive voice practice,
+  </text>
+  <text x="58" y="306" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="15.5" font-weight="500" fill="#172033" fill-opacity="0.74">
+    19-point rubric evaluation, and role-based Candidate, Recruiter &amp; Admin workspaces.
+  </text>
+
+  <!-- Feature Badges -->
+  <g transform="translate(58, 336)">
+    <rect x="0" y="0" width="142" height="34" rx="10" fill="#3454D1"/>
+    <text x="18" y="22" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Ollama + Qwen 2.5</text>
+
+    <rect x="154" y="0" width="136" height="34" rx="10" fill="#FFFFFF" stroke="#172033" stroke-opacity="0.14"/>
+    <text x="172" y="22" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#172033">Faster-Whisper</text>
+
+    <rect x="302" y="0" width="152" height="34" rx="10" fill="#FFFFFF" stroke="#172033" stroke-opacity="0.14"/>
+    <text x="320" y="22" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#172033">19-Point Rubric</text>
+  </g>
+
+  <!-- Right Product Showcase Card -->
+  <g transform="translate(690, 44)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="454" height="332" rx="22" fill="#FFFFFF" stroke="#172033" stroke-opacity="0.12"/>
+
+    <!-- Card Header -->
+    <text x="26" y="38" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#3454D1" letter-spacing="0.8">EVALUATION INTELLIGENCE</text>
+    <rect x="336" y="20" width="94" height="24" rx="12" fill="#FBE477"/>
+    <text x="353" y="36" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="11" font-weight="700" fill="#172033">Rubric v1.0</text>
+
+    <!-- Score Row -->
+    <text x="26" y="88" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="42" font-weight="800" fill="#172033">84.2</text>
+    <text x="122" y="88" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16" font-weight="600" fill="#172033" fill-opacity="0.5">/ 100</text>
+    <rect x="180" y="64" width="76" height="28" rx="8" fill="#EEF2FF"/>
+    <text x="197" y="83" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#3454D1">Good</text>
+
+    <!-- Category Bars -->
+    <g transform="translate(26, 118)">
+      <text x="0" y="14" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#172033">Communication (30%)</text>
+      <text x="372" y="14" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#3454D1">86</text>
+      <rect x="0" y="22" width="400" height="8" rx="4" fill="#F1F5F9"/>
+      <rect x="0" y="22" width="344" height="8" rx="4" fill="#3454D1"/>
+
+      <text x="0" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#172033">Technical Relevance (30%)</text>
+      <text x="372" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#3454D1">88</text>
+      <rect x="0" y="62" width="400" height="8" rx="4" fill="#F1F5F9"/>
+      <rect x="0" y="62" width="352" height="8" rx="4" fill="#3454D1"/>
+
+      <text x="0" y="94" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#172033">Confidence Indicators (25%)</text>
+      <text x="372" y="94" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#172033">78</text>
+      <rect x="0" y="102" width="400" height="8" rx="4" fill="#F1F5F9"/>
+      <rect x="0" y="102" width="312" height="8" rx="4" fill="#C4B5FD"/>
+
+      <text x="0" y="134" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#172033">Professionalism (15%)</text>
+      <text x="372" y="134" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="700" fill="#172033">85</text>
+      <rect x="0" y="142" width="400" height="8" rx="4" fill="#F1F5F9"/>
+      <rect x="0" y="142" width="340" height="8" rx="4" fill="#FBE477"/>
+    </g>
+
+    <!-- Bottom Pill Strip -->
+    <rect x="26" y="284" width="402" height="30" rx="10" fill="#FFF8D6" stroke="#172033" stroke-opacity="0.08"/>
+    <text x="40" y="303" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="11.5" font-weight="600" fill="#172033">
+      Practice decision-support • Consent-gated • PDF &amp; CSV ready
+    </text>
+  </g>
+</svg>
