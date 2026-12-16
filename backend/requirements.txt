@@ -1,5 +1,6 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30
+gunicorn>=22
 SQLAlchemy>=2.0
 alembic>=1.13
 psycopg2-binary>=2.9
@@ -7,6 +8,20 @@ pydantic>=2.7
 pydantic-settings>=2.3
 PyJWT>=2.8
 bcrypt>=4.1
+python-multipart>=0.0.9
 email-validator>=2.1
+pypdf>=4.2
+python-docx>=1.1
 httpx>=0.27
+reportlab>=4.2
+boto3>=1.34
 sentry-sdk>=2.0
+# Speech pipeline. All optional at runtime: each step falls back (local Whisper > hosted Whisper > browser
+# transcript; Silero VAD > energy VAD; parselmouth prosody > skipped) and logs which provider ran.
+numpy>=1.26
+av>=12
+faster-whisper>=1.0
+onnxruntime>=1.17
+praat-parselmouth>=0.4.3
+# silero-vad is installed separately with --no-deps (see Dockerfile); its package carries the ONNX model and
+# would otherwise pull in torch (about 800 MB) which this app does not use.

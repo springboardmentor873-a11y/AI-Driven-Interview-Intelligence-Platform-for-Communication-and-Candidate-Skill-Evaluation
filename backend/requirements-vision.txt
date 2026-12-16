@@ -1,0 +1,4 @@
+# Optional DeepFace recording analysis (FEATURE_DEEPFACE=true). Adds about 1.5 GB. Information only, never scored.
+deepface>=0.0.93
+tensorflow-cpu>=2.16
+opencv-python-headless>=4.9

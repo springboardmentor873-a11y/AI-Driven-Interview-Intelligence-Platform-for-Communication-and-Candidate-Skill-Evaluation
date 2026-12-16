@@ -1,0 +1,99 @@
+/*
+  SmartHire design tokens: "Paper". The only file that defines colour, type, depth and motion.
+
+  One warm paper base for the whole product, and one colour per zone so people always know where they are:
+    candidate (practice, interview, own reports)  marigold
+    recruiter (candidates, reports, calibration)  ink blue
+    admin     (users, scoring, activity)          graphite with a signal green
+  Zones switch by data-zone on the page root; every component reads the same variable names.
+  Type: Newsreader (serif) for headings, scores and quoted answers; Public Sans for everything you operate.
+  Depth: no cards. Space, rules and type separate content. Big numbers carry a flat printed shadow;
+  primary buttons a hard offset shadow. Trays and menus are the only things that float.
+*/
+:root {
+  --font-ui: 'Public Sans Variable', 'Public Sans', ui-sans-serif, 'Segoe UI', sans-serif;
+  --font-display: 'Newsreader Variable', 'Newsreader', Georgia, serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, monospace;
+  --font-hash: var(--font-mono);
+
+  --bg: 246 243 236;          /* #F6F3EC paper */
+  --surface: 255 255 255;     /* inputs, trays, menus */
+  --sunken: 238 233 222;      /* wells, table heads */
+  --raised: 236 230 218;      /* hover, selected */
+  --ink: 28 27 25;            /* #1C1B19 */
+  --muted: 92 87 78;          /* #5C574E: 6.6:1 on paper */
+  --faint: 104 99 89;         /* #686359: 5.2:1 on paper, 4.6:1 on wells */
+  --line: 216 209 195;        /* thin rules */
+  --line-strong: 28 27 25;    /* the black rule that opens a section */
+  --hairline: rgb(216 209 195);
+  --hairline-strong: rgb(28 27 25);
+
+  /* zone colours: candidate by default */
+  --accent: 233 162 59;       /* #E9A23B marigold: fills, rings, buttons */
+  --accent-ink: 28 27 25;     /* text on the accent */
+  --accent-soft: 247 223 181; /* highlights, selected rows */
+  --accent-2: 217 119 74;     /* second shadow layer, terracotta */
+  --clay: 233 162 59;
+  --clay-ink: 122 74 14;      /* accent-coloured text: 6.9:1 on paper */
+  --clay-soft: 247 223 181;
+  --art-1: 247 223 181; --art-2: 216 227 211; --art-3: 217 119 74; --art-4: 31 58 95;
+  --ramp-1: 168 138 92; --ramp-2: 196 124 32; --ramp-3: 158 96 10; --ramp-4: 116 70 8; --ramp-5: 70 42 6; /* every step 3:1 or more on paper */
+
+  --record: 192 42 36;        /* live capture only */
+  --good: 47 107 63;          /* #2F6B3F */
+  --danger: 160 40 32;
+  --danger-soft: 248 225 219;
+  --warning: 138 82 6;
+  --warning-soft: 250 235 204;
+
+  --band: 28 27 25; --band-ink: 246 243 236; --band-muted: 207 200 186; --band-line: 64 60 54; --paper-line: 216 209 195;
+  --tile: 28 27 25; --tile-ink: 246 243 236;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-float: 6px 6px 0 rgb(var(--ink));
+  --shadow-primary: 4px 4px 0 rgb(var(--ink));
+  --focus-ring: 0 0 0 2px rgb(var(--bg)), 0 0 0 4px rgb(var(--ink));
+  --ring-field: 0 0 0 3px rgb(var(--accent) / 0.35);
+  --glow-live: 0 0 0 3px rgb(var(--accent)), 0 0 56px rgb(var(--accent) / 0.45);
+  --glow-rec: 0 0 0 3px rgb(var(--record)), 0 0 56px rgb(var(--record) / 0.35);
+
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-land: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light;
+}
+
+[data-zone='recruiter'] {
+  --bg: 243 244 246;
+  --sunken: 232 236 242; --raised: 226 232 240;
+  --line: 214 219 227;
+  --accent: 31 58 95; --accent-ink: 255 255 255; --accent-soft: 220 230 243; --accent-2: 233 162 59;
+  --clay: 31 58 95; --clay-ink: 31 58 95; --clay-soft: 220 230 243;
+  --art-1: 220 230 243; --art-2: 46 85 133; --art-3: 233 162 59; --art-4: 217 119 74;
+  --ramp-1: 124 144 172; --ramp-2: 88 114 150; --ramp-3: 58 88 128; --ramp-4: 38 66 104; --ramp-5: 20 40 70;
+  --muted: 82 90 102; --faint: 92 100 112;
+}
+
+[data-zone='admin'] {
+  --bg: 240 239 236;
+  --sunken: 228 227 223; --raised: 222 221 216;
+  --line: 208 206 200;
+  --accent: 52 57 64; --accent-ink: 255 255 255; --accent-soft: 221 236 227; --accent-2: 46 125 91;
+  --clay: 46 125 91; --clay-ink: 30 98 70; --clay-soft: 221 236 227;
+  --art-1: 221 236 227; --art-2: 52 57 64; --art-3: 46 125 91; --art-4: 233 162 59;
+  --ramp-1: 130 150 140; --ramp-2: 88 130 110; --ramp-3: 56 112 86; --ramp-4: 38 92 68; --ramp-5: 22 66 48;
+  --muted: 84 86 90; --faint: 96 98 102;
+}
+
+[data-surface='candidate'] { --text-body: 0.9375rem; --leading-body: 1.6; --row: 3rem; }
+[data-surface='recruiter'] { --text-body: 0.875rem; --leading-body: 1.5; --row: 2.75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}

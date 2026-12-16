@@ -1,0 +1,50 @@
+import asyncio, sys
+from playwright.async_api import async_playwright
+BASE = "http://127.0.0.1:8000"; OUT = "/tmp/qa"; scheme = sys.argv[1]
+errors = []
+async def login(pg, email, pw):
+    await pg.goto(BASE + "/login"); await pg.wait_for_load_state("networkidle")
+    await pg.fill("input[type=email]", email); await pg.fill("input[type=password]", pw)
+    await pg.get_by_role("button", name="Sign in", exact=True).click(); await pg.wait_for_timeout(1500)
+async def shot(pg, path, name, full=True):
+    await pg.goto(BASE + path); await pg.wait_for_load_state("networkidle"); await pg.wait_for_timeout(900)
+    await pg.screenshot(path=f"{OUT}/{scheme}-{name}.png", full_page=full)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--no-proxy-server"])
+        ctx = await b.new_context(viewport={"width": 1440, "height": 900}, color_scheme=scheme, permissions=["camera", "microphone"])
+        pg = await ctx.new_page()
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        await shot(pg, "/login", "01-login", False)
+        await login(pg, "candidate@smarthire.ai", "Candidate@123")
+        await shot(pg, "/dashboard", "02-dashboard")
+        await shot(pg, "/history", "03-history")
+        await shot(pg, "/interviews/new", "04-new")
+        await pg.fill("#n", "2"); await pg.click("text=Continue to camera check"); await pg.wait_for_url("**/interview/*", timeout=20000); await pg.wait_for_timeout(5000)
+        await pg.screenshot(path=f"{OUT}/{scheme}-05-preflight.png", full_page=True)
+        await pg.click("button:has-text('Continue')"); await pg.wait_for_timeout(600)
+        await pg.click("text=I agree, continue"); await pg.wait_for_timeout(600)
+        await pg.click("button:has-text('Begin')"); await pg.wait_for_timeout(1500)
+        await pg.get_by_role("button", name="Start answer").click(); await pg.wait_for_timeout(3000)
+        await pg.screenshot(path=f"{OUT}/{scheme}-06-recording.png", full_page=True)
+        await pg.evaluate("localStorage.clear(); sessionStorage.clear()"); await ctx.clear_cookies()
+        await login(pg, "recruiter@smarthire.ai", "Recruiter@123")
+        await shot(pg, "/recruiter", "07-candidates")
+        await shot(pg, "/interviews/1/report", "08-report")
+        await pg.locator("#question-detail").scroll_into_view_if_needed()
+        await pg.locator("#question-detail li > button").nth(10).click(); await pg.wait_for_timeout(400)
+        await pg.locator("#question-detail").screenshot(path=f"{OUT}/{scheme}-09-receipt.png")
+        await shot(pg, "/recruiter/calibration", "10-calibration")
+        await shot(pg, "/recruiter/review", "11-review")
+        await pg.evaluate("localStorage.clear(); sessionStorage.clear()"); await ctx.clear_cookies()
+        await login(pg, "admin@smarthire.ai", "Admin@123")
+        await shot(pg, "/admin", "12-admin")
+        await shot(pg, "/admin/activity", "13-activity")
+        await pg.click("text=Verify records"); await pg.wait_for_timeout(1200)
+        await pg.screenshot(path=f"{OUT}/{scheme}-13b-verified.png")
+        r = await pg.evaluate("fetch('/api/interviews/1/report',{headers:{Authorization:'Bearer '+localStorage.getItem('token')}}).then(r=>r.json()).then(j=>j.verification)")
+        print("verification", r)
+        if r and r.get("code"):
+            await shot(pg, "/verify/" + r["code"], "14-verify")
+        await b.close()
+asyncio.run(main()); print("ERRORS", errors)

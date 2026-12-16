@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { api, tokenStore } from './api'
+import { api } from './api'
+import { clearFetchCache } from './components/ui'
 
 const AuthCtx = createContext(null)
 
@@ -10,15 +11,17 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     api.get('/api/auth/config').then((r) => setConfig(r.data)).catch(() => {})
-    if (!tokenStore.get()) { setLoading(false); return }
-    api.get('/api/auth/me').then((r) => setUser(r.data)).catch(() => tokenStore.clear()).finally(() => setLoading(false))
+    api.get('/api/auth/me').then((r) => setUser(r.data)).catch(() => setUser(null)).finally(() => setLoading(false))
   }, [])
 
-  const accept = useCallback((data) => { tokenStore.set(data.access_token); setUser(data.user); return data.user }, [])
+  const accept = useCallback((data) => { clearFetchCache(); setUser(data.user); return data.user }, [])
   const login = useCallback(async (email, password) => accept((await api.post('/api/auth/login', { email, password })).data), [accept])
   const register = useCallback(async (payload) => accept((await api.post('/api/auth/register', payload)).data), [accept])
   const google = useCallback(async (credential, consent = false) => accept((await api.post('/api/auth/google', { credential, consent })).data), [accept])
-  const logout = useCallback(() => { tokenStore.clear(); setUser(null) }, [])
+  const logout = useCallback(() => {
+    api.post('/api/auth/logout').catch(() => {})
+    clearFetchCache(); setUser(null)
+  }, [])
 
   return (
     <AuthCtx.Provider value={{ user, setUser, loading, config, login, register, google, logout, accept }}>

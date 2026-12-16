@@ -3,17 +3,30 @@ import secrets
 from datetime import timedelta
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
+from .. import providers
 from ..config import settings
 from ..database import get_db
-from ..models import PasswordResetToken, User, utcnow
+from ..models import InterviewSession, Notification, PasswordResetToken, Resume, User, utcnow
 from ..ratelimit import limit
-from ..security import create_access_token, get_current_user, hash_password, password_problem, verify_password
-from ..serializers import user_out
-from ..services.notify import audit, send_email
+from ..security import (
+    clear_session_cookie,
+    create_access_token,
+    get_current_user,
+    hash_password,
+    password_problem,
+    set_session_cookie,
+    verify_password,
+)
+from ..serializers import iso, resume_out, session_out, user_out
+from ..services import storage
+from ..services.llm import llm
+from ..services.notify import audit, notify, send_email
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 auth_limit = Depends(limit("rate_limit_auth"))
@@ -55,9 +68,18 @@ class ResetIn(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
-def _token_response(user: User) -> dict:
-    return {"access_token": create_access_token(user), "token_type": "bearer", "user": user_out(user),
-            "expires_in": settings.access_token_minutes * 60}
+class DeleteIn(BaseModel):
+    password: str = ""
+    confirm_email: str = ""
+
+
+def _token_response(user: User) -> JSONResponse:
+    """Signed-in response: sets the httpOnly session cookie for browsers and returns the token for API clients."""
+    token = create_access_token(user)
+    res = JSONResponse({"access_token": token, "token_type": "bearer", "user": jsonable_encoder(user_out(user)),
+                        "expires_in": settings.access_token_minutes * 60})
+    set_session_cookie(res, token)
+    return res
 
 
 def _hash(token: str) -> str:
@@ -66,12 +88,14 @@ def _hash(token: str) -> str:
 
 @router.get("/config")
 def public_config():
-    return {"google_client_id": settings.google_client_id,
-            "allow_recruiter_signup": settings.allow_recruiter_signup,
+    return {"google_client_id": settings.google_client_id, "ai_provider": llm.provider(),
+            "whisper": llm.whisper_available, "allow_recruiter_signup": settings.allow_recruiter_signup,
             "company_name": settings.company_name, "support_email": settings.support_email,
             "grievance_officer": settings.grievance_officer,
             "retention": {"audio_days": settings.retention_audio_days, "recording_days": settings.retention_recording_days},
-            "demo": settings.seed_demo and not settings.is_production}
+            "demo": settings.seed_demo and not settings.is_production,
+            "flags": settings.feature_flags, "providers": providers.status(),
+            "consent_version": settings.consent_version}
 
 
 @router.post("/register", dependencies=[auth_limit])
@@ -90,6 +114,8 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     audit(db, user.id, "register", role)
+    notify(db, user, f"Welcome to {settings.company_name}", "Upload your resume to get interview questions personalised to your profile.",
+           "info", "/resumes")
     return _token_response(user)
 
 
@@ -126,7 +152,7 @@ def google_login(body: GoogleIn, db: Session = Depends(get_db)):
         r = httpx.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": body.credential}, timeout=10)
         info = r.json()
     except Exception:
-        raise HTTPException(502, "Could not reach Google to verify sign-in")
+        raise HTTPException(502, "Could not reach Google to verify sign-in") from None
     if r.status_code != 200 or info.get("aud") != settings.google_client_id or info.get("email_verified") not in ("true", True):
         raise HTTPException(401, "Google sign-in could not be verified")
     email = info["email"].lower()
@@ -134,7 +160,7 @@ def google_login(body: GoogleIn, db: Session = Depends(get_db)):
     if not user:
         if not body.consent:
             raise HTTPException(400, "Please accept the privacy notice to create an account")
-        user = User(email=email, name=info.get("name") or email.split("@")[0], auth_provider="google", consent_at=utcnow())
+        user = User(email=email, name=info.get("name") or email.split("@")[0], auth_provider="google", consent_at=utcnow(), is_active=True, role="candidate")
         db.add(user)
     if not user.is_active:
         raise HTTPException(403, "This account has been disabled. Contact your administrator.")
@@ -169,6 +195,8 @@ def reset_password(body: ResetIn, db: Session = Depends(get_db)):
     if problem := password_problem(body.new_password):
         raise HTTPException(400, problem)
     user = db.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(400, "This reset link is invalid or has expired. Request a new one.")
     user.hashed_password = hash_password(body.new_password)
     user.token_version = (user.token_version or 0) + 1  # signs out every device
     user.failed_logins, user.locked_until = 0, None
@@ -203,9 +231,65 @@ def change_password(body: PasswordIn, user: User = Depends(get_current_user), db
     return _token_response(user)
 
 
+@router.post("/logout")
+def logout(response: Response):
+    """Ends this browser's session by clearing the cookie."""
+    clear_session_cookie(response)
+    return {"ok": True}
+
+
 @router.post("/logout-all")
-def logout_all(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def logout_all(response: Response, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     user.token_version = (user.token_version or 0) + 1
     db.commit()
     audit(db, user.id, "logout_all")
+    clear_session_cookie(response)
+    return {"ok": True}
+
+
+@router.get("/me/export")
+def export_my_data(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Right of access: everything the platform holds about this user, as JSON."""
+    sessions = db.query(InterviewSession).filter(InterviewSession.user_id == user.id).all()
+    resumes = db.query(Resume).filter(Resume.user_id == user.id).all()
+    notes = db.query(Notification).filter(Notification.user_id == user.id).all()
+    audit(db, user.id, "data_export")
+    return {
+        "exported_at": iso(utcnow()),
+        "account": {**user_out(user), "consent_at": iso(user.consent_at)},
+        "resumes": [resume_out(r, full=True) for r in resumes],
+        "interviews": [{**session_out(s, with_questions=True, reveal=True), "feedback": s.feedback, "breakdown": s.breakdown}
+                       for s in sessions],
+        "notifications": [{"title": n.title, "body": n.body, "created_at": iso(n.created_at)} for n in notes],
+    }
+
+
+def erase_user(db: Session, user: User) -> None:
+    for s in db.query(InterviewSession).filter(InterviewSession.user_id == user.id).all():
+        storage.delete(s.recording_path)
+    storage.delete_prefix(f"resumes/{user.id}/")
+    storage.delete_prefix(f"audio/{user.id}/")
+    storage.delete_prefix(f"recordings/{user.id}/")
+    from ..trust import tombstone_user
+
+    tombstone_user(db, user.id)
+    db.delete(user)
+    db.commit()
+
+
+@router.delete("/me")
+def delete_my_account(body: DeleteIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Right to erasure: removes the account, resumes, interviews, recordings and audio."""
+    if user.hashed_password:
+        if not verify_password(body.password, user.hashed_password):
+            raise HTTPException(400, "Password is incorrect")
+    elif body.confirm_email.strip().lower() != user.email:
+        raise HTTPException(400, "Type your email address to confirm")
+    if user.role == "admin" and db.query(User).filter(User.role == "admin", User.is_active.is_(True)).count() <= 1:
+        raise HTTPException(400, "You are the only admin. Make someone else an admin first.")
+    uid, email = user.id, user.email
+    erase_user(db, user)
+    audit(db, None, "data_erased", f"account {uid}, self-service")
+    send_email(email, f"Your {settings.company_name} account was deleted",
+               "Your account and all interview data have been permanently deleted.")
     return {"ok": True}

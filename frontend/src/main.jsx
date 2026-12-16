@@ -1,3 +1,6 @@
+import '@fontsource-variable/public-sans'
+import '@fontsource-variable/newsreader/opsz.css'
+import '@fontsource-variable/newsreader/opsz-italic.css'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -6,15 +9,10 @@ import { AuthProvider } from './auth'
 import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
 
-try {
-  const t = localStorage.getItem('theme')
-  if (t && t !== 'system') document.documentElement.setAttribute('data-theme', t)
-} catch { /* ignore */ }
-
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <BrowserRouter>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthProvider>
           <App />
         </AuthProvider>

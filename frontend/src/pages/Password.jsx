@@ -16,17 +16,14 @@ export function ForgotPassword() {
   }
   return (
     <Shell>
-      <div className="form-heading">
-        <span className="eyebrow">ACCOUNT HELP</span>
-        <h1>Reset your password.</h1>
-        <p>Enter your email and we’ll send you a reset link.</p>
-      </div>
+      <h1 className="text-3xl font-semibold">Reset your password</h1>
+      <p className="mt-1 text-muted">Enter your account email. We will send a link that works once and expires in 30 minutes.</p>
       {msg ? <div className="mt-6"><Alert kind="ok">{msg}</Alert><Link to="/login" className="link mt-4 inline-block">Back to sign in</Link></div> : (
-        <form onSubmit={submit} className="auth-form">
+        <form onSubmit={submit} className="mt-6 space-y-4">
           <div><label className="label" htmlFor="email">Email</label>
             <input id="email" type="email" required autoComplete="email" className="field" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <Alert>{err}</Alert>
-          <button className="btn-primary auth-submit" disabled={busy}>{busy ? 'Sending link…' : 'Send reset link'} {!busy && <span aria-hidden="true">→</span>}</button>
+          <button className="btn-primary w-full" disabled={busy}>{busy ? 'Sending link' : 'Send reset link'}</button>
           <Link to="/login" className="link block text-sm">Back to sign in</Link>
         </form>
       )}
@@ -53,20 +50,17 @@ export function ResetPassword() {
   }
   return (
     <Shell>
-      <div className="form-heading">
-        <span className="eyebrow">ACCOUNT HELP</span>
-        <h1>Choose a new password.</h1>
-        <p>You’ll be signed out on other devices.</p>
-      </div>
+      <h1 className="text-3xl font-semibold">Choose a new password</h1>
+      <p className="mt-1 text-muted">You will be signed out on every other device.</p>
       {!token ? <div className="mt-6"><Alert>This link is missing its token. Request a new reset email.</Alert><Link to="/forgot-password" className="link mt-4 inline-block">Request a new link</Link></div> : (
-        <form onSubmit={submit} className="auth-form">
+        <form onSubmit={submit} className="mt-6 space-y-4">
           <div><label className="label" htmlFor="pw">New password</label>
             <input id="pw" type="password" required minLength={8} autoComplete="new-password" className="field" value={pw} onChange={(e) => setPw(e.target.value)} />
             <p className="mt-1 text-xs text-muted">At least 8 characters with letters and numbers.</p></div>
           <div><label className="label" htmlFor="pw2">Repeat new password</label>
             <input id="pw2" type="password" required minLength={8} autoComplete="new-password" className="field" value={pw2} onChange={(e) => setPw2(e.target.value)} /></div>
           <Alert>{err}</Alert>
-          <button className="btn-primary auth-submit" disabled={busy}>{busy ? 'Saving…' : 'Save new password'} {!busy && <span aria-hidden="true">→</span>}</button>
+          <button className="btn-primary w-full" disabled={busy}>{busy ? 'Saving' : 'Save new password'}</button>
         </form>
       )}
     </Shell>

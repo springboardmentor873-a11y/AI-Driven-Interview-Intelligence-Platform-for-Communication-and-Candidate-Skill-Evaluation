@@ -49,6 +49,9 @@ def notify(db: Session, user: User, title: str, body: str = "", kind: str = "inf
     return n
 
 
-def audit(db: Session, user_id: int | None, action: str, detail: str = "") -> None:
-    db.add(AuditLog(user_id=user_id, action=action, detail=detail[:2000]))
-    db.commit()
+def audit(db: Session, user_id: int | None, action: str, detail: str = "", target_type: str | None = None,
+          target_id: int | None = None, candidate_id: int | None = None) -> None:
+    from ..trust import append_audit
+
+    append_audit(db, AuditLog(user_id=user_id, action=action, detail=detail[:2000], target_type=target_type,
+                              target_id=target_id, candidate_id=candidate_id))

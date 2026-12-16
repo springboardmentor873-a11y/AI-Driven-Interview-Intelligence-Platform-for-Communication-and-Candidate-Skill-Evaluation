@@ -1,0 +1,13 @@
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+frontend/public/mediapipe
+backend/static
+backend/uploads
+backend/*.db
+.env
+.git
+**/.mypy_cache
+**/.ruff_cache
+**/.signing-key

@@ -1,8 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -37,7 +37,7 @@ def password_problem(password: str) -> str | None:
 
 
 def create_access_token(user: User) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user.id),
         "role": user.role,
@@ -52,17 +52,41 @@ def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired, please log in again") from None
     except jwt.PyJWTError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid authentication token")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid authentication token") from None
+
+
+SESSION_COOKIE = "sh_session"
+CSRF_HEADER = "x-requested-with"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def set_session_cookie(response: Response, token: str) -> None:
+    """Browser sessions live in an httpOnly cookie that page scripts cannot read."""
+    response.set_cookie(SESSION_COOKIE, token, max_age=settings.access_token_minutes * 60, httponly=True,
+                        secure=settings.environment == "production" or settings.app_url.startswith("https"),
+                        samesite="lax", path="/")
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/")
 
 
 def get_current_user(
-    creds: HTTPAuthorizationCredentials | None = Depends(_bearer), db: Session = Depends(get_db)
+    request: Request, creds: HTTPAuthorizationCredentials | None = Depends(_bearer), db: Session = Depends(get_db)
 ) -> User:
-    if not creds:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
-    payload = decode_token(creds.credentials)
+    """Accepts a Bearer token (API clients) or the session cookie (browsers). Cookie-authenticated writes must
+    carry the X-Requested-With header: a cross-site form cannot set it, which blocks request forgery."""
+    if creds:
+        token = creds.credentials
+    else:
+        token = request.cookies.get(SESSION_COOKIE) or ""
+        if not token:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+        if request.method not in SAFE_METHODS and request.headers.get(CSRF_HEADER) != "SmartHire":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing request header")
+    payload = decode_token(token)
     user = db.get(User, int(payload["sub"]))
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account not found or disabled")

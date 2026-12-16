@@ -1,26 +1,24 @@
 import axios from 'axios'
 
-const TOKEN_KEY = 'smarthire_token'
+// The session lives in an httpOnly cookie set by the server, so no script on the page can read it.
+// Every request carries X-Requested-With: the server refuses cookie-authenticated writes without it,
+// which a cross-site form cannot add.
+export const CSRF_HEADERS = { 'X-Requested-With': 'SmartHire' }
 
-export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || '' })
-
-export const tokenStore = {
-  get: () => { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } },
-  set: (t) => { try { localStorage.setItem(TOKEN_KEY, t) } catch { /* private mode */ } },
-  clear: () => { try { localStorage.removeItem(TOKEN_KEY) } catch { /* ignore */ } },
-}
-
-api.interceptors.request.use((cfg) => {
-  const t = tokenStore.get()
-  if (t) cfg.headers.Authorization = `Bearer ${t}`
-  return cfg
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '',
+  withCredentials: true,
+  headers: CSRF_HEADERS,
 })
+
+// Clears tokens older builds kept in localStorage.
+try { localStorage.removeItem('smarthire_token') } catch { /* storage unavailable */ }
 
 api.interceptors.response.use(
   (r) => r,
   (err) => {
-    if (err.response?.status === 401 && !err.config.url.includes('/auth/login')) {
-      tokenStore.clear()
+    const url = err.config?.url || ''
+    if (err.response?.status === 401 && !url.includes('/auth/login') && !url.endsWith('/auth/me')) {
       if (!location.pathname.startsWith('/login')) location.assign('/login')
     }
     return Promise.reject(err)

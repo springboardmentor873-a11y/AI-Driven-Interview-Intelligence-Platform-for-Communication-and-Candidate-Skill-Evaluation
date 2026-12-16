@@ -3,19 +3,11 @@ import { useAuth } from '../auth'
 
 function Page({ title, children }) {
   return (
-    <main className="legal-page">
-      <div className="legal-inner">
-        <header className="legal-top">
-          <Link to="/" className="brand-lockup">
-            <span className="brand-mark">s</span>
-            <span>smarthire</span>
-          </Link>
-          <Link to="/" className="form-link">Back to SmartHire</Link>
-        </header>
-        <h1 className="legal-title">{title}</h1>
-        <div className="legal-body">{children}</div>
-      </div>
-    </main>
+    <div className="mx-auto max-w-[72ch] px-4 py-12">
+      <Link to="/" className="link text-sm">Back to SmartHire</Link>
+      <h1 className="mt-4 text-4xl font-semibold">{title}</h1>
+      <div className="mt-6 space-y-5 leading-relaxed [&_h2]:mt-8 [&_h2]:[&_h2]:text-xl [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc">{children}</div>
+    </div>
   )
 }
 
@@ -48,7 +40,7 @@ export function Privacy() {
       </ul>
       <h2>Your rights</h2>
       <p>From your Account page you can download all your data and permanently delete your account. You can also withdraw consent, correct your details, or raise a grievance by emailing {c.support_email}. Grievance officer: {c.grievance_officer}. We respond within 30 days.</p>
-      <p className="legal-note">Template notice. Have it reviewed by your legal counsel before public launch.</p>
+      <p className="text-sm text-muted">Template notice. Have it reviewed by your legal counsel before public launch.</p>
     </Page>
   )
 }
@@ -73,7 +65,7 @@ export function Terms() {
       <p>We may suspend accounts that misuse the service. You can delete your account at any time from the Account page.</p>
       <h2>Contact</h2>
       <p>{c.support_email}</p>
-      <p className="legal-note">Template terms. Have them reviewed by your legal counsel before public launch.</p>
+      <p className="text-sm text-muted">Template terms. Have them reviewed by your legal counsel before public launch.</p>
     </Page>
   )
 }
