@@ -1,1 +1,48 @@
-python-multipart==0.0.32
+
+# ==============================
+# SmartHire AI - Backend Dependencies
+# ==============================
+
+# FastAPI Backend
+fastapi>=0.115.0
+uvicorn[standard]>=0.34.0
+
+# Database - PostgreSQL + SQLAlchemy
+SQLAlchemy>=2.0.36
+psycopg2-binary>=2.9.10
+
+# Environment Variables
+python-dotenv>=1.0.1
+
+# Authentication and Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+bcrypt==4.0.1
+
+# Request Validation
+pydantic[email]>=2.10.0
+email-validator>=2.2.0
+python-multipart>=0.0.20
+
+# AI Integration - Google Gemini
+google-generativeai>=0.8.3
+
+# AI Integration - Groq
+groq>=0.13.0
+
+# Resume / PDF Processing
+PyPDF2>=3.0.1
+pdfplumber>=0.11.4
+
+# Video Processing and Computer Vision
+
+numpy>=2.0.0
+
+# HTTP Requests
+requests>=2.32.3
+httpx>=0.28.1
+
+# Date and Time Utilities
+python-dateutil>=2.9.0
+
+mediapipe==1.4.0
