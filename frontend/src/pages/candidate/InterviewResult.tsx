@@ -1076,7 +1076,7 @@ function InterviewResult() {
                   </p>
 
                   <p className="text-3xl font-bold text-teal-700">
-                    {Math.round(communicationAnalysis.communication_score)}/100
+                    {Math.round(communicationAnalysis.communication_score ?? 0)}/100
                   </p>
                 </div>
 

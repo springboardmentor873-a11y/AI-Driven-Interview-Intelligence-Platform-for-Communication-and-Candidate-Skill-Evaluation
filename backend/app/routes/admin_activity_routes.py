@@ -1,17 +1,17 @@
 
+
+
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, func
+from sqlalchemy import desc
 
 from app.database import get_db
 from app.models import (
     User,
     UserSession,
     InterviewSession,
-    Job,
-    Application,
 )
 from app.dependencies import require_roles
 
@@ -91,15 +91,9 @@ def get_activity_overview(
 
     total_interviews = db.query(InterviewSession).count()
 
-    total_jobs = db.query(Job).count()
-
-    total_applications = db.query(Application).count()
-
     return {
         "total_login_sessions": total_login_sessions,
-        "total_interviews": total_interviews,
-        "total_jobs": total_jobs,
-        "total_applications": total_applications
+        "total_interviews": total_interviews
     }
 
 
@@ -167,7 +161,10 @@ def get_recent_activities(
             User,
             User.id == InterviewSession.candidate_id
         )
-        .order_by(desc(InterviewSession.started_at))
+        .order_by(
+            desc(InterviewSession.started_at),
+            desc(InterviewSession.created_at)
+        )
         .limit(fetch_limit)
         .all()
     )
@@ -188,81 +185,7 @@ def get_recent_activities(
             "activity_time": row.started_at or row.created_at
         })
 
-    # JOB POSTING ACTIVITIES
-
-    job_records = (
-        db.query(
-            Job.id,
-            Job.recruiter_id,
-            Job.title,
-            Job.status,
-            Job.posted_at,
-            User.full_name,
-            User.email,
-            User.role
-        )
-        .join(
-            User,
-            User.id == Job.recruiter_id
-        )
-        .order_by(desc(Job.posted_at))
-        .limit(fetch_limit)
-        .all()
-    )
-
-    for row in job_records:
-        activities.append({
-            "activity_id": f"job-{row.id}",
-            "activity_type": "Job Posted",
-            "user_id": row.recruiter_id,
-            "full_name": row.full_name,
-            "email": row.email,
-            "role": row.role,
-            "details": row.title,
-            "status": row.status,
-            "activity_time": row.posted_at
-        })
-
-    # APPLICATION ACTIVITIES
-
-    application_records = (
-        db.query(
-            Application.id,
-            Application.candidate_id,
-            Application.status,
-            Application.applied_at,
-            Job.title,
-            User.full_name,
-            User.email,
-            User.role
-        )
-        .join(
-            User,
-            User.id == Application.candidate_id
-        )
-        .join(
-            Job,
-            Job.id == Application.job_id
-        )
-        .order_by(desc(Application.applied_at))
-        .limit(fetch_limit)
-        .all()
-    )
-
-    for row in application_records:
-        activities.append({
-            "activity_id": f"application-{row.id}",
-            "activity_type": "Application",
-            "user_id": row.candidate_id,
-            "full_name": row.full_name,
-            "email": row.email,
-            "role": row.role,
-            "details": row.title,
-            "status": row.status,
-            "activity_time": row.applied_at
-        })
-
-    # SORT ALL ACTIVITIES BY DATE
+    # SORT ACTIVITIES BY DATE
 
     def get_sort_time(activity):
         activity_time = activity["activity_time"]
@@ -283,8 +206,6 @@ def get_recent_activities(
     total_activities = (
         db.query(UserSession).count()
         + db.query(InterviewSession).count()
-        + db.query(Job).count()
-        + db.query(Application).count()
     )
 
     paginated_activities = activities[offset:offset + limit]

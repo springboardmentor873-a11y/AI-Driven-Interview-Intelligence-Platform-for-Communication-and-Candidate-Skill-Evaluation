@@ -1,4 +1,6 @@
 
+
+
 import API from "./auth";
 
 // --------------------------------------------------
@@ -28,7 +30,6 @@ export interface UserStats {
 
 export const getAllUsers = async (): Promise<AdminUser[]> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.get("/api/admin/users/", {
@@ -40,7 +41,6 @@ export const getAllUsers = async (): Promise<AdminUser[]> => {
 
 export const getUserStats = async (): Promise<UserStats> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.get("/api/admin/users/stats", {
@@ -56,7 +56,6 @@ export const searchUsers = async (
   is_active?: boolean
 ): Promise<AdminUser[]> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.get("/api/admin/users/search", {
@@ -76,7 +75,6 @@ export const updateUserStatus = async (
   is_active: boolean
 ): Promise<AdminUser> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.patch(
@@ -94,7 +92,6 @@ export const getUserById = async (
   userId: number
 ): Promise<AdminUser> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.get(`/api/admin/users/${userId}`, {
@@ -114,17 +111,10 @@ export interface RecruiterOverview {
   email: string;
   is_active: boolean;
   created_at: string;
-  total_jobs: number;
-  active_jobs: number;
-  total_applications: number;
-  pending_applications: number;
-  accepted_applications: number;
-  rejected_applications: number;
 }
 
 export const getRecruiterOverview = async (): Promise<RecruiterOverview[]> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.get("/api/admin/recruiters/overview", {
@@ -159,55 +149,37 @@ export const getLoginSessions = async (
   offset: number = 0
 ): Promise<LoginSessionResponse> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
-  const response = await API.get(
-    "/api/admin/activity/login-sessions",
-    {
-      params: { limit, offset },
-      headers: { Authorization: `Bearer ${token}` },
-    }
-  );
+  const response = await API.get("/api/admin/activity/login-sessions", {
+    params: { limit, offset },
+    headers: { Authorization: `Bearer ${token}` },
+  });
 
   return response.data;
 };
 
 // --------------------------------------------------
-// PLATFORM ACTIVITY OVERVIEW
+// PLATFORM ACTIVITY
 // --------------------------------------------------
 
 export interface ActivityOverview {
   total_login_sessions: number;
   total_interviews: number;
-  total_jobs: number;
-  total_applications: number;
 }
 
 export const getActivityOverview = async (): Promise<ActivityOverview> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
-  const response = await API.get(
-    "/api/admin/activity/overview",
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    }
-  );
+  const response = await API.get("/api/admin/activity/overview", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 
   return response.data;
 };
 
-// --------------------------------------------------
-// RECENT PLATFORM ACTIVITIES
-// --------------------------------------------------
-
-export type ActivityType =
-  | "Login"
-  | "Interview"
-  | "Job Posted"
-  | "Application";
+export type ActivityType = "Login" | "Interview";
 
 export interface RecentActivity {
   activity_id: string;
@@ -233,7 +205,6 @@ export const getRecentActivities = async (
   offset: number = 0
 ): Promise<RecentActivityResponse> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
   const response = await API.get(
@@ -263,20 +234,9 @@ export interface PlatformAnalyticsOverview {
   total_admins: number;
   active_users: number;
   inactive_users: number;
-  total_jobs: number;
-  total_applications: number;
   total_interviews: number;
   total_login_sessions: number;
   unexpired_sessions: number;
-}
-
-export interface JobAnalytics {
-  status_distribution: AnalyticsDistribution[];
-  employment_type_distribution: AnalyticsDistribution[];
-}
-
-export interface ApplicationAnalytics {
-  status_distribution: AnalyticsDistribution[];
 }
 
 export interface InterviewAnalytics {
@@ -288,8 +248,6 @@ export interface InterviewAnalytics {
 export interface PlatformTrend {
   date: string;
   users: number;
-  jobs: number;
-  applications: number;
   interviews: number;
 }
 
@@ -300,8 +258,6 @@ export interface PlatformAnalyticsResponse {
   };
   overview: PlatformAnalyticsOverview;
   user_distribution: AnalyticsDistribution[];
-  job_analytics: JobAnalytics;
-  application_analytics: ApplicationAnalytics;
   interview_analytics: InterviewAnalytics;
   platform_trends: PlatformTrend[];
 }
@@ -315,19 +271,15 @@ export const getPlatformAnalytics = async (
   endDate?: string
 ): Promise<PlatformAnalyticsResponse> => {
   const token = localStorage.getItem("access_token");
-
   if (!token) throw new Error("Please login first");
 
-  const response = await API.get(
-    "/api/admin/analytics/overview",
-    {
-      params: {
-        start_date: startDate || undefined,
-        end_date: endDate || undefined,
-      },
-      headers: { Authorization: `Bearer ${token}` },
-    }
-  );
+  const response = await API.get("/api/admin/analytics/overview", {
+    params: {
+      start_date: startDate || undefined,
+      end_date: endDate || undefined,
+    },
+    headers: { Authorization: `Bearer ${token}` },
+  });
 
   return response.data;
 };

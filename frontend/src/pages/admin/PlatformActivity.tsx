@@ -1,4 +1,6 @@
 
+
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -8,8 +10,6 @@ import {
   Loader2,
   Activity,
   LogIn,
-  BriefcaseBusiness,
-  FileText,
   Users,
   RotateCcw,
 } from "lucide-react";
@@ -42,7 +42,7 @@ const PlatformActivity = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch overview and activity records
+  // FETCH ACTIVITY
   const fetchActivity = useCallback(async () => {
     try {
       setLoading(true);
@@ -73,7 +73,7 @@ const PlatformActivity = () => {
     fetchActivity();
   }, [fetchActivity]);
 
-  // Search and filter activities instantly
+  // SEARCH AND FILTER
   const filteredActivities = useMemo(() => {
     const keyword = search.trim().toLowerCase();
 
@@ -99,7 +99,7 @@ const PlatformActivity = () => {
     });
   }, [activities, search, activityFilter, roleFilter]);
 
-  // Pagination
+  // PAGINATION
   const totalPages = Math.ceil(
     filteredActivities.length / ITEMS_PER_PAGE
   );
@@ -112,7 +112,6 @@ const PlatformActivity = () => {
     endIndex
   );
 
-  // Reset pagination when search or filters change
   const handleSearchChange = (value: string) => {
     setSearch(value);
     setCurrentPage(1);
@@ -135,6 +134,7 @@ const PlatformActivity = () => {
     setCurrentPage(1);
   };
 
+  // FORMAT DATE
   const formatDateTime = (date: string | null) => {
     if (!date) return "Not available";
 
@@ -154,28 +154,24 @@ const PlatformActivity = () => {
     });
   };
 
+  // ACTIVITY STYLE
   const getActivityStyle = (type: ActivityType) => {
     switch (type) {
       case "Login":
         return "bg-blue-50 text-blue-700";
       case "Interview":
         return "bg-purple-50 text-purple-700";
-      case "Job Posted":
-        return "bg-teal-50 text-teal-700";
-      case "Application":
-        return "bg-orange-50 text-orange-700";
       default:
         return "bg-slate-100 text-slate-700";
     }
   };
 
+  // STATUS STYLE
   const getStatusStyle = (status: string) => {
     const normalizedStatus = status.toLowerCase();
 
     if (
-      ["successful", "completed", "active", "accepted", "shortlisted"].includes(
-        normalizedStatus
-      )
+      ["successful", "completed", "active"].includes(normalizedStatus)
     ) {
       return "bg-green-50 text-green-700";
     }
@@ -185,9 +181,7 @@ const PlatformActivity = () => {
     }
 
     if (
-      ["closed", "rejected", "expired", "cancelled"].includes(
-        normalizedStatus
-      )
+      ["closed", "expired", "cancelled"].includes(normalizedStatus)
     ) {
       return "bg-red-50 text-red-700";
     }
@@ -195,6 +189,7 @@ const PlatformActivity = () => {
     return "bg-slate-100 text-slate-700";
   };
 
+  // OVERVIEW CARDS
   const stats = [
     {
       title: "Login Sessions",
@@ -208,20 +203,9 @@ const PlatformActivity = () => {
       icon: <Activity size={23} />,
       color: "bg-purple-50 text-purple-700",
     },
-    {
-      title: "Jobs Posted",
-      value: overview?.total_jobs ?? "--",
-      icon: <BriefcaseBusiness size={23} />,
-      color: "bg-teal-50 text-teal-700",
-    },
-    {
-      title: "Applications",
-      value: overview?.total_applications ?? "--",
-      icon: <FileText size={23} />,
-      color: "bg-orange-50 text-orange-700",
-    },
   ];
 
+  // LOADING
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
@@ -238,6 +222,7 @@ const PlatformActivity = () => {
     );
   }
 
+  // ERROR
   if (error) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] p-4 sm:p-8">
@@ -264,10 +249,10 @@ const PlatformActivity = () => {
     <div className="min-h-screen bg-[#F8FAFC] p-4 sm:p-6 md:p-8">
       <div className="mx-auto max-w-7xl">
 
-        {/* Header */}
+        {/* HEADER */}
         <div className="mb-8">
           <button
-            onClick={() => navigate("/admin")}
+            onClick={() => navigate("/admin/dashboard")}
             className="mb-4 flex items-center gap-2 text-sm text-gray-500 transition hover:text-teal-700"
           >
             <ArrowLeft size={17} />
@@ -285,7 +270,7 @@ const PlatformActivity = () => {
               </h1>
 
               <p className="mt-2 text-sm text-gray-500">
-                Monitor login sessions, interviews, jobs and applications.
+                Monitor login sessions and interview activities.
               </p>
             </div>
 
@@ -300,8 +285,8 @@ const PlatformActivity = () => {
           </div>
         </div>
 
-        {/* Statistics Cards */}
-        <div className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* STATISTICS */}
+        <div className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2">
           {stats.map((stat) => (
             <div
               key={stat.title}
@@ -323,7 +308,7 @@ const PlatformActivity = () => {
           ))}
         </div>
 
-        {/* Search and Filters */}
+        {/* SEARCH AND FILTERS */}
         <div className="mb-6 rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="mb-4">
             <h2 className="text-lg font-bold text-[#172554]">
@@ -336,7 +321,6 @@ const PlatformActivity = () => {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
 
-            {/* Search */}
             <div className="xl:col-span-2">
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Search Activities
@@ -358,7 +342,6 @@ const PlatformActivity = () => {
               </div>
             </div>
 
-            {/* Activity Type */}
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 Activity Type
@@ -374,12 +357,9 @@ const PlatformActivity = () => {
                 <option value="all">All Activities</option>
                 <option value="Login">Login</option>
                 <option value="Interview">Interview</option>
-                <option value="Job Posted">Job Posted</option>
-                <option value="Application">Application</option>
               </select>
             </div>
 
-            {/* User Role */}
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-700">
                 User Role
@@ -418,7 +398,7 @@ const PlatformActivity = () => {
           </div>
         </div>
 
-        {/* Activity Table */}
+        {/* ACTIVITY TABLE */}
         <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
 
           <div className="flex flex-col justify-between gap-2 border-b border-gray-100 p-5 sm:flex-row sm:items-center">
@@ -428,7 +408,7 @@ const PlatformActivity = () => {
               </h2>
 
               <p className="mt-1 text-sm text-gray-500">
-                All recorded activities across the platform.
+                Recorded login and interview activities.
               </p>
             </div>
 
@@ -523,7 +503,7 @@ const PlatformActivity = () => {
                 </table>
               </div>
 
-              {/* Pagination */}
+              {/* PAGINATION */}
               <div className="flex flex-col items-center justify-between gap-4 border-t border-gray-100 px-5 py-4 sm:flex-row">
                 <p className="text-sm text-gray-500">
                   Showing{" "}

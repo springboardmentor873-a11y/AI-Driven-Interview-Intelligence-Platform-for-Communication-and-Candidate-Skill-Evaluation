@@ -1,4 +1,6 @@
 
+
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -6,8 +8,6 @@ import {
   RefreshCw,
   Loader2,
   Users,
-  BriefcaseBusiness,
-  FileText,
   Video,
   UserCheck,
   CalendarDays,
@@ -72,7 +72,6 @@ const PlatformAnalytics = () => {
         setError("");
 
         const response = await getPlatformAnalytics(start, end);
-
         setAnalytics(response);
       } catch (err: unknown) {
         console.error("Unable to load platform analytics:", err);
@@ -147,30 +146,6 @@ const PlatformAnalytics = () => {
 
   const userDistribution = useMemo(
     () => normalizeDistribution(analytics?.user_distribution || []),
-    [analytics]
-  );
-
-  const jobStatusData = useMemo(
-    () =>
-      normalizeDistribution(
-        analytics?.job_analytics.status_distribution || []
-      ),
-    [analytics]
-  );
-
-  const employmentData = useMemo(
-    () =>
-      normalizeDistribution(
-        analytics?.job_analytics.employment_type_distribution || []
-      ),
-    [analytics]
-  );
-
-  const applicationStatusData = useMemo(
-    () =>
-      normalizeDistribution(
-        analytics?.application_analytics.status_distribution || []
-      ),
     [analytics]
   );
 
@@ -256,22 +231,8 @@ const PlatformAnalytics = () => {
       title: "Recruiters",
       value: overview?.total_recruiters,
       subtitle: "Registered recruiters",
-      icon: <BriefcaseBusiness size={23} />,
+      icon: <Users size={23} />,
       color: "bg-purple-50 text-purple-700",
-    },
-    {
-      title: "Total Jobs",
-      value: overview?.total_jobs,
-      subtitle: "Jobs posted",
-      icon: <BriefcaseBusiness size={23} />,
-      color: "bg-orange-50 text-orange-700",
-    },
-    {
-      title: "Applications",
-      value: overview?.total_applications,
-      subtitle: "Applications received",
-      icon: <FileText size={23} />,
-      color: "bg-pink-50 text-pink-700",
     },
     {
       title: "Interviews",
@@ -446,7 +407,7 @@ const PlatformAnalytics = () => {
               </h1>
 
               <p className="mt-2 text-sm text-gray-500">
-                Track platform growth, users, jobs, applications and interviews.
+                Track platform growth, registered users and interview performance.
               </p>
             </div>
 
@@ -482,7 +443,7 @@ const PlatformAnalytics = () => {
                 Analytics Date Range
               </h2>
               <p className="mt-1 text-xs text-gray-500">
-                Filter records by their creation, posting or application date.
+                Filter records by their creation or activity date.
               </p>
             </div>
           </div>
@@ -541,12 +502,15 @@ const PlatformAnalytics = () => {
           )}
 
           <p className="mt-4 text-xs text-gray-500">
-            Current range: <span className="font-semibold text-teal-700">{formatDateRange()}</span>
+            Current range:{" "}
+            <span className="font-semibold text-teal-700">
+              {formatDateRange()}
+            </span>
           </p>
         </div>
 
         {/* OVERVIEW CARDS */}
-        <div className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {stats.map((stat) => (
             <div
               key={stat.title}
@@ -623,7 +587,7 @@ const PlatformAnalytics = () => {
                 Platform Growth Trends
               </h2>
               <p className="text-xs text-gray-500">
-                Daily registrations, jobs, applications and interviews
+                Daily user registrations and interviews
               </p>
             </div>
           </div>
@@ -653,6 +617,7 @@ const PlatformAnalytics = () => {
                 />
                 <Tooltip />
                 <Legend />
+
                 <Line
                   type="monotone"
                   dataKey="users"
@@ -662,22 +627,7 @@ const PlatformAnalytics = () => {
                   dot={{ r: 3 }}
                   activeDot={{ r: 6 }}
                 />
-                <Line
-                  type="monotone"
-                  dataKey="jobs"
-                  name="Jobs"
-                  stroke="#3B82F6"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="applications"
-                  name="Applications"
-                  stroke="#F59E0B"
-                  strokeWidth={2}
-                  dot={{ r: 3 }}
-                />
+
                 <Line
                   type="monotone"
                   dataKey="interviews"
@@ -689,68 +639,6 @@ const PlatformAnalytics = () => {
               </LineChart>
             </ResponsiveContainer>
           )}
-        </div>
-
-        {/* JOB ANALYTICS */}
-        <div className="mb-8">
-          <div className="mb-4 flex items-center gap-2">
-            <BriefcaseBusiness size={21} className="text-teal-700" />
-            <div>
-              <h2 className="text-xl font-bold text-[#172554]">
-                Job Analytics
-              </h2>
-              <p className="text-sm text-gray-500">
-                Job status and employment type distribution
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-              <h3 className="font-bold text-[#172554]">
-                Job Status Distribution
-              </h3>
-              <p className="mt-1 text-xs text-gray-500">
-                Active, closed and other job statuses
-              </p>
-              {renderBarChart(jobStatusData)}
-            </div>
-
-            <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-              <h3 className="font-bold text-[#172554]">
-                Employment Type
-              </h3>
-              <p className="mt-1 text-xs text-gray-500">
-                Distribution by employment category
-              </p>
-              {renderPieChart(employmentData)}
-            </div>
-          </div>
-        </div>
-
-        {/* APPLICATION ANALYTICS */}
-        <div className="mb-8">
-          <div className="mb-4 flex items-center gap-2">
-            <FileText size={21} className="text-teal-700" />
-            <div>
-              <h2 className="text-xl font-bold text-[#172554]">
-                Application Analytics
-              </h2>
-              <p className="text-sm text-gray-500">
-                Understand the distribution of candidate applications
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-            <h3 className="font-bold text-[#172554]">
-              Application Status Distribution
-            </h3>
-            <p className="mt-1 text-xs text-gray-500">
-              Pending, shortlisted, accepted, rejected and other statuses
-            </p>
-            {renderPieChart(applicationStatusData)}
-          </div>
         </div>
 
         {/* INTERVIEW ANALYTICS */}

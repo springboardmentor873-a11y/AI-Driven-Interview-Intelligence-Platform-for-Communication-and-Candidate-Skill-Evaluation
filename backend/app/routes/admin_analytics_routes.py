@@ -1,4 +1,6 @@
 
+
+
 from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,8 +11,6 @@ from app.database import get_db
 from app.models import (
     User,
     UserSession,
-    Job,
-    Application,
     InterviewSession,
 )
 from app.dependencies import require_roles
@@ -103,7 +103,7 @@ def get_platform_analytics(
     admin: User = Depends(require_roles("admin"))
 ):
 
-    # Validate date range
+    # VALIDATE DATE RANGE
 
     if start_date and end_date and start_date > end_date:
         raise HTTPException(
@@ -135,11 +135,13 @@ def get_platform_analytics(
     }
 
     # --------------------------------------------------
-    # 1. OVERVIEW STATISTICS
+    # 1. USER STATISTICS
     # --------------------------------------------------
 
     total_users = apply_date_filter(
-        db.query(User).filter(User.role.in_(["candidate", "recruiter", "admin"])),
+        db.query(User).filter(
+            User.role.in_(["candidate", "recruiter", "admin"])
+        ),
         User.created_at,
         start_dt,
         end_dt
@@ -180,19 +182,9 @@ def get_platform_analytics(
         end_dt
     ).count()
 
-    total_jobs = apply_date_filter(
-        db.query(Job),
-        Job.posted_at,
-        start_dt,
-        end_dt
-    ).count()
-
-    total_applications = apply_date_filter(
-        db.query(Application),
-        Application.applied_at,
-        start_dt,
-        end_dt
-    ).count()
+    # --------------------------------------------------
+    # 2. INTERVIEW AND LOGIN STATISTICS
+    # --------------------------------------------------
 
     total_interviews = apply_date_filter(
         db.query(InterviewSession),
@@ -212,17 +204,17 @@ def get_platform_analytics(
 
     now = datetime.now(timezone.utc)
 
-    unexpired_sessions = (
-        apply_date_filter(
-            db.query(UserSession).filter(UserSession.expires_at > now),
-            UserSession.created_at,
-            start_dt,
-            end_dt
-        ).count()
-    )
+    unexpired_sessions = apply_date_filter(
+        db.query(UserSession).filter(
+            UserSession.expires_at > now
+        ),
+        UserSession.created_at,
+        start_dt,
+        end_dt
+    ).count()
 
     # --------------------------------------------------
-    # 2. USER DISTRIBUTION
+    # 3. USER DISTRIBUTION
     # --------------------------------------------------
 
     user_distribution = get_distribution(
@@ -234,39 +226,7 @@ def get_platform_analytics(
     )
 
     # --------------------------------------------------
-    # 3. JOB DISTRIBUTION
-    # --------------------------------------------------
-
-    job_status_distribution = get_distribution(
-        db,
-        Job,
-        Job.status,
-        Job.posted_at,
-        filters
-    )
-
-    employment_type_distribution = get_distribution(
-        db,
-        Job,
-        Job.employment_type,
-        Job.posted_at,
-        filters
-    )
-
-    # --------------------------------------------------
-    # 4. APPLICATION DISTRIBUTION
-    # --------------------------------------------------
-
-    application_status_distribution = get_distribution(
-        db,
-        Application,
-        Application.status,
-        Application.applied_at,
-        filters
-    )
-
-    # --------------------------------------------------
-    # 5. INTERVIEW DISTRIBUTION
+    # 4. INTERVIEW DISTRIBUTION
     # --------------------------------------------------
 
     interview_status_distribution = get_distribution(
@@ -294,45 +254,38 @@ def get_platform_analytics(
     )
 
     # --------------------------------------------------
-    # 6. DATE-WISE PLATFORM TRENDS
+    # 5. DATE-WISE PLATFORM TRENDS
     # --------------------------------------------------
 
     user_trend = get_grouped_counts(
-        db, User, User.created_at, filters
-    )
-
-    job_trend = get_grouped_counts(
-        db, Job, Job.posted_at, filters
-    )
-
-    application_trend = get_grouped_counts(
-        db, Application, Application.applied_at, filters
+        db,
+        User,
+        User.created_at,
+        filters
     )
 
     interview_trend = get_grouped_counts(
-        db, InterviewSession, InterviewSession.created_at, filters
+        db,
+        InterviewSession,
+        InterviewSession.created_at,
+        filters
     )
 
     all_dates = sorted(
-        set(user_trend)
-        | set(job_trend)
-        | set(application_trend)
-        | set(interview_trend)
+        set(user_trend) | set(interview_trend)
     )
 
     platform_trends = [
         {
             "date": activity_date,
             "users": user_trend.get(activity_date, 0),
-            "jobs": job_trend.get(activity_date, 0),
-            "applications": application_trend.get(activity_date, 0),
             "interviews": interview_trend.get(activity_date, 0)
         }
         for activity_date in all_dates
     ]
 
     # --------------------------------------------------
-    # 7. FINAL RESPONSE
+    # 6. FINAL RESPONSE
     # --------------------------------------------------
 
     return {
@@ -348,23 +301,12 @@ def get_platform_analytics(
             "total_admins": total_admins,
             "active_users": active_users,
             "inactive_users": inactive_users,
-            "total_jobs": total_jobs,
-            "total_applications": total_applications,
             "total_interviews": total_interviews,
             "total_login_sessions": total_login_sessions,
             "unexpired_sessions": unexpired_sessions
         },
 
         "user_distribution": user_distribution,
-
-        "job_analytics": {
-            "status_distribution": job_status_distribution,
-            "employment_type_distribution": employment_type_distribution
-        },
-
-        "application_analytics": {
-            "status_distribution": application_status_distribution
-        },
 
         "interview_analytics": {
             "status_distribution": interview_status_distribution,

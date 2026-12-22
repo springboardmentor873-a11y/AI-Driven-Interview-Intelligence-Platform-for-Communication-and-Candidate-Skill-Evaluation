@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 
 const RecruiterOverview = () => {
   const navigate = useNavigate();
+
   const [recruiters, setRecruiters] = useState<RecruiterData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -35,17 +36,12 @@ const RecruiterOverview = () => {
   }, []);
 
   const totalRecruiters = recruiters.length;
+
   const activeRecruiters = recruiters.filter(
-    (r) => r.is_active
+    (recruiter) => recruiter.is_active
   ).length;
-  const totalJobs = recruiters.reduce(
-    (sum, r) => sum + r.total_jobs,
-    0
-  );
-  const totalApplications = recruiters.reduce(
-    (sum, r) => sum + r.total_applications,
-    0
-  );
+
+  const inactiveRecruiters = totalRecruiters - activeRecruiters;
 
   const stats = [
     {
@@ -61,18 +57,28 @@ const RecruiterOverview = () => {
       color: "bg-green-50 text-green-700",
     },
     {
-      title: "Total Jobs Posted",
-      value: totalJobs,
-      icon: "💼",
-      color: "bg-purple-50 text-purple-700",
-    },
-    {
-      title: "Total Applications",
-      value: totalApplications,
-      icon: "📄",
+      title: "Inactive Recruiters",
+      value: inactiveRecruiters,
+      icon: "⏸",
       color: "bg-orange-50 text-orange-700",
     },
   ];
+
+  const formatDate = (date: string | null | undefined) => {
+    if (!date) return "Not available";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Not available";
+    }
+
+    return parsedDate.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
   if (loading) {
     return (
@@ -94,7 +100,9 @@ const RecruiterOverview = () => {
           <h2 className="font-semibold text-red-700">
             Unable to load recruiter data
           </h2>
+
           <p className="mt-2 text-sm text-red-600">{error}</p>
+
           <button
             onClick={() => window.location.reload()}
             className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
@@ -111,27 +119,28 @@ const RecruiterOverview = () => {
       <div className="mx-auto max-w-7xl">
         {/* Header */}
         <div className="mb-8">
+          <button
+            onClick={() => navigate("/admin")}
+            className="mb-5 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-100"
+          >
+            ← Back to Dashboard
+          </button>
 
-            <button
-  onClick={() => navigate("/admin")}
-  className="mb-5 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-100"
->
-  ← Back to Dashboard
-</button>
           <p className="text-sm font-medium text-teal-700">
             ADMIN / RECRUITERS
           </p>
+
           <h1 className="mt-2 text-2xl font-bold text-slate-800 sm:text-3xl">
             Recruiter Overview
           </h1>
+
           <p className="mt-2 text-sm text-slate-500">
-            Monitor recruiter activity, job postings and application
-            performance across the platform.
+            Monitor recruiter accounts and their registration details.
           </p>
         </div>
 
         {/* Statistics */}
-        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {stats.map((stat) => (
             <div
               key={stat.title}
@@ -141,12 +150,14 @@ const RecruiterOverview = () => {
                 <p className="text-sm font-medium text-slate-500">
                   {stat.title}
                 </p>
+
                 <span
                   className={`flex h-10 w-10 items-center justify-center rounded-lg text-lg ${stat.color}`}
                 >
                   {stat.icon}
                 </span>
               </div>
+
               <p className="mt-4 text-3xl font-bold text-slate-800">
                 {stat.value}
               </p>
@@ -154,14 +165,15 @@ const RecruiterOverview = () => {
           ))}
         </div>
 
-        {/* Recruiter Performance */}
+        {/* Recruiter List */}
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 px-5 py-5">
             <h2 className="text-lg font-semibold text-slate-800">
-              Recruiter Performance
+              Registered Recruiters
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
-              Recruiter-wise job and application statistics.
+              Recruiter account details and current account status.
             </p>
           </div>
 
@@ -173,17 +185,12 @@ const RecruiterOverview = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] text-left">
+              <table className="w-full min-w-[650px] text-left">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-5 py-4">Recruiter</th>
                     <th className="px-5 py-4">Account Status</th>
-                    <th className="px-5 py-4">Total Jobs</th>
-                    <th className="px-5 py-4">Active Jobs</th>
-                    <th className="px-5 py-4">Applications</th>
-                    <th className="px-5 py-4">Pending</th>
-                    <th className="px-5 py-4">Accepted</th>
-                    <th className="px-5 py-4">Rejected</th>
+                    <th className="px-5 py-4">Registration Date</th>
                   </tr>
                 </thead>
 
@@ -197,6 +204,7 @@ const RecruiterOverview = () => {
                         <p className="font-semibold text-slate-800">
                           {recruiter.full_name}
                         </p>
+
                         <p className="mt-1 text-xs text-slate-500">
                           {recruiter.email}
                         </p>
@@ -214,28 +222,8 @@ const RecruiterOverview = () => {
                         </span>
                       </td>
 
-                      <td className="px-5 py-4 font-medium text-slate-700">
-                        {recruiter.total_jobs}
-                      </td>
-
-                      <td className="px-5 py-4 font-medium text-teal-700">
-                        {recruiter.active_jobs}
-                      </td>
-
-                      <td className="px-5 py-4 font-medium text-slate-700">
-                        {recruiter.total_applications}
-                      </td>
-
-                      <td className="px-5 py-4 text-amber-600">
-                        {recruiter.pending_applications}
-                      </td>
-
-                      <td className="px-5 py-4 text-green-600">
-                        {recruiter.accepted_applications}
-                      </td>
-
-                      <td className="px-5 py-4 text-red-600">
-                        {recruiter.rejected_applications}
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {formatDate(recruiter.created_at)}
                       </td>
                     </tr>
                   ))}
@@ -246,7 +234,7 @@ const RecruiterOverview = () => {
         </div>
 
         <p className="mt-4 text-xs text-slate-400">
-          All statistics are fetched from the platform database.
+          Recruiter details are fetched from the platform database.
         </p>
       </div>
     </div>
