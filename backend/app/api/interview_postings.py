@@ -619,7 +619,63 @@ def save_attempt_answer(
         raise HTTPException(status_code=422, detail="answer_text must be a string")
 
     speech_metrics = payload.get("speech_metrics")
+    eye_tracking = payload.get("eye_tracking")
 
+    if eye_tracking is not None:
+        if not isinstance(eye_tracking, dict):
+            raise HTTPException(
+                status_code=422,
+                detail="eye_tracking must be an object",
+            )
+    
+        allowed_eye_fields = {
+            "total_samples",
+            "eye_contact_percentage",
+            "looking_left_percentage",
+            "looking_right_percentage",
+            "looking_up_percentage",
+            "looking_down_percentage",
+        }
+    
+        if set(eye_tracking) != allowed_eye_fields:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid eye-tracking fields",
+            )
+    
+        total_samples = eye_tracking["total_samples"]
+    
+        if (
+            not isinstance(total_samples, int)
+            or isinstance(total_samples, bool)
+            or total_samples <= 0
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid eye-tracking sample count",
+            )
+    
+        for field in allowed_eye_fields - {"total_samples"}:
+            value = eye_tracking[field]
+    
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not 0 <= value <= 100
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Invalid eye-tracking value: {field}",
+                )
+    
+        eye_tracking = {
+            "total_samples": total_samples,
+            **{
+                field: int(eye_tracking[field])
+                for field in allowed_eye_fields - {"total_samples"}
+            },
+        }
+    
     if speech_metrics is not None:
         if not isinstance(speech_metrics, dict):
             raise HTTPException(status_code=422, detail="speech_metrics must be an object")
@@ -727,6 +783,22 @@ def save_attempt_answer(
         .first()
     )
 
+    existing_metrics = (
+        answer.speech_metrics
+        if answer is not None and isinstance(answer.speech_metrics, dict)
+        else {}
+    )
+
+    combined_metrics = dict(existing_metrics)
+
+    if speech_metrics is not None:
+        combined_metrics.update(speech_metrics)
+
+    if eye_tracking is not None:
+        combined_metrics["eye_tracking"] = eye_tracking
+
+    stored_metrics = combined_metrics or None
+
     if answer is None:
         answer = InterviewAnswer(
             attempt_id=attempt.id,
@@ -734,15 +806,13 @@ def save_attempt_answer(
             question_index=question_index,
             question_text=question_text,
             answer_text=answer_text,
-            speech_metrics=speech_metrics,
+            speech_metrics=stored_metrics,
         )
         db.add(answer)
     else:
         answer.answer_text = answer_text
         answer.question_text = question_text
-
-        if speech_metrics is not None:
-            answer.speech_metrics = speech_metrics
+        answer.speech_metrics = stored_metrics
 
     db.commit()
 
@@ -804,8 +874,23 @@ def get_candidate_report(
     attempt = get_candidate_attempt(attempt_id, candidate, db)
 
     report = get_or_create_report(attempt, db)
+    answers = (
+        db.query(InterviewAnswer)
+        .filter(InterviewAnswer.attempt_id == attempt.id)
+        .order_by(InterviewAnswer.question_index.asc())
+        .all()
+    )
+
+    answer_metrics = [
+        {
+            "question_index": answer.question_index,
+            "speech_metrics": answer.speech_metrics,
+        }
+        for answer in answers
+    ]
 
     return {
+        "answer_metrics": answer_metrics,
         "id": report.id,
         "attempt_id": report.attempt_id,
         "score": report.score,
@@ -841,7 +926,23 @@ def get_recruiter_posting_reports(
     for attempt in attempts:
         report = get_or_create_report(attempt, db)
 
+        answers = (
+            db.query(InterviewAnswer)
+            .filter(InterviewAnswer.attempt_id == attempt.id)
+            .order_by(InterviewAnswer.question_index.asc())
+            .all()
+        )
+
+        answer_metrics = [
+            {
+                "question_index": answer.question_index,
+                "speech_metrics": answer.speech_metrics,
+            }
+            for answer in answers
+        ]
+
         results.append({
+            "answer_metrics": answer_metrics,
             "attempt_id": attempt.id,
             "candidate_id": attempt.candidate_id,
             "score": report.score,
@@ -890,9 +991,21 @@ def download_candidate_report(
     )
 
     if posting is None:
-        raise HTTPException(status_code=404, detail="Interview posting not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Interview posting not found",
+        )
 
-    pdf_buffer = generate_report_pdf(candidate, posting, attempt, report)
+    answers = (
+        db.query(InterviewAnswer)
+        .filter(InterviewAnswer.attempt_id == attempt.id)
+        .order_by(InterviewAnswer.question_index.asc())
+        .all()
+    )
+
+    pdf_buffer = generate_report_pdf(
+        candidate, posting, attempt, report, answers
+    )
 
     return StreamingResponse(
         pdf_buffer,
@@ -902,7 +1015,6 @@ def download_candidate_report(
                 f'attachment; filename="smarthire_assessment_{attempt.id}.pdf"'
         },
     )
-
 
 @router.get("/{posting_id}/reports/{attempt_id}/download")
 def download_recruiter_candidate_report(
@@ -940,7 +1052,16 @@ def download_recruiter_candidate_report(
 
     report = get_or_create_report(attempt, db)
 
-    pdf_buffer = generate_report_pdf(candidate, posting, attempt, report)
+    answers = (
+        db.query(InterviewAnswer)
+        .filter(InterviewAnswer.attempt_id == attempt.id)
+        .order_by(InterviewAnswer.question_index.asc())
+        .all()
+    )
+
+    pdf_buffer = generate_report_pdf(
+        candidate, posting, attempt, report, answers
+    )
 
     return StreamingResponse(
         pdf_buffer,
@@ -950,3 +1071,4 @@ def download_recruiter_candidate_report(
                 f'attachment; filename="smarthire_assessment_{attempt.id}.pdf"'
         },
     )
+

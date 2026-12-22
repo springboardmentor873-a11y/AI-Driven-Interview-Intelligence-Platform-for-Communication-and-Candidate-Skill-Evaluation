@@ -26,7 +26,7 @@ def format_date(value):
     return value.strftime("%d %b %Y, %I:%M %p")
 
 
-def generate_report_pdf(candidate, posting, attempt, report):
+def generate_report_pdf(candidate, posting, attempt, report, answers=None):
     """Generate a downloadable PDF from an existing saved assessment."""
 
     buffer = BytesIO()
@@ -169,6 +169,11 @@ def generate_report_pdf(candidate, posting, attempt, report):
 
     question_results = report.question_results or []
 
+    answer_by_question = {
+        answer.question_index: answer
+        for answer in (answers or [])
+    }
+
     for index, result in enumerate(question_results, start=1):
         story.append(Paragraph(
             f"<b>Question {index}</b> "
@@ -183,6 +188,36 @@ def generate_report_pdf(candidate, posting, attempt, report):
         ))
 
         question_index = result.get("question_index", index - 1)
+        answer_record = answer_by_question.get(question_index)
+
+        answer_metrics = (
+            answer_record.speech_metrics
+            if answer_record is not None
+            and isinstance(answer_record.speech_metrics, dict)
+            else {}
+        )
+
+        eye_tracking = answer_metrics.get("eye_tracking")
+
+        if isinstance(eye_tracking, dict):
+            story.append(Paragraph(
+                f"<b>Estimated Eye Contact:</b> "
+                f"{safe_text(eye_tracking.get('eye_contact_percentage'))}%"
+                f" &nbsp; | &nbsp; "
+                f"<b>Left:</b> {safe_text(eye_tracking.get('looking_left_percentage'))}%"
+                f" &nbsp; | &nbsp; "
+                f"<b>Right:</b> {safe_text(eye_tracking.get('looking_right_percentage'))}%"
+                f" &nbsp; | &nbsp; "
+                f"<b>Up:</b> {safe_text(eye_tracking.get('looking_up_percentage'))}%"
+                f" &nbsp; | &nbsp; "
+                f"<b>Down:</b> {safe_text(eye_tracking.get('looking_down_percentage'))}%",
+                styles["ReportBody"],
+            ))
+
+            story.append(Paragraph(
+                "<i>Camera-based estimates; not a validated measure of attention.</i>",
+                styles["SmallCell"],
+            ))
         snapshot_questions = posting.questions_snapshot or []
         suggested_answer = result.get("suggested_answer", "")
 

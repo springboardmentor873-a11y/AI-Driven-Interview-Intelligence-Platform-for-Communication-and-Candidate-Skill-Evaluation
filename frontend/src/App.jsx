@@ -1,5 +1,9 @@
-
+﻿
 import { useEffect, useRef, useState } from 'react'
+import {
+  FaceLandmarker,
+  FilesetResolver,
+} from '@mediapipe/tasks-vision'
 import './App.css'
 import Auth from './Auth'
 import { getCurrentUser, logoutUser } from './services/auth'
@@ -1559,6 +1563,7 @@ function CandidateInterviewPage() {
 function CandidateInterviewRoom({ session, onBack }) {
   const [room, setRoom] = useState(null)
   const [answers, setAnswers] = useState({})
+  const answersRef = useRef({})
   const [currentIndex, setCurrentIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -1569,9 +1574,40 @@ function CandidateInterviewRoom({ session, onBack }) {
   const [cameraOn, setCameraOn] = useState(false)
   const [micOn, setMicOn] = useState(false)
   const [mediaError, setMediaError] = useState('')
+    const [eyeContactStatus, setEyeContactStatus] = useState('Not started')
+  const [eyeContactPercentage, setEyeContactPercentage] = useState(0)
+  const [faceLandmarkerReady, setFaceLandmarkerReady] = useState(false)
+  const [gazeX, setGazeX] = useState(0)
+  const [gazeY, setGazeY] = useState(0)
+  const [gazeDirection, setGazeDirection] = useState('Waiting for face')
+  const [isEyeCalibrated, setIsEyeCalibrated] = useState(false)
+const [eyeCalibrationMessage, setEyeCalibrationMessage] =
+  useState('Calibration required')
+
+const eyeCalibrationRef = useRef({
+  horizontal: null,
+  vertical: null,
+})
+
+const gazeSmoothingRef = useRef({
+  x: 0,
+  y: 0,
+})
+
+  const faceLandmarkerRef = useRef(null)
+  const eyeContactAnimationRef = useRef(null)
+
+  const eyeContactStatsRef = useRef({
+    looking: 0,
+    total: 0,
+  })
+  const eyeTrackingByQuestionRef = useRef({})
 
   const videoRef = useRef(null)
   const recognitionRef = useRef(null)
+  const recognitionStopResolverRef = useRef(null)
+  const recognitionStopTimeoutRef = useRef(null)
+  const recognitionStopPromiseRef = useRef(null)
 const dictationBaseRef = useRef('')
 const [isDictating, setIsDictating] = useState(false)
 const [speechError, setSpeechError] = useState('')
@@ -1580,6 +1616,61 @@ const [speechMetrics, setSpeechMetrics] = useState({})
 const speechMetricsRef = useRef({})
 const dictationStartedAtRef = useRef(null)
 const dictationQuestionRef = useRef(null)
+const activeSpeechStartedAtRef = useRef(null)
+const activeSpeechDurationRef = useRef(0)
+const lastSpeechAtRef = useRef(null)
+const speechSilenceTimerRef = useRef(null)
+
+function closeActiveSpeechSegment() {
+  if (activeSpeechStartedAtRef.current === null) return
+
+  const endTime = lastSpeechAtRef.current ?? Date.now()
+
+  activeSpeechDurationRef.current += Math.max(0, (endTime - activeSpeechStartedAtRef.current) / 1000)
+
+  activeSpeechStartedAtRef.current = null
+  lastSpeechAtRef.current = null
+
+  if (speechSilenceTimerRef.current) {
+    clearTimeout(speechSilenceTimerRef.current)
+    speechSilenceTimerRef.current = null
+  }
+}
+function calibrateEyeTracking() {
+  const samples = eyeContactStatsRef.current.rawSamples || []
+
+  if (samples.length < 15) {
+    setEyeCalibrationMessage(
+      'Keep your face visible and look at the camera, then try again.'
+    )
+    return
+  }
+
+  const recentSamples = samples.slice(-30)
+
+  const horizontalAverage =
+    recentSamples.reduce(
+      (sum, sample) => sum + sample.horizontal,
+      0
+    ) / recentSamples.length
+
+  const verticalAverage =
+    recentSamples.reduce(
+      (sum, sample) => sum + sample.vertical,
+      0
+    ) / recentSamples.length
+
+  eyeCalibrationRef.current = {
+    horizontal: horizontalAverage,
+    vertical: verticalAverage,
+  }
+
+  gazeSmoothingRef.current = { x: 0, y: 0 }
+
+  setIsEyeCalibrated(true)
+  setEyeCalibrationMessage('Calibration complete')
+  setEyeContactStatus('Calibrated')
+}
 
 function finishDictationSession() {
   if (dictationStartedAtRef.current === null) return
@@ -1588,7 +1679,14 @@ function finishDictationSession() {
     0,
     (Date.now() - dictationStartedAtRef.current) / 1000
   )
+
   const questionIndex = dictationQuestionRef.current
+
+  closeActiveSpeechSegment()
+
+  const activeSpeechSeconds = Number(
+    activeSpeechDurationRef.current.toFixed(2)
+  )
 
   dictationStartedAtRef.current = null
   dictationQuestionRef.current = null
@@ -1598,12 +1696,19 @@ function finishDictationSession() {
   const previous = speechMetricsRef.current[questionIndex] || {
     transcript: '',
     duration_seconds: 0,
+    active_speech_seconds: 0,
   }
 
   const updated = {
     ...previous,
     duration_seconds: Number(
       (previous.duration_seconds + elapsed).toFixed(2)
+    ),
+    active_speech_seconds: Number(
+      (
+        (previous.active_speech_seconds || 0) +
+        activeSpeechSeconds
+      ).toFixed(2)
     ),
   }
 
@@ -1614,6 +1719,8 @@ function finishDictationSession() {
 
   speechMetricsRef.current = next
   setSpeechMetrics(next)
+
+  activeSpeechDurationRef.current = 0
 }
 
 
@@ -1655,18 +1762,38 @@ function startDictation() {
   recognition.interimResults = true
 
   recognition.onstart = () => {
-    dictationQuestionRef.current = questionIndex
-    dictationStartedAtRef.current = Date.now()
-    setIsDictating(true)
-    setSpeechError('')
+  dictationQuestionRef.current = questionIndex
+  dictationStartedAtRef.current = Date.now()
+
+  activeSpeechStartedAtRef.current = null
+  activeSpeechDurationRef.current = 0
+  lastSpeechAtRef.current = null
+
+  if (speechSilenceTimerRef.current) {
+    clearTimeout(speechSilenceTimerRef.current)
+    speechSilenceTimerRef.current = null
   }
 
+  setIsDictating(true)
+  setSpeechError('')
+}
+
   recognition.onresult = (event) => {
+    const now = Date.now()
+
+if (activeSpeechStartedAtRef.current === null) {
+  activeSpeechStartedAtRef.current = now
+}
     let finalText = ''
     let interimText = ''
 
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const transcript = event.results[i][0].transcript
+      console.log(`[Speech Debug] Result ${i}:`, {
+  isFinal: event.results[i].isFinal,
+  transcript: transcript,
+  resultIndex: event.resultIndex
+})
 
       if (event.results[i].isFinal) {
         finalText += transcript
@@ -1677,6 +1804,24 @@ function startDictation() {
 
     console.log("[Speech Debug] Final:", finalText)
     console.log("[Speech Debug] Interim:", interimText)
+    // Track active speech and detect pauses
+if ((finalText + interimText).trim()) {
+  const now = Date.now()
+
+  if (activeSpeechStartedAtRef.current === null) {
+    activeSpeechStartedAtRef.current = now
+  }
+
+  lastSpeechAtRef.current = now
+
+  if (speechSilenceTimerRef.current) {
+    clearTimeout(speechSilenceTimerRef.current)
+  }
+
+  speechSilenceTimerRef.current = setTimeout(() => {
+    closeActiveSpeechSegment()
+  }, 1200)
+}
 
     if (finalText.trim()) {
       const previous = speechMetricsRef.current[questionIndex] || {
@@ -1712,6 +1857,14 @@ function startDictation() {
     }
 
     setInterimTranscript(interimText)
+    if (interimText.trim()) {
+  activeSpeechStartedAtRef.current = Date.now()
+} else if (activeSpeechStartedAtRef.current !== null) {
+  activeSpeechDurationRef.current +=
+    (Date.now() - activeSpeechStartedAtRef.current) / 1000
+
+  activeSpeechStartedAtRef.current = null
+}
   }
 
   recognition.onerror = (event) => {
@@ -1800,7 +1953,31 @@ function startDictation() {
       mediaStream?.getTracks().forEach((track) => track.stop())
     }
   }, [mediaStream])
-    useEffect(() => {
+      useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = mediaStream
+    }
+
+    return () => {
+      if (videoRef.current) {
+        videoRef.current.srcObject = null
+      }
+    }
+  }, [mediaStream])
+
+  function stopAllMedia() {
+    mediaStream?.getTracks().forEach((track) => track.stop())
+    setMediaStream(null)
+    setCameraOn(false)
+    setMicOn(false)
+  }
+
+  useEffect(() => {
+    return () => {
+      mediaStream?.getTracks().forEach((track) => track.stop())
+    }
+  }, [mediaStream])
+      useEffect(() => {
     if (videoRef.current) {
       videoRef.current.srcObject = mediaStream
     }
@@ -1813,6 +1990,289 @@ function startDictation() {
   }, [mediaStream])
 
   useEffect(() => {
+    let cancelled = false
+
+    async function initializeFaceLandmarker() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
+        )
+
+        const landmarker = await FaceLandmarker.createFromOptions(
+          vision,
+          {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+              delegate: 'GPU',
+            },
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          }
+        )
+
+        if (cancelled) {
+          landmarker.close()
+          return
+        }
+
+        faceLandmarkerRef.current = landmarker
+        setFaceLandmarkerReady(true)
+        setEyeContactStatus('Ready')
+      } catch (error) {
+        console.error('Face Landmarker initialization failed:', error)
+        setEyeContactStatus('Unavailable')
+      }
+    }
+
+    initializeFaceLandmarker()
+
+    return () => {
+      cancelled = true
+      faceLandmarkerRef.current?.close()
+      faceLandmarkerRef.current = null
+    }
+  }, [])
+
+  // Real-time 2D gaze tracking using MediaPipe iris landmarks.
+  useEffect(() => {
+    if (
+      !cameraOn ||
+      !faceLandmarkerReady ||
+      !faceLandmarkerRef.current
+    ) {
+      return
+    }
+
+    let frameId
+    let frameCount = 0
+    const windowMs = 5000
+    const clamp = (value) => Math.max(-100, Math.min(100, value))
+
+    eyeContactStatsRef.current = {
+  samples: [],
+  rawSamples: [],
+}
+
+    const detectEyeContact = () => {
+      const video = videoRef.current
+      const landmarker = faceLandmarkerRef.current
+
+      if (
+        !video ||
+        video.readyState < 2 ||
+        !video.videoWidth ||
+        !landmarker
+      ) {
+        frameId = requestAnimationFrame(detectEyeContact)
+        return
+      }
+
+      try {
+        const now = performance.now()
+        const results = landmarker.detectForVideo(video, now)
+        const landmarks = results.faceLandmarks?.[0]
+
+        if (!landmarks) {
+          setEyeContactStatus('Face not detected')
+          setGazeDirection('Waiting for face')
+          setGazeX(0)
+          setGazeY(0)
+          setEyeContactPercentage(0)
+        } else {
+          const leftIris = landmarks[468]
+          const rightIris = landmarks[473]
+
+          const leftOuter = landmarks[33]
+          const leftInner = landmarks[133]
+          const rightOuter = landmarks[263]
+          const rightInner = landmarks[362]
+
+          const leftUpper = landmarks[159]
+          const leftLower = landmarks[145]
+          const rightUpper = landmarks[386]
+          const rightLower = landmarks[374]
+
+          const required = [
+            leftIris, rightIris,
+            leftOuter, leftInner,
+            rightOuter, rightInner,
+            leftUpper, leftLower,
+            rightUpper, rightLower
+          ]
+
+          if (required.every(Boolean)) {
+            const leftWidth = leftInner.x - leftOuter.x
+            const rightWidth = rightInner.x - rightOuter.x
+            const leftHeight = leftLower.y - leftUpper.y
+            const rightHeight = rightLower.y - rightUpper.y
+
+            if (
+              Math.abs(leftWidth) > 0.0001 &&
+              Math.abs(rightWidth) > 0.0001 &&
+              Math.abs(leftHeight) > 0.0001 &&
+              Math.abs(rightHeight) > 0.0001
+            ) {
+              const horizontal = (
+                (leftIris.x - leftOuter.x) / leftWidth +
+                (rightIris.x - rightOuter.x) / rightWidth
+              ) / 2
+
+              const vertical = (
+                (leftIris.y - leftUpper.y) / leftHeight +
+                (rightIris.y - rightUpper.y) / rightHeight
+              ) / 2
+
+              if (
+                Number.isFinite(horizontal) &&
+                Number.isFinite(vertical)
+              ) {
+                const rawSamples =
+  eyeContactStatsRef.current.rawSamples || []
+
+rawSamples.push({
+  horizontal,
+  vertical,
+})
+
+if (rawSamples.length > 120) {
+  rawSamples.shift()
+}
+
+eyeContactStatsRef.current.rawSamples = rawSamples
+                const calibration = eyeCalibrationRef.current
+
+const horizontalBaseline =
+  calibration.horizontal ?? 0.5
+
+const verticalBaseline =
+  calibration.vertical ?? 0.5
+
+const x = clamp(
+  (horizontal - horizontalBaseline) * 200
+)
+
+const rawY = clamp(
+  (verticalBaseline - vertical) * 350
+)
+
+// Smooth the pointer without suppressing real movement.
+const previousY = gazeSmoothingRef.current.y
+
+const smoothY = previousY * 0.65 + rawY * 0.35
+
+gazeSmoothingRef.current = {
+  ...gazeSmoothingRef.current,
+  y: smoothY,
+}
+
+const y = smoothY
+
+                const horizontalLabel =
+                  x < -15 ? 'Left' : x > 15 ? 'Right' : ''
+
+                const verticalLabel =
+                  y < -15 ? 'Up' : y > 15 ? 'Down' : ''
+
+                const direction = [verticalLabel, horizontalLabel]
+                  .filter(Boolean)
+                  .join('-')
+
+                const lookingAtCamera =
+                  Math.abs(x) <= 15 && Math.abs(y) <= 25
+                  const questionIndex = currentIndex
+
+if (!eyeTrackingByQuestionRef.current[questionIndex]) {
+  eyeTrackingByQuestionRef.current[questionIndex] = {
+    total: 0,
+    looking: 0,
+    left: 0,
+    right: 0,
+    up: 0,
+    down: 0,
+  }
+}
+
+const questionStats =
+  eyeTrackingByQuestionRef.current[questionIndex]
+
+questionStats.total += 1
+
+if (lookingAtCamera) questionStats.looking += 1
+if (x < -15) questionStats.left += 1
+if (x > 15) questionStats.right += 1
+if (y < -15) questionStats.up += 1
+if (y > 15) questionStats.down += 1
+
+                const samples = eyeContactStatsRef.current.samples || []
+
+                samples.push({
+                  time: now,
+                  looking: lookingAtCamera
+                })
+
+                const recentSamples = samples.filter(
+                  sample => now - sample.time <= windowMs
+                )
+
+                eyeContactStatsRef.current.samples = recentSamples
+
+                frameCount += 1
+
+                // Refresh the React UI approximately 10 times per second.
+                if (frameCount % 6 === 0) {
+                  setGazeX(x)
+                  setGazeY(y)
+
+                  setGazeDirection(
+                    direction
+                      ? `Looking ${direction}`
+                      : 'Looking at camera'
+                  )
+
+                  const lookingCount = recentSamples.filter(
+                    sample => sample.looking
+                  ).length
+
+                  const percentage = recentSamples.length
+                    ? Math.round(
+                        (lookingCount / recentSamples.length) * 100
+                      )
+                    : 0
+
+                  setEyeContactPercentage(percentage)
+                  setEyeContactStatus(
+                    lookingAtCamera
+                      ? 'Looking at camera'
+                      : 'Looking away'
+                  )
+                }
+              } else {
+                setEyeContactStatus('Eyes not detected')
+              }
+            } else {
+              setEyeContactStatus('Eyes not detected')
+            }
+          } else {
+            setEyeContactStatus('Eyes not detected')
+          }
+        }
+      } catch (error) {
+        console.error('Eye-contact detection error:', error)
+        setEyeContactStatus('Detection error')
+      }
+
+      frameId = requestAnimationFrame(detectEyeContact)
+    }
+
+    frameId = requestAnimationFrame(detectEyeContact)
+
+    return () => {
+      cancelAnimationFrame(frameId)
+    }
+  }, [cameraOn, mediaStream, faceLandmarkerReady, currentIndex])
+
+      useEffect(() => {
     let cancelled = false
 
     async function loadRoom() {
@@ -1939,21 +2399,40 @@ function startDictation() {
           body: JSON.stringify({
             answer_text: answers[currentIndex] || '',
             speech_metrics: (() => {
-              const metrics = speechMetricsRef.current[currentIndex]
-              if (!metrics) return null
+  const metrics = speechMetricsRef.current[currentIndex]
 
-              if (
-                !metrics.transcript?.trim() &&
-                !(metrics.duration_seconds > 0)
-              ) {
-                return null
-              }
+  if (!metrics) return null
 
-              return {
-                transcript: metrics.transcript || '',
-                duration_seconds: metrics.duration_seconds || 0,
-              }
-            })(),
+  if (
+    !metrics.transcript?.trim() &&
+    !(metrics.duration_seconds > 0)
+  ) {
+    return null
+  }
+
+  return {
+    transcript: metrics.transcript || '',
+    duration_seconds: metrics.duration_seconds || 0,
+  }
+})(),
+
+eye_tracking: (() => {
+  const stats = eyeTrackingByQuestionRef.current[currentIndex]
+
+  if (!stats || stats.total === 0) return null
+
+  const percentage = (count) =>
+    Math.round((count / stats.total) * 100)
+
+  return {
+    total_samples: stats.total,
+    eye_contact_percentage: percentage(stats.looking),
+    looking_left_percentage: percentage(stats.left),
+    looking_right_percentage: percentage(stats.right),
+    looking_up_percentage: percentage(stats.up),
+    looking_down_percentage: percentage(stats.down),
+  }
+})(),
           }),
         }
       )
@@ -2135,47 +2614,74 @@ function startDictation() {
                 />
 
                 {(() => {
-                  const metrics = speechMetrics[currentIndex] || {}
-                  const transcript = [
-                    metrics.transcript || '',
-                    interimTranscript || '',
-                  ].filter(Boolean).join(' ')
-                  const words = transcript.match(/\b[\w']+\b/g) || []
-                  const fillerMatches = transcript.toLowerCase().match(
-                    /\b(?:um|uh|erm|er|ah|basically|actually|literally)\b|\byou\s+know\b/g
-                  ) || []
-                  const duration = metrics.duration_seconds || 0
-                  const pace = duration > 0
-                    ? Math.round(words.length / (duration / 60))
-                    : 0
+  const metrics = speechMetrics[currentIndex] || {}
 
-                  return (
-                    <div className="speech-analysis-panel">
-                      <h4>Speech Analysis</h4>
-                      <div className="speech-analysis-stats">
-                        <div>
-                          <strong>{words.length}</strong>
-                          <span>Spoken words</span>
-                        </div>
-                        <div>
-                          <strong>{fillerMatches.length}</strong>
-                          <span>Filler words</span>
-                        </div>
-                        <div>
-                          <strong>{pace}</strong>
-                          <span>Words / min</span>
-                        </div>
-                        <div>
-                          <strong>{Math.round(duration)}s</strong>
-                          <span>Dictation time</span>
-                        </div>
-                      </div>
-                      {!transcript && (
-                        <p>Start dictation to collect speech statistics.</p>
-                      )}
-                    </div>
-                  )
-                })()}
+  const transcript = [
+    metrics.transcript || '',
+    interimTranscript || '',
+  ].filter(Boolean).join(' ').toLowerCase()
+
+  const words = transcript.match(/\b[\w']+\b/g) || []
+
+  const fillerPattern =
+  /\b(?:um+|umm+|uh+|uhm+|erm+|er+|ah+|aah+|eh+|ehm+|hm+|hmm+|humm+|huh+|hah+|haah+|basically|actually|literally|obviously|well|so)\b|\byou\s+know\b|\bi\s+mean\b/gi
+
+  const fillerMatches = transcript.match(fillerPattern) || []
+  console.log("[Filler Debug] Transcript:", transcript)
+console.log("[Filler Debug] Matches:", fillerMatches)
+
+  const repeatedMatches = [
+    ...transcript.matchAll(/\b([a-z']+)\s+\1\b/g)
+  ]
+
+const duration = metrics.duration_seconds || 0
+
+const speakingDuration =
+  metrics.active_speech_seconds > 0
+    ? metrics.active_speech_seconds
+    : duration
+
+const pace = speakingDuration > 0
+  ? Math.round((words.length / speakingDuration) * 60)
+  : 0
+
+  return (
+    <div className="speech-analysis-panel">
+      <h4>Speech Analysis</h4>
+
+      <div className="speech-analysis-stats">
+        <div>
+          <strong>{words.length}</strong>
+          <span>Spoken words</span>
+        </div>
+
+        <div>
+          <strong>{fillerMatches.length}</strong>
+          <span>Filler words</span>
+        </div>
+
+        <div>
+          <strong>{repeatedMatches.length}</strong>
+          <span>Repeated words</span>
+        </div>
+
+        <div>
+          <strong>{pace}</strong>
+          <span>Words / min</span>
+        </div>
+
+        <div>
+          <strong>{Math.round(duration)}s</strong>
+          <span>Dictation time</span>
+        </div>
+      </div>
+
+      <p>
+        <strong>Recognized speech:</strong> {transcript || 'Waiting for speech...'}
+      </p>
+    </div>
+  )
+})()}
               </div>
 
               <div className="interview-room-navigation">
@@ -2206,7 +2712,7 @@ function startDictation() {
         </main>
 
         <aside className="interview-focus-sidebar">
-          <div className="interview-sidebar-card">
+          <div className="interview-sidebar-card live-camera-card">
             <div className="interview-sidebar-heading">
               <strong>Live Camera</strong>
               <span className={cameraOn ? 'media-status-active' : ''}>
@@ -2216,16 +2722,101 @@ function startDictation() {
 
             <div className="interview-video-container">
               {cameraOn ? (
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  className="interview-video"
-                />
+                <>
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="interview-video"
+                  />
+
+                  <div className="eye-contact-indicator">
+                    <span>Eye Contact</span>
+                    <strong>{eyeContactPercentage}%</strong>
+                    <small>{eyeContactStatus}</small>
+
+                    <div className="gaze-tracking-panel">
+                      <strong>Live 2D Eye Tracking</strong>
+                      <button
+  type="button"
+  className="secondary-btn"
+  onClick={calibrateEyeTracking}
+  disabled={!faceLandmarkerReady || !cameraOn}
+>
+  {isEyeCalibrated ? 'Recalibrate Eyes' : 'Calibrate Eye Tracking'}
+</button>
+
+<small>{eyeCalibrationMessage}</small>
+
+                      <div
+                        className="gaze-tracking-grid"
+                        style={{
+                          position: 'relative',
+                          width: '100%',
+                          maxWidth: '220px',
+                          height: '150px',
+                          margin: '12px auto',
+                          border: '1px solid #8b929d',
+                          borderRadius: '8px',
+                          background:
+                            'linear-gradient(to right, transparent 49.5%, #8b929d 50%, transparent 50.5%), linear-gradient(to bottom, transparent 49.5%, #8b929d 50%, transparent 50.5%)',
+                        }}
+                      >
+                        <span style={{
+                          position: 'absolute',
+                          left: '4px',
+                          top: '4px',
+                          fontSize: '10px'
+                        }}>LEFT / UP</span>
+
+                        <span style={{
+                          position: 'absolute',
+                          right: '4px',
+                          bottom: '4px',
+                          fontSize: '10px'
+                        }}>RIGHT / DOWN</span>
+
+                        <div
+                          style={{
+                            position: 'absolute',
+                            width: '12px',
+                            height: '12px',
+                            borderRadius: '50%',
+                            background: '#16a34a',
+                            border: '2px solid white',
+                            boxShadow: '0 0 5px #16a34a',
+                            left: `${50 + gazeX / 2}%`,
+                            top: `${50 + gazeY / 2}%`,
+                            transform: 'translate(-50%, -50%)',
+                            transition: 'left 80ms linear, top 80ms linear',
+                          }}
+                        />
+                      </div>
+
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        fontSize: '12px'
+                      }}>
+                        <span>X: {gazeX.toFixed(1)}</span>
+                        <span>Y: {gazeY.toFixed(1)}</span>
+                      </div>
+
+                      <strong style={{
+                        display: 'block',
+                        marginTop: '8px',
+                        textAlign: 'center'
+                      }}>
+                        {gazeDirection}
+                      </strong>
+                    </div>
+                  </div>
+                </>
               ) : (
                 <div className="interview-video-placeholder">
-                  <span>[Camera]</span>
+                  <span>??</span>
                   <p>Camera is off</p>
                 </div>
               )}
@@ -2249,7 +2840,8 @@ function startDictation() {
               </button>
 
               <p>
-                Camera: {cameraOn ? 'On' : 'Off'}  |  Microphone: {micOn ? 'On' : 'Off'}
+                Camera: {cameraOn ? 'On' : 'Off'} |
+                Microphone: {micOn ? 'On' : 'Off'}
               </p>
 
               {mediaError && (
@@ -6006,6 +6598,8 @@ function AdminAISettingsPage() {
 }
 
 export default App
+
+
 
 
 
