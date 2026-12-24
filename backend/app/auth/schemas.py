@@ -34,6 +34,7 @@ class RegisterRequest(_Strict):
     email: Email
     password: NewPassword
     full_name: FullName
+    request_recruiter_access: bool = False
 
 
 class LoginRequest(_Strict):

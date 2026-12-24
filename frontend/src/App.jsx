@@ -11,6 +11,8 @@ import Interview from "./pages/Interview";
 import Report from "./pages/Report";
 import History from "./pages/History";
 import Analytics from "./pages/Analytics";
+import Reminders from "./pages/Reminders";
+import ResetPassword from "./pages/ResetPassword";
 import RecruiterDashboard from "./pages/RecruiterDashboard";
 import CandidateDirectory from "./pages/CandidateDirectory";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -78,6 +80,7 @@ export default function App() {
       {/* Legacy Auth Redirects */}
       <Route path="/login" element={<Navigate to="/workspace" replace />} />
       <Route path="/register" element={<Navigate to="/workspace" replace />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
 
       {/* Access Restriction & Status Pages */}
       <Route path="/unauthorized" element={<Unauthorized />} />
@@ -107,6 +110,7 @@ export default function App() {
         <Route path="report" element={<Report />} />
         <Route path="history" element={<History />} />
         <Route path="analytics" element={<Analytics />} />
+        <Route path="reminders" element={<Reminders />} />
       </Route>
 
       {/* Recruiter Area */}

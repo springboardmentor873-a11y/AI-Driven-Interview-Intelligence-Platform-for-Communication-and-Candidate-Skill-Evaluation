@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { PageHeading, SectionTitle, Badge, EmptyState } from "../components/UI";
 import { candidateApi } from "../lib/api";
+import { formatStatus } from "../lib/status";
 
 const JOB_ROLES = [
   "Python Developer",
@@ -196,9 +197,33 @@ export default function Resume() {
     }
   };
 
+  const [downloading, setDownloading] = useState(false);
+
   const handleReplaceClick = () => {
     setIsReplacing(true);
     fileInputRef.current?.click();
+  };
+
+  const handleDownloadDocument = async (resume) => {
+    if (!resume?.id) return;
+    setDownloading(true);
+    setErrorMsg("");
+    try {
+      const res = await candidateApi.downloadResumeFile(resume.id);
+      const blob = new Blob([res.data], {
+        type: resume.content_type || res.headers?.["content-type"] || "application/octet-stream",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = resume.filename || "resume.pdf";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err.message || "Could not download the stored resume document.");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleDelete = async (id) => {
@@ -427,7 +452,7 @@ export default function Resume() {
                         ? "Parsed & Ready"
                         : currentResume.status === "failed_ocr_required"
                         ? "OCR Required"
-                        : currentResume.status}
+                        : formatStatus(currentResume.status)}
                     </Badge>
                   </div>
                   <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
@@ -450,16 +475,16 @@ export default function Resume() {
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2">
-                <a
-                  href={candidateApi.getResumeFileUrl(currentResume.id)}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => handleDownloadDocument(currentResume)}
+                  disabled={downloading}
                   className="btn-secondary text-xs"
-                  title="View or download original uploaded document"
+                  title="Download original uploaded document"
                 >
                   <Download size={13} />
-                  <span>Download Document</span>
-                </a>
+                  <span>{downloading ? "Downloading..." : "Download Document"}</span>
+                </button>
                 <button
                   onClick={handleReplaceClick}
                   className="btn-secondary text-xs"

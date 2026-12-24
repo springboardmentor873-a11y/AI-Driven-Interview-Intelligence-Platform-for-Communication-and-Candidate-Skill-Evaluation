@@ -40,13 +40,18 @@ export default function History() {
   }, []);
 
   const filteredInterviews = interviews.filter((iv) => {
+    const ivCat = (iv.category || "").toLowerCase();
+    const filterVal = categoryFilter.toLowerCase();
     const matchesCategory =
-      categoryFilter === "all" || iv.category.toLowerCase() === categoryFilter.toLowerCase();
+      categoryFilter === "all" ||
+      ivCat === filterVal ||
+      (filterVal === "behavioral" && ivCat === "behavioural");
+    const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
-      !searchQuery.trim() ||
-      iv.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      iv.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (iv.difficulty && iv.difficulty.toLowerCase().includes(searchQuery.toLowerCase()));
+      !q ||
+      (iv.job_role && iv.job_role.toLowerCase().includes(q)) ||
+      ivCat.includes(q) ||
+      (iv.difficulty && iv.difficulty.toLowerCase().includes(q));
     return matchesCategory && matchesQuery;
   });
 
@@ -80,7 +85,7 @@ export default function History() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by track, difficulty, or session ID..."
+              placeholder="Search by role, track, or difficulty..."
             />
           </div>
 
@@ -92,9 +97,9 @@ export default function History() {
             >
               <option value="all">All Tracks</option>
               <option value="technical">Technical</option>
-              <option value="behavioural">Behavioural</option>
+              <option value="behavioral">Behavioral</option>
               <option value="hr">HR</option>
-              <option value="aptitude">Aptitude</option>
+              <option value="mixed">Mixed</option>
             </select>
           </div>
         </div>
@@ -161,13 +166,23 @@ export default function History() {
                       {new Date(iv.created_at).toLocaleDateString()}
                     </td>
                     <td className="text-right">
-                      <Link
-                        to={`/app/report?id=${iv.id}`}
-                        className="btn-secondary text-xs py-1 px-3"
-                      >
-                        <span>View Assessment</span>
-                        <ChevronRight size={13} />
-                      </Link>
+                      {iv.status === "in_progress" ? (
+                        <Link
+                          to={`/app/interview?session_id=${iv.id}`}
+                          className="btn-primary text-xs py-1 px-3"
+                        >
+                          <span>Resume Interview</span>
+                          <ChevronRight size={13} />
+                        </Link>
+                      ) : (
+                        <Link
+                          to={`/app/report?id=${iv.id}`}
+                          className="btn-secondary text-xs py-1 px-3"
+                        >
+                          <span>View Assessment</span>
+                          <ChevronRight size={13} />
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -147,7 +147,7 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
     try {
       let profile;
       if (isRegister) {
-        profile = await register(name.trim(), email.trim(), password);
+        profile = await register(name.trim(), email.trim(), password, isRecruiterWorkspace);
       } else {
         profile = await login(email.trim(), password);
       }
@@ -221,11 +221,10 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
               <button
                 type="button"
                 onClick={() => setWorkspace("candidate")}
-                className={`py-2 px-3 text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-all ${
-                  !isRecruiterWorkspace
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                className={`py-2 px-3 text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-all ${!isRecruiterWorkspace
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
               >
                 <GraduationCap size={14} />
                 <span>Candidate</span>
@@ -233,16 +232,20 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
               <button
                 type="button"
                 onClick={() => setWorkspace("recruiter")}
-                className={`py-2 px-3 text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-all ${
-                  isRecruiterWorkspace
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                className={`py-2 px-3 text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-all ${isRecruiterWorkspace
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+                  }`}
               >
                 <Briefcase size={14} />
                 <span>Recruiter</span>
               </button>
             </div>
+            {isRegister && isRecruiterWorkspace && (
+              <p className="mt-2 text-xs text-slate-500">
+                Recruiter accounts require administrator approval before accessing candidate directories.
+              </p>
+            )}
           </div>
         )}
 

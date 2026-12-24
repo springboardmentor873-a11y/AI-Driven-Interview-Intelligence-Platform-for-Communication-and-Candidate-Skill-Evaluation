@@ -1,73 +1,198 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Users,
-  Briefcase,
-  Award,
-  Clock,
+  AlertCircle,
   ArrowRight,
-  Search,
-  FileText,
-  UserCheck,
+  Award,
+  Briefcase,
   CheckCircle2,
+  Clock,
   ExternalLink,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Target,
+  UserCheck,
+  Users,
 } from "lucide-react";
-import { PageHeading, StatCard, SectionTitle, Badge, EmptyState } from "../components/UI";
+import { Badge, EmptyState, PageHeading, SectionTitle, StatCard } from "../components/UI";
+import { HorizontalBarList } from "../components/Charts";
 import { recruiterApi } from "../lib/api";
 
 export default function RecruiterDashboard() {
   const [stats, setStats] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
   const [recentCandidates, setRecentCandidates] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  useEffect(() => {
+  // Analytics filter controls
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [difficultyFilter, setDifficultyFilter] = useState("all");
+  const [minScoreFilter, setMinScoreFilter] = useState("");
+
+  const fetchRecruiterData = () => {
+    setLoading(true);
+    setErrorMsg("");
+
+    const anaParams = {};
+    if (categoryFilter !== "all") anaParams.category = categoryFilter;
+    if (difficultyFilter !== "all") anaParams.difficulty = difficultyFilter;
+    if (minScoreFilter !== "" && !Number.isNaN(Number(minScoreFilter))) {
+      anaParams.min_score = Number(minScoreFilter);
+    }
+
     Promise.all([
-      recruiterApi.getStats().catch(() => ({ data: { total_candidates: 0, active_candidates: 0, total_interviews: 0, average_candidate_score: null } })),
-      recruiterApi.getCandidates({ limit: 5 }).catch(() => ({ data: { items: [], total: 0 } })),
+      recruiterApi.getStats(),
+      recruiterApi.getAnalytics(anaParams),
+      recruiterApi.getCandidates({ limit: 5, sort_by: "recent" }),
     ])
-      .then(([statsRes, candidatesRes]) => {
+      .then(([statsRes, analyticsRes, candidatesRes]) => {
         setStats(statsRes.data);
+        setAnalytics(analyticsRes.data);
         setRecentCandidates(candidatesRes.data?.items || []);
+      })
+      .catch((err) => {
+        setErrorMsg(err?.message || "Unable to load recruiter pipeline data.");
       })
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  };
+
+  useEffect(() => {
+    fetchRecruiterData();
+  }, [categoryFilter, difficultyFilter, minScoreFilter]);
+
+  const resetFilters = () => {
+    setCategoryFilter("all");
+    setDifficultyFilter("all");
+    setMinScoreFilter("");
+  };
+
+  const hasFilters =
+    categoryFilter !== "all" || difficultyFilter !== "all" || minScoreFilter !== "";
+
+  const benchmarks = analytics?.competency_benchmarks || [];
+  const categoryBreakdown = analytics?.category_breakdown || [];
+  const difficultyBreakdown = analytics?.difficulty_breakdown || [];
+  const candidateComparisons = analytics?.candidate_comparisons || [];
+  const poolSummary = analytics?.summary || stats || {};
 
   return (
     <div>
       <PageHeading
         eyebrow="RECRUITMENT CONSOLE"
-        title="Candidate Pipeline & Talent Review"
-        description="Monitor candidate pool activity, inspect completed technical assessments, and review submitted candidate resumes."
+        title="Candidate Pipeline & Talent Intelligence"
+        description="Review comparable technical competency benchmarks, candidate assessment statistics, and verified candidate profiles."
         action={
           <Link to="/recruiter/candidates" className="btn-primary text-xs">
             <Search size={14} />
-            <span>Search Candidates</span>
+            <span>Open Candidate Directory</span>
           </Link>
         }
       />
+
+      {errorMsg && (
+        <div className="mb-6 p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchRecruiterData}
+            className="font-semibold underline hover:text-red-900"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Filter Toolbar */}
+      <div className="panel mb-6 p-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Filter analytics by track"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="all">All Interview Tracks</option>
+              <option value="Technical">Technical</option>
+              <option value="Behavioral">Behavioral</option>
+              <option value="HR">HR</option>
+              <option value="Mixed">Mixed</option>
+            </select>
+
+            <select
+              aria-label="Filter analytics by difficulty"
+              value={difficultyFilter}
+              onChange={(e) => setDifficultyFilter(e.target.value)}
+              className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="all">All Difficulty Levels</option>
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+            </select>
+
+            <select
+              aria-label="Minimum score threshold"
+              value={minScoreFilter}
+              onChange={(e) => setMinScoreFilter(e.target.value)}
+              className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="">Any Score</option>
+              <option value="60">60%+ Average</option>
+              <option value="75">75%+ Average</option>
+              <option value="85">85%+ Average</option>
+            </select>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="btn-secondary h-9 px-3 text-xs"
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={fetchRecruiterData}
+            disabled={loading}
+            className="btn-secondary h-9 px-3 text-xs self-start md:self-auto"
+          >
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
 
       {/* Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
         <StatCard
           label="Total Candidate Pool"
-          value={loading ? "..." : stats?.total_candidates ?? 0}
-          helper="Registered platform candidates"
+          value={loading ? "..." : poolSummary?.total_candidates ?? 0}
+          helper={`${poolSummary?.candidates_with_resumes ?? 0} with uploaded resumes`}
           icon={Users}
           tone="blue"
         />
         <StatCard
           label="Active Candidates"
-          value={loading ? "..." : stats?.active_candidates ?? 0}
-          helper="Verified & active status"
+          value={loading ? "..." : poolSummary?.active_candidates ?? 0}
+          helper={`${poolSummary?.candidates_with_completed_interviews ?? 0} with completed sessions`}
           icon={UserCheck}
           tone="green"
         />
         <StatCard
-          label="Interviews Conducted"
-          value={loading ? "..." : stats?.total_interviews ?? 0}
-          helper="Total completed mock sessions"
+          label="Evaluated Assessments"
+          value={loading ? "..." : poolSummary?.evaluated_interviews ?? 0}
+          helper={`${poolSummary?.completed_interviews ?? 0} completed of ${poolSummary?.total_interviews ?? 0} total`}
           icon={Clock}
           tone="purple"
         />
@@ -76,27 +201,126 @@ export default function RecruiterDashboard() {
           value={
             loading
               ? "..."
-              : stats?.average_candidate_score
-              ? `${stats.average_candidate_score}%`
-              : "N/A"
+              : poolSummary?.average_candidate_score !== null &&
+                poolSummary?.average_candidate_score !== undefined
+                ? `${poolSummary.average_candidate_score}%`
+                : "Not assessed"
           }
-          helper="Across scored assessments"
+          helper={
+            poolSummary?.highest_candidate_score !== null &&
+              poolSummary?.highest_candidate_score !== undefined
+              ? `Highest evaluated score: ${poolSummary.highest_candidate_score}%`
+              : "Across evaluated sessions"
+          }
           icon={Award}
           tone="slate"
         />
       </div>
 
-      {/* Candidate Pipeline */}
-      <div className="panel mb-7">
+      {/* Competency Benchmarks & Category Distributions */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-7">
+        <div className="panel lg:col-span-6" data-testid="recruiter-competency-benchmarks">
+          <SectionTitle
+            title="Pool Competency Benchmarks"
+            subtitle="Nominal weights: Communication 30% • Technical 30% • Confidence 25% • Professionalism 15%"
+            action={<Target size={16} className="text-slate-400" />}
+          />
+
+          <HorizontalBarList
+            items={benchmarks.map((b) => ({
+              key: b.key,
+              label: `${b.label} (${Math.round((b.nominal_weight || 0) * 100)}%)`,
+              value: b.average_score,
+              valueLabel: b.average_score !== null ? `${b.average_score}%` : "Unavailable",
+              meta: `${b.evaluated_sessions} session(s)`,
+              tone:
+                b.key === "technical_relevance"
+                  ? "emerald"
+                  : b.key === "professionalism"
+                    ? "slate"
+                    : "indigo",
+            }))}
+            emptyText="No evaluated candidate competency benchmarks available for the selected filters."
+          />
+        </div>
+
+        <div className="panel lg:col-span-6 space-y-4">
+          <SectionTitle
+            title="Track & Difficulty Coverage"
+            subtitle="Assessment volume and mean scores across evaluated sessions"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+                Interview Tracks
+              </span>
+              {categoryBreakdown.length > 0 ? (
+                <div className="space-y-2">
+                  {categoryBreakdown.map((cat) => (
+                    <div
+                      key={cat.name}
+                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <strong className="text-slate-800 block">{cat.name}</strong>
+                        <span className="text-[11px] text-slate-500">
+                          {cat.evaluated_sessions} evaluated
+                        </span>
+                      </div>
+                      <span className="font-bold text-slate-900">
+                        {cat.average_score !== null ? `${cat.average_score}%` : "Not assessed"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No track data in range.</p>
+              )}
+            </div>
+
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+                Difficulty Levels
+              </span>
+              {difficultyBreakdown.length > 0 ? (
+                <div className="space-y-2">
+                  {difficultyBreakdown.map((diff) => (
+                    <div
+                      key={diff.name}
+                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <strong className="text-slate-800 block">{diff.name}</strong>
+                        <span className="text-[11px] text-slate-500">
+                          {diff.evaluated_sessions} evaluated
+                        </span>
+                      </div>
+                      <span className="font-bold text-slate-900">
+                        {diff.average_score !== null ? `${diff.average_score}%` : "Not assessed"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No difficulty data in range.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Comparable Technical Candidate Assessment Matrix */}
+      <div className="panel mb-7" data-testid="recruiter-comparison-table">
         <SectionTitle
-          title="Recent Candidate Activity"
-          subtitle="Real-time candidates registered in your talent pipeline"
+          title="Comparable Candidate Assessment Results"
+          subtitle="Candidates ranked strictly by evaluated assessment scores, technical relevance, and communication — never by gaze or facial signals"
           action={
             <Link
               to="/recruiter/candidates"
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
             >
-              <span>View all candidates</span>
+              <span>Filter & inspect all candidates</span>
               <ArrowRight size={13} />
             </Link>
           }
@@ -104,6 +328,84 @@ export default function RecruiterDashboard() {
 
         {loading ? (
           <div className="py-12 text-center text-xs text-slate-500">
+            Loading candidate comparisons...
+          </div>
+        ) : candidateComparisons.length > 0 ? (
+          <div className="data-table-container">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Candidate</th>
+                  <th>Evaluated</th>
+                  <th>Avg Score</th>
+                  <th>Technical Relevance</th>
+                  <th>Communication</th>
+                  <th>Professionalism</th>
+                  <th>Assessments</th>
+                  <th className="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {candidateComparisons.map((c) => (
+                  <tr key={c.candidate_id}>
+                    <td>
+                      <div className="font-semibold text-slate-900">{c.full_name}</div>
+                      <div className="text-xs text-slate-500">{c.email}</div>
+                    </td>
+                    <td className="text-xs font-medium text-slate-700">
+                      {c.evaluated_interviews} session(s)
+                    </td>
+                    <td>
+                      <Badge variant={c.average_score >= 75 ? "green" : c.average_score >= 60 ? "blue" : "amber"}>
+                        {c.average_score !== null ? `${c.average_score}%` : "Not assessed"}
+                      </Badge>
+                    </td>
+                    <td className="text-xs font-semibold text-slate-800">
+                      {c.technical_relevance_avg !== null ? `${c.technical_relevance_avg}%` : "Unavailable"}
+                    </td>
+                    <td className="text-xs text-slate-700">
+                      {c.communication_avg !== null ? `${c.communication_avg}%` : "Unavailable"}
+                    </td>
+                    <td className="text-xs text-slate-700">
+                      {c.professionalism_avg !== null ? `${c.professionalism_avg}%` : "Unavailable"}
+                    </td>
+                    <td className="text-xs">
+                      <span className="text-slate-600">
+                        {c.complete_assessments} complete • {c.partial_assessments} partial
+                      </span>
+                    </td>
+                    <td className="text-right">
+                      <Link
+                        to={`/recruiter/candidates?id=${c.candidate_id}`}
+                        className="btn-secondary text-xs py-1 px-2.5"
+                      >
+                        <span>Inspect</span>
+                        <ExternalLink size={12} />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="No evaluated candidate comparisons match these filters"
+            description="Adjust track, difficulty, or minimum score filters, or view registered candidates in the directory."
+          />
+        )}
+      </div>
+
+      {/* Recent Candidate Activity */}
+      <div className="panel mb-7">
+        <SectionTitle
+          title="Recent Candidate Registrations"
+          subtitle="Authorized view of registered candidates in the talent pool"
+        />
+
+        {loading ? (
+          <div className="py-10 text-center text-xs text-slate-500">
             Loading candidate records...
           </div>
         ) : recentCandidates.length > 0 ? (
@@ -137,7 +439,7 @@ export default function RecruiterDashboard() {
                         {c.resume_count > 0 ? (
                           <span className="text-emerald-700 font-medium flex items-center gap-1">
                             <CheckCircle2 size={13} />
-                            <span>Uploaded</span>
+                            <span>{c.resume_count} uploaded</span>
                           </span>
                         ) : (
                           <span className="text-slate-400">None</span>
@@ -145,13 +447,13 @@ export default function RecruiterDashboard() {
                       </span>
                     </td>
                     <td>
-                      <span className="font-semibold text-slate-800">
-                        {c.interview_count}
-                      </span>
+                      <span className="font-semibold text-slate-800">{c.interview_count}</span>
                     </td>
                     <td>
                       <span className="font-medium text-slate-700">
-                        {c.average_score !== null ? `${c.average_score}%` : "—"}
+                        {c.average_score !== null && c.average_score !== undefined
+                          ? `${c.average_score}%`
+                          : "—"}
                       </span>
                     </td>
                     <td>
@@ -177,22 +479,20 @@ export default function RecruiterDashboard() {
           <EmptyState
             icon={Users}
             title="No candidates registered yet"
-            description="When candidates sign up and use SmartHire AI, their profiles, resumes, and interview evaluations will appear here."
+            description="Registered candidates and their completed assessments will appear here."
           />
         )}
       </div>
 
-      {/* Recruitment Guidance Note */}
+      {/* Privacy & Responsible Evaluation Notice */}
       <div className="p-4 bg-slate-100/70 border border-slate-200 rounded-xl flex items-start gap-3 text-xs text-slate-600">
-        <Briefcase className="text-slate-500 flex-shrink-0 mt-0.5" size={16} />
+        <ShieldCheck className="text-indigo-600 flex-shrink-0 mt-0.5" size={16} />
         <div>
-          <strong className="text-slate-800 block mb-0.5">Recruiter Evaluation Workflow</strong>
-          Candidates practice technical, behavioural, and domain interviews. You can inspect
-          their submitted question responses, time taken per question, and attached resumes directly
-          from the Candidate Directory.
+          <strong className="text-slate-800 block mb-0.5">Responsible Assessment Governance</strong>
+          {analytics?.privacy_notice ||
+            "Candidate comparison scores evaluate technical relevance, structured communication, and response professionalism. Raw audio/video recordings are never stored, and optional camera presentation metrics never generate hiring or rejection decisions."}
         </div>
       </div>
     </div>
   );
 }
-

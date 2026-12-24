@@ -14,6 +14,8 @@ EXPECTED_TABLES = {
     "one_time_tokens",
     "resumes",
     "interview_sessions",
+    "notifications",
+    "interview_reminders",
 }
 
 

@@ -349,3 +349,111 @@ async def test_monitoring_input_validation_errors_via_http(client, session):
         files={"file": ("bad.jpg", b"not-jpeg", "image/jpeg")},
     )
     assert bad_frame.status_code == 400
+
+
+async def test_submit_is_idempotent_and_ai_failure_does_not_fabricate_scores(
+    client, session, monkeypatch
+):
+    """Duplicate submissions do not re-run AI, and live AI failures leave score as None cleanly."""
+    _user, token = await user_with_token(
+        client, session, ("candidate",), "m3_submit_safety@example.com"
+    )
+
+    gen = await client.post(
+        "/api/v1/candidate/interviews/generate",
+        headers=bearer(token),
+        json={"job_role": "Backend Engineer", "category": "Technical", "question_count": 1},
+    )
+    iv_id = gen.json()["id"]
+
+    await client.post(
+        f"/api/v1/candidate/interviews/{iv_id}/answers",
+        headers=bearer(token),
+        json={
+            "question_index": 0,
+            "answer": "Use idempotency keys and database transactions.",
+            "duration_seconds": 30,
+        },
+    )
+
+    # Simulate configured AI provider failing on submit
+    async def fail_eval(*args, **kwargs):
+        raise RuntimeError("Upstream AI timeout")
+
+    monkeypatch.setattr(GeminiService, "evaluate_interview_answers", fail_eval)
+
+    submit_fail = await client.post(
+        f"/api/v1/candidate/interviews/{iv_id}/submit",
+        headers=bearer(token),
+        json={"duration_seconds": 35},
+    )
+    assert submit_fail.status_code == 200
+    failed_body = submit_fail.json()
+    assert failed_body["status"] == "completed"
+    assert failed_body["evaluation_status"] == "failed"
+    assert failed_body["score"] is None
+    assert (
+        failed_body["responses"][0]["answer"]
+        == "Use idempotency keys and database transactions."
+    )
+
+    # Retrying /evaluate while AI still fails returns 503 and preserves None score
+    retry_still_down = await client.post(
+        f"/api/v1/candidate/interviews/{iv_id}/evaluate",
+        headers=bearer(token),
+    )
+    assert retry_still_down.status_code == 503
+
+    # Restore healthy evaluation and retry cleanly
+    eval_calls = 0
+
+    async def ok_eval(*args, **kwargs):
+        nonlocal eval_calls
+        eval_calls += 1
+        return {
+            "overall_score": 82,
+            "technical_proficiency": 84,
+            "communication_and_clarity": 80,
+            "problem_solving": 80,
+            "relevance_and_depth": 82,
+            "summary": "Clear explanation of idempotent transactions.",
+            "key_strengths": ["Concrete idempotency pattern."],
+            "key_gaps": ["Mention retry backoff."],
+            "recommended_topics": ["Distributed Transactions"],
+            "next_steps": ["Practice failure recovery scenarios."],
+            "question_evaluations": [
+                {
+                    "question_order": 1,
+                    "question": failed_body["questions"][0]["question_text"],
+                    "status": "answered",
+                    "score": 8,
+                    "what_went_well": "Good coverage.",
+                    "areas_for_improvement": "Add TTL details.",
+                    "suggestions": "Discuss storage cleanup.",
+                    "sample_strong_answer": "Store idempotency key with TTL...",
+                }
+            ],
+            "ai_provider": "google_gemini",
+            "status": "verified_live_ai",
+        }
+
+    monkeypatch.setattr(GeminiService, "evaluate_interview_answers", ok_eval)
+
+    retry_ok = await client.post(
+        f"/api/v1/candidate/interviews/{iv_id}/evaluate",
+        headers=bearer(token),
+    )
+    assert retry_ok.status_code == 200
+    assert retry_ok.json()["evaluation_status"] == "completed"
+    assert retry_ok.json()["score"] is not None
+    assert eval_calls == 1
+
+    # Duplicate submit returns persisted completed session without invoking AI again
+    dup_submit = await client.post(
+        f"/api/v1/candidate/interviews/{iv_id}/submit",
+        headers=bearer(token),
+        json={"duration_seconds": 99},
+    )
+    assert dup_submit.status_code == 200
+    assert dup_submit.json()["score"] == retry_ok.json()["score"]
+    assert eval_calls == 1

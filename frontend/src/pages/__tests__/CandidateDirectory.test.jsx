@@ -135,4 +135,22 @@ describe("CandidateDirectory — Recruiter Weighted & Multimodal Candidate View"
       expect(screen.getByText(/No candidates match your criteria/i)).toBeInTheDocument();
     });
   });
+
+  it("displays explicit error alert with Retry when recruiter candidate directory fetch fails", async () => {
+    recruiterApi.getCandidates
+      .mockRejectedValueOnce(new Error("Could not load candidate directory."))
+      .mockResolvedValueOnce({ data: { items: [], total: 0 } });
+
+    render(
+      <MemoryRouter>
+        <CandidateDirectory />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/Could not load candidate directory/i);
+    fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/No candidates match your criteria/i)).toBeInTheDocument();
+    });
+  });
 });

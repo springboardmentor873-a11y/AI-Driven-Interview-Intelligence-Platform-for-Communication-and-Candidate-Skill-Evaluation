@@ -1,8 +1,8 @@
 """Pydantic schemas for candidate resume and interview API endpoints."""
 
+import uuid
 from datetime import datetime
 from typing import Any
-import uuid
 
 from pydantic import BaseModel, Field
 
@@ -153,3 +153,42 @@ class CandidateStats(BaseModel):
     average_score: float | None
     latest_interview: InterviewRead | None
     latest_resume: ResumeRead | None = None
+
+
+class CandidateAnalyticsSummary(BaseModel):
+    total_interviews: int
+    completed_interviews: int
+    in_progress_interviews: int
+    evaluated_interviews: int
+    unevaluated_completed_interviews: int
+    resumes_uploaded: int
+    parsed_resumes: int
+    total_practice_time_seconds: int
+    average_session_duration_seconds: int
+    total_questions_answered: int
+    total_questions_presented: int
+    average_score: float | None = None
+    best_score: int | None = None
+    latest_score: int | None = None
+    score_delta_from_previous: int | None = None
+    complete_assessments_count: int
+    partial_assessments_count: int
+    average_weight_coverage: float | None = None
+
+
+class CandidateAnalyticsResponse(BaseModel):
+    summary: CandidateAnalyticsSummary
+    pillar_weights: dict[str, float]
+    performance_trends: list[dict[str, Any]]
+    competency_breakdown: list[dict[str, Any]]
+    skill_performance: list[dict[str, Any]]
+    category_breakdown: list[dict[str, Any]]
+    difficulty_breakdown: list[dict[str, Any]]
+    speech_trends: dict[str, Any]
+    recommendations: list[dict[str, str]]
+
+
+class RecruiterAccessRequestResponse(BaseModel):
+    recruiter_approval_requested: bool
+    already_approved: bool = False
+    message: str

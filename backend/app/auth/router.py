@@ -49,7 +49,11 @@ def _client_info(request: Request) -> service.ClientInfo:
 )
 async def register(body: RegisterRequest, db: DB) -> UserRead:
     user = await service.register_user(
-        db, email=body.email, password=body.password, full_name=body.full_name
+        db,
+        email=body.email,
+        password=body.password,
+        full_name=body.full_name,
+        request_recruiter_access=body.request_recruiter_access,
     )
     return UserRead.from_user(user)
 

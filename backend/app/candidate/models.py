@@ -1,7 +1,7 @@
-from datetime import datetime
 import uuid
+from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -10,6 +10,11 @@ from app.users.models import User
 
 class InterviewSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "interview_sessions"
+    __table_args__ = (
+        Index("ix_interview_sessions_user_status_created", "user_id", "status", "created_at"),
+        Index("ix_interview_sessions_status_eval_score", "status", "evaluation_status", "score"),
+        Index("ix_interview_sessions_category_difficulty", "category", "difficulty"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
@@ -49,6 +54,9 @@ class InterviewSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 class Resume(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "resumes"
+    __table_args__ = (
+        Index("ix_resumes_user_status_created", "user_id", "status", "created_at"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True

@@ -1,0 +1,113 @@
+name: SmartHire AI CI
+
+on:
+  push:
+    branches:
+      - deva-harshini
+      - main
+  pull_request:
+    branches:
+      - deva-harshini
+      - main
+
+jobs:
+  backend-tests-and-lint:
+    name: Backend Lint, Migrations & Pytest
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: smarthire
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: smarthire_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd="pg_isready -U smarthire -d smarthire_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      ENVIRONMENT: test
+      DATABASE_URL: postgresql+asyncpg://smarthire:ci_test_password@127.0.0.1:5432/smarthire_test
+      TEST_DATABASE_URL: postgresql+asyncpg://smarthire:ci_test_password@127.0.0.1:5432/smarthire_test
+      JWT_SECRET_KEY: ci-only-secret-key-at-least-32-characters-long
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:5173
+      FRONTEND_URL: http://localhost:5173
+      MPLCONFIGDIR: /tmp/mplconfig
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install system media libraries (OpenCV / MediaPipe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libgles2 libglib2.0-0
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint Milestone 4 backend modules and tests
+        working-directory: backend
+        run: |
+          ruff check app/notifications app/candidate/analytics_service.py app/candidate/pdf_report_service.py app/auth/email.py app/admin app/main.py app/recruiter tests/test_milestone4_analytics.py tests/test_milestone4_part3.py tests/db/test_migrations.py
+
+      - name: Run full Ruff audit (non-blocking baseline visibility)
+        working-directory: backend
+        continue-on-error: true
+        run: ruff check app tests
+
+      - name: Download MediaPipe face_landmarker asset if missing
+        working-directory: backend
+        run: |
+          mkdir -p app/ai/assets
+          if [ ! -f app/ai/assets/face_landmarker.task ]; then
+            curl -fsSL -o app/ai/assets/face_landmarker.task \
+              https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task || true
+          fi
+
+      - name: Run Alembic migrations and complete Pytest suite
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          pytest -q
+
+  frontend-tests-and-build:
+    name: Frontend Vitest & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend unit and component tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build production bundle
+        working-directory: frontend
+        run: npm run build

@@ -109,10 +109,6 @@ export default function Profile() {
 
           <div className="divide-y divide-slate-100 text-xs">
             <div className="py-3 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">User Identifier (UUID)</span>
-              <span className="font-mono text-slate-700">{user?.id}</span>
-            </div>
-            <div className="py-3 flex items-center justify-between">
               <span className="text-slate-500 font-medium">Email Address</span>
               <div className="flex items-center gap-2">
                 <span className="font-medium text-slate-800">{user?.email}</span>

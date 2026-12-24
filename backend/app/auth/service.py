@@ -32,6 +32,7 @@ from app.core.security import (
     verify_dummy,
     verify_password,
 )
+from app.notifications import service as notif_service
 from app.users import repository as users_repo
 from app.users.models import RoleName, User, UserStatus
 
@@ -62,12 +63,25 @@ class RefreshResult:
 # ----------------------------------------------------------------------------- registration
 
 
-async def register_user(db: AsyncSession, *, email: str, password: str, full_name: str) -> User:
+async def register_user(
+    db: AsyncSession,
+    *,
+    email: str,
+    password: str,
+    full_name: str,
+    request_recruiter_access: bool = False,
+) -> User:
     password_hash = await hash_password(password)
     role = await users_repo.get_role_by_name(db, RoleName.CANDIDATE.value)
     if role is None:  # the migration seeds roles; a missing one is a deployment error
         raise RuntimeError("Role 'candidate' is missing; run `alembic upgrade head`.")
-    user = User(email=email, password_hash=password_hash, full_name=full_name)
+    user = User(
+        email=email,
+        password_hash=password_hash,
+        full_name=full_name,
+        recruiter_approval_requested=request_recruiter_access,
+        recruiter_requested_at=utcnow() if request_recruiter_access else None,
+    )
     user.roles = [role]  # public registration only ever grants the candidate role
     db.add(user)
     try:
@@ -346,6 +360,14 @@ async def change_password(
         db, user.id, RevokeReason.PASSWORD_CHANGED, now, except_session_id=ctx.session_id
     )
     await db.commit()
+    await notif_service.emit_notification(
+        db,
+        user_id=user.id,
+        kind="account_alert",
+        title="Account Password Changed",
+        message="Your account password was changed and other active sessions were signed out.",
+        link_url="/profile",
+    )
 
 
 def build_reset_url(settings: Settings, raw_token: str) -> str:
@@ -406,3 +428,11 @@ async def confirm_password_reset(db: AsyncSession, *, raw_token: str, new_passwo
     user.locked_until = None
     await repository.revoke_user_sessions(db, user.id, RevokeReason.PASSWORD_RESET, now)
     await db.commit()
+    await notif_service.emit_notification(
+        db,
+        user_id=user.id,
+        kind="account_alert",
+        title="Password Reset Completed",
+        message="Your account password was reset and previous active sessions were signed out.",
+        link_url="/profile",
+    )

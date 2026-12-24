@@ -226,7 +226,105 @@ async def test_candidate_can_delete_resume(client, session):
 # --------------------------------------------------------------------------- Interview Engine
 
 
-async def test_candidate_can_generate_and_complete_interview(client, session):
+async def test_candidate_can_generate_and_complete_interview(client, session, monkeypatch):
+    import json
+    from app.ai.gemini import GeminiService
+
+    async def _fake_run_generate_content(self, contents, *, temperature, timeout_seconds=None):
+        prompt_str = str(contents)
+        if "STRUCTURED EXTRACTED DETAILS" in prompt_str:
+            return json.dumps({
+                "summary": "Backend engineer experienced with Python, FastAPI, PostgreSQL, and Docker.",
+                "experience_level": "Mid-Level",
+                "categorized_technical_skills": {
+                    "programming_languages": ["Python"],
+                    "frameworks_and_libraries": ["FastAPI"],
+                    "databases": ["PostgreSQL"],
+                    "cloud_and_devops": ["Docker"],
+                    "ai_ml_data": [],
+                    "tools_and_platforms": [],
+                },
+                "non_technical_skills": ["Problem Solving"],
+                "strengths": ["Python async services and PostgreSQL indexing"],
+                "skill_gaps": ["Kubernetes orchestration"],
+                "recommended_roles": ["Python Developer", "Backend Engineer"],
+            }), "gemini-3.5-flash-lite"
+        if "REQUIRED NUMBER OF QUESTIONS" in prompt_str.upper():
+            return json.dumps([
+                {
+                    "question_text": "How do you manage async connection pooling in Python and FastAPI?",
+                    "category": "Technical",
+                    "difficulty": "Intermediate",
+                    "related_skill_or_topic": "Python",
+                    "question_order": 1,
+                    "evaluation_guidance": "Discuss event loop non-blocking I/O and SQLAlchemy pool sizing.",
+                },
+                {
+                    "question_text": "How do you diagnose slow queries and scale PostgreSQL?",
+                    "category": "Technical",
+                    "difficulty": "Intermediate",
+                    "related_skill_or_topic": "PostgreSQL",
+                    "question_order": 2,
+                    "evaluation_guidance": "Cover EXPLAIN ANALYZE, indexing, and pgbouncer.",
+                },
+                {
+                    "question_text": "Explain container security hardening in Docker for Smart Analytics Platform.",
+                    "category": "Technical",
+                    "difficulty": "Intermediate",
+                    "related_skill_or_topic": "Docker",
+                    "question_order": 3,
+                    "evaluation_guidance": "Cover non-root users, minimal base images, and secret handling.",
+                },
+            ]), "gemini-3.5-flash-lite"
+        return json.dumps({
+            "overall_score": 53,
+            "technical_proficiency": 78,
+            "communication_and_clarity": 80,
+            "problem_solving": 75,
+            "relevance_and_depth": 76,
+            "summary": "Strong answers on Python async handling and PostgreSQL scaling; third question unanswered.",
+            "key_strengths": ["Clear async I/O explanation", "Solid PostgreSQL pooling knowledge"],
+            "key_gaps": ["Complete all interview prompts"],
+            "recommended_topics": ["Docker Security"],
+            "next_steps": ["Practice full timed sessions"],
+            "question_evaluations": [
+                {
+                    "question_order": 1,
+                    "question": "How do you manage async connection pooling in Python and FastAPI?",
+                    "category": "Technical",
+                    "status": "answered",
+                    "score": 8,
+                    "what_went_well": "Explained asyncio and connection pooling accurately.",
+                    "areas_for_improvement": "Quantify pool overflow settings.",
+                    "suggestions": "Discuss pool_pre_ping.",
+                    "sample_strong_answer": "Configure SQLAlchemy AsyncEngine pool_size and max_overflow safely.",
+                },
+                {
+                    "question_order": 2,
+                    "question": "How do you diagnose slow queries and scale PostgreSQL?",
+                    "category": "Technical",
+                    "status": "answered",
+                    "score": 8,
+                    "what_went_well": "Referenced EXPLAIN plans, indexing, and pgbouncer.",
+                    "areas_for_improvement": "Note composite index selectivity.",
+                    "suggestions": "Include read replica trade-offs.",
+                    "sample_strong_answer": "Inspect pg_stat_statements, EXPLAIN ANALYZE, and pool connections.",
+                },
+                {
+                    "question_order": 3,
+                    "question": "Explain container security hardening in Docker for Smart Analytics Platform.",
+                    "category": "Technical",
+                    "status": "unanswered",
+                    "score": 0,
+                    "what_went_well": "No response was submitted for this question.",
+                    "areas_for_improvement": "Question left unanswered.",
+                    "suggestions": "Explain non-root users.",
+                    "sample_strong_answer": "Run containers as non-root with pinned digests and dropped capabilities.",
+                },
+            ],
+        }), "gemini-3.5-flash-lite"
+
+    monkeypatch.setattr(GeminiService, "_run_generate_content", _fake_run_generate_content)
     user, token = await user_with_token(client, session, ("candidate",), "cand_iv@example.com")
 
     # First upload resume

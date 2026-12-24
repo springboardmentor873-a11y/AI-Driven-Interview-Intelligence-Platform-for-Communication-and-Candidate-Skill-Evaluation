@@ -59,6 +59,17 @@ function formatObservableExpression(expr) {
   return labels[expr] || String(expr).replace(/_/g, " ");
 }
 
+function formatEvaluationOrigin(ev) {
+  if (!ev || ev.status === "failed") return null;
+  if (ev.ai_provider === "rule_based_fallback") {
+    return "Rule-based baseline evaluation (automated backup)";
+  }
+  if (ev.ai_provider) {
+    return "AI-assisted evaluation";
+  }
+  return null;
+}
+
 function hasQuestionContent(resp) {
   if (!resp) return false;
   return Boolean(
@@ -88,6 +99,7 @@ export default function Report() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [evaluating, setEvaluating] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [expandedQuestions, setExpandedQuestions] = useState({});
 
@@ -208,9 +220,14 @@ SPEECH & COMMUNICATION INSIGHTS:
 - Speaking Pace: ${speech?.average_wpm ? `${speech.average_wpm} WPM` : "Unavailable"}
 - Total Spoken Words: ${speech?.total_spoken_words ?? "Unavailable"}
 - Filler Words: ${speech?.status === "completed" ? `${speech.total_fillers ?? 0} (${speech.filler_rate_percent ?? 0}%)` : "Unavailable"}
+- Clarity Score: ${speech?.average_clarity_score !== null && speech?.average_clarity_score !== undefined ? `${speech.average_clarity_score}/100` : "Unavailable"}
+- Grammar Score: ${speech?.average_grammar_score !== null && speech?.average_grammar_score !== undefined ? `${speech.average_grammar_score}/100` : "Unavailable"}
+- Response Completeness: ${speech?.average_completeness_score !== null && speech?.average_completeness_score !== undefined ? `${speech.average_completeness_score}/100` : "Unavailable"}
+- Grammar Notes: ${speech?.grammar_observations?.length > 0 ? speech.grammar_observations.join(" ") : "Unavailable"}
 - Pronunciation Scoring: Unavailable with current speech service
 - Filler Observation: ${feedback.filler_word_observations || "Unavailable"}
 - Pace Feedback: ${feedback.speaking_pace_feedback || "Unavailable"}
+- Evaluation Method: ${formatEvaluationOrigin(ev) || "Standard assessment"}
 
 VISUAL PRESENTATION & EYE-CONTACT OBSERVATIONS:
 - Face Visibility: ${vision && vision.total_frames > 0 ? `${vision.face_visibility_percentage ?? 0}% (${vision.valid_observation_frames ?? 0}/${vision.total_frames} valid frames)` : "Unavailable"}
@@ -270,6 +287,31 @@ Assessment compiled by SmartHire AI Platform.`;
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPdf = async () => {
+    if (!session?.id || String(session.id).startsWith("local-")) return;
+    setDownloadingPdf(true);
+    setErrorMsg("");
+    try {
+      const res = await candidateApi.downloadInterviewReportPdf(session.id);
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: "application/pdf" });
+      const disp = res.headers?.["content-disposition"] || "";
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const roleSlug = (session.job_role || "interview").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const dateSlug = new Date().toISOString().slice(0, 10);
+      const filename = match?.[1] || `smarthire-${roleSlug}-assessment-${dateSlug}.pdf`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setErrorMsg(err?.message || "Could not download the PDF assessment report right now.");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -316,8 +358,11 @@ Assessment compiled by SmartHire AI Platform.`;
   const totalWords = responsesList.reduce((acc, r) => acc + countWordsForResponse(r), 0);
 
   const overallScore = session.score ?? evaluation?.overall_score ?? null;
+  const evaluationOrigin = formatEvaluationOrigin(evaluation);
   const ratingLabel = isZeroAnswer
     ? "Not assessed"
+    : session.evaluation_status === "failed"
+    ? "Feedback pending retry"
     : evaluation?.rating_label || getRubricLabel(overallScore);
 
   // Derive 4-pillar scores safely (preserve null as unavailable, never 0)
@@ -374,14 +419,22 @@ Assessment compiled by SmartHire AI Platform.`;
         title="Your Interview Assessment"
         description="Here's a detailed review of your performance, strengths and opportunities for improvement."
         action={
-          <div className="flex items-center gap-2 no-print">
+          <div className="flex items-center gap-2 no-print flex-wrap">
             <button onClick={handlePrint} className="btn-secondary text-xs">
               <Printer size={14} />
               <span>Print</span>
             </button>
-            <button onClick={handleExportText} className="btn-primary text-xs">
+            <button onClick={handleExportText} className="btn-secondary text-xs">
               <Download size={14} />
               <span>Export Summary</span>
+            </button>
+            <button
+              onClick={handleDownloadPdf}
+              disabled={downloadingPdf || String(session.id).startsWith("local-")}
+              className="btn-primary text-xs"
+            >
+              <FileText size={14} />
+              <span>{downloadingPdf ? "Preparing PDF..." : "Download PDF"}</span>
             </button>
           </div>
         }
@@ -431,11 +484,16 @@ Assessment compiled by SmartHire AI Platform.`;
               <Badge variant="green" icon={CheckCircle2}>
                 {formatStatus(session.status)}
               </Badge>
-              {!isZeroAnswer && evaluation && (
+              {!isZeroAnswer && evaluation && session.evaluation_status !== "failed" && (
                 <Badge variant={isCompleteAssessment ? "green" : "amber"}>
                   {isCompleteAssessment
                     ? "Complete Assessment (100%)"
                     : `Incomplete Assessment (${Math.round(weightCoverage * 100)}% coverage)`}
+                </Badge>
+              )}
+              {evaluationOrigin && (
+                <Badge variant={evaluation?.ai_provider === "rule_based_fallback" ? "amber" : "indigo"}>
+                  {evaluationOrigin}
                 </Badge>
               )}
             </div>
@@ -718,6 +776,38 @@ Assessment compiled by SmartHire AI Platform.`;
               </div>
             </div>
 
+            {hasCompletedSpeech && (
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10px] text-slate-500 font-bold uppercase block">Clarity</span>
+                  <span className="text-xs font-bold text-slate-900">
+                    {speechMetrics?.average_clarity_score !== null &&
+                    speechMetrics?.average_clarity_score !== undefined
+                      ? `${speechMetrics.average_clarity_score}/100`
+                      : "Unavailable"}
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10px] text-slate-500 font-bold uppercase block">Grammar</span>
+                  <span className="text-xs font-bold text-slate-900">
+                    {speechMetrics?.average_grammar_score !== null &&
+                    speechMetrics?.average_grammar_score !== undefined
+                      ? `${speechMetrics.average_grammar_score}/100`
+                      : "Unavailable"}
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-[10px] text-slate-500 font-bold uppercase block">Completeness</span>
+                  <span className="text-xs font-bold text-slate-900">
+                    {speechMetrics?.average_completeness_score !== null &&
+                    speechMetrics?.average_completeness_score !== undefined
+                      ? `${speechMetrics.average_completeness_score}/100`
+                      : "Unavailable"}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {hasCompletedSpeech &&
               Object.keys(speechMetrics?.per_filler_counts || {}).length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -743,6 +833,12 @@ Assessment compiled by SmartHire AI Platform.`;
                 {monitoringFeedback?.speaking_pace_feedback ||
                   "Unavailable — speaking pace requires recorded audio responses."}
               </p>
+              {hasCompletedSpeech && speechMetrics?.grammar_observations?.length > 0 && (
+                <p>
+                  <strong className="text-slate-800">Grammar & Phrasing:</strong>{" "}
+                  {speechMetrics.grammar_observations.join(" ")}
+                </p>
+              )}
               {monitoringFeedback?.communication_strengths?.length > 0 && (
                 <p>
                   <strong className="text-slate-800">Communication Notes:</strong>{" "}

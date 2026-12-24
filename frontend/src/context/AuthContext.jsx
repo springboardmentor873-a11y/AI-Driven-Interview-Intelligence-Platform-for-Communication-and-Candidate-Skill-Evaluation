@@ -76,10 +76,10 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const register = async (full_name, email, password) => {
+  const register = async (full_name, email, password, request_recruiter_access = false) => {
     setLoading(true);
     try {
-      await authApi.register({ full_name, email, password });
+      await authApi.register({ full_name, email, password, request_recruiter_access });
       return await login(email, password);
     } finally {
       setLoading(false);

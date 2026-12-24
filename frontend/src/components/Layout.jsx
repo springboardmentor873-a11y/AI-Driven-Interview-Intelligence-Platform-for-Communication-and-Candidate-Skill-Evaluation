@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
+  CalendarClock,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -19,6 +20,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./NotificationBell";
 import { Badge } from "./UI";
 
 export default function Layout() {
@@ -34,6 +36,7 @@ export default function Layout() {
     { to: "/app/resume", label: "Resume & Skills", icon: FileText },
     { to: "/app/history", label: "Interview History", icon: BookOpen },
     { to: "/app/analytics", label: "Performance", icon: TrendingUp },
+    { to: "/app/reminders", label: "Practice Reminders", icon: CalendarClock },
   ];
 
   const recruiterLinks = [
@@ -239,6 +242,9 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
+            <NotificationBell
+              isCandidate={isCandidate && !isCurrentAdminSection && !isCurrentRecruiterSection}
+            />
             <Link
               to="/profile"
               className="btn-secondary text-xs py-1.5 px-3"

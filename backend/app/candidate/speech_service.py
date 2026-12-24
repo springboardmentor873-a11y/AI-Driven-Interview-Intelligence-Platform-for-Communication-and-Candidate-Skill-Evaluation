@@ -107,6 +107,13 @@ _LIKE_FOLLOWING_LEGIT = {
     "redis",
     "docker",
     "java",
+    "many",
+    "most",
+    "other",
+    "services",
+    "databases",
+    "caching",
+    "microservices",
 }
 
 _LIKE_FILLER_PRECEDING = {
@@ -461,6 +468,20 @@ def aggregate_session_speech_metrics(
         else (question_result.get("transcription_status") or "unavailable")
     )
 
+    def _collect_unique_notes(field: str, limit: int = 5) -> list[str]:
+        seen: set[str] = set()
+        notes: list[str] = []
+        for item in completed_items:
+            raw_list = (item.get("communication_analysis") or {}).get(field) or []
+            for entry in raw_list:
+                cleaned = str(entry).strip()
+                if cleaned and cleaned not in seen:
+                    seen.add(cleaned)
+                    notes.append(cleaned)
+                    if len(notes) >= limit:
+                        return notes
+        return notes
+
     return {
         "status": overall_status,
         "transcribed_question_count": len(completed_items),
@@ -474,6 +495,9 @@ def aggregate_session_speech_metrics(
         "average_grammar_score": _avg_comm("grammar_score"),
         "average_completeness_score": _avg_comm("completeness_score"),
         "average_professional_tone_score": _avg_comm("professional_tone_score"),
+        "grammar_observations": _collect_unique_notes("grammar_observations"),
+        "communication_strengths": _collect_unique_notes("strengths"),
+        "communication_weaknesses": _collect_unique_notes("weaknesses"),
         "pronunciation_status": "unavailable",
         "per_question": per_question,
         "updated_at": utcnow().isoformat(),

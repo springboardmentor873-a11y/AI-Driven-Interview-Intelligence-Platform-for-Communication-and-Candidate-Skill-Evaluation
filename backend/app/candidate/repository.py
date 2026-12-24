@@ -239,7 +239,8 @@ async def submit_interview(
         session.duration_seconds = max(duration_seconds, session.duration_seconds)
     if notes:
         session.notes = notes
-    session.submitted_at = utcnow()
+    if not session.submitted_at:
+        session.submitted_at = utcnow()
     session.updated_at = utcnow()
 
     await db.commit()

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # --- Google Gemini AI ---
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_seconds: int = Field(45, ge=5, le=180)
 
     # --- Document & Resume Storage ---
     resume_upload_dir: str = "uploads/resumes"
@@ -37,6 +38,16 @@ class Settings(BaseSettings):
     gemini_audio_timeout_seconds: int = Field(45, ge=5, le=180)
     max_video_frame_size_mb: int = Field(2, ge=1, le=10)
     face_landmarker_model_path: str = "app/ai/assets/face_landmarker.task"
+
+    # --- Milestone 4: Outbound Email (SMTP) ---
+    smtp_host: str = ""
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from_email: str = ""
+    smtp_from_name: str = "SmartHire AI"
+    smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
 
     # --- JWT access tokens (algorithm is fixed to HS256 in code, never configurable) ---
     jwt_secret_key: SecretStr
@@ -115,6 +126,10 @@ class Settings(BaseSettings):
             "refresh": self.rate_limit_refresh,
             "password": self.rate_limit_password,
         }
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host.strip() and self.smtp_from_email.strip())
 
     @property
     def is_production(self) -> bool:

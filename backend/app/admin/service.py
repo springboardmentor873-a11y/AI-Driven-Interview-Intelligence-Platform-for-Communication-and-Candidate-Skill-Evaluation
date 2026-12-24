@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin import repository
 from app.auth import repository as auth_repo
 from app.auth.dependencies import AuthContext
+from app.auth.email import EmailSender
 from app.auth.models import RevokeReason
 from app.core.clock import utcnow
 from app.core.exceptions import (
@@ -22,6 +23,7 @@ from app.core.exceptions import (
     RoleAlreadyAssignedError,
     RoleNotAssignedError,
 )
+from app.notifications import service as notif_service
 from app.users import repository as users_repo
 from app.users.models import RoleName, User, UserStatus
 
@@ -48,7 +50,13 @@ async def _ensure_another_active_admin(db: AsyncSession, target: User) -> None:
 
 
 async def grant_role(
-    db: AsyncSession, actor: AuthContext, user_id: uuid.UUID, role: RoleName
+    db: AsyncSession,
+    actor: AuthContext,
+    user_id: uuid.UUID,
+    role: RoleName,
+    *,
+    email_sender: EmailSender | None = None,
+    frontend_url: str | None = None,
 ) -> User:
     """Give `role` to a user, recording who granted it. This is how recruiters are created."""
     user = await _require_user(db, user_id)
@@ -59,11 +67,75 @@ async def grant_role(
         raise RuntimeError(f"Role {role.value!r} is missing; run `python -m app.cli seed-roles`.")
     try:
         await repository.add_user_role(db, user.id, role_row.id, actor.user.id)
+        if role is RoleName.RECRUITER and user.recruiter_approval_requested:
+            user.recruiter_approval_requested = False
+            user.recruiter_requested_at = None
         await db.commit()
     except IntegrityError as exc:  # lost a race with an identical concurrent grant
         await db.rollback()
         raise RoleAlreadyAssignedError from exc
     logger.info("Role granted role=%s target=%s actor=%s", role.value, user_id, actor.user.id)
+    if role is RoleName.RECRUITER:
+        await notif_service.emit_notification(
+            db,
+            user_id=user.id,
+            kind="recruiter_approved",
+            title="Recruiter Access Approved",
+            message=(
+                "Your request for recruiter workspace access has been approved "
+                "by an administrator."
+            ),
+            link_url="/recruiter",
+            dedupe_key=f"recruiter_approved:{user.id}:{utcnow().isoformat()}",
+            email_sender=email_sender,
+            to_email=user.email,
+            frontend_url=frontend_url,
+        )
+    else:
+        await notif_service.emit_notification(
+            db,
+            user_id=user.id,
+            kind="account_alert",
+            title=f"Account Role Updated: {role.value.capitalize()}",
+            message=f"An administrator granted the {role.value} role to your account.",
+            link_url="/profile",
+            email_sender=email_sender,
+            to_email=user.email,
+            frontend_url=frontend_url,
+        )
+    return await _reload(db, user_id)
+
+
+async def dismiss_recruiter_request(
+    db: AsyncSession,
+    actor: AuthContext,
+    user_id: uuid.UUID,
+    *,
+    email_sender: EmailSender | None = None,
+    frontend_url: str | None = None,
+) -> User:
+    """Clear a pending recruiter access request without granting the recruiter role."""
+    user = await _require_user(db, user_id)
+    if user.recruiter_approval_requested:
+        user.recruiter_approval_requested = False
+        user.recruiter_requested_at = None
+        await db.commit()
+        logger.info("Recruiter request dismissed target=%s actor=%s", user_id, actor.user.id)
+        await notif_service.emit_notification(
+            db,
+            user_id=user.id,
+            kind="recruiter_rejected",
+            title="Recruiter Access Request Declined",
+            message=(
+                "Your request for recruiter workspace access was declined by an administrator. "
+                "Your candidate workspace remains available."
+            ),
+            link_url="/app",
+            dedupe_key=f"recruiter_rejected:{user.id}:{utcnow().isoformat()}",
+            email_sender=email_sender,
+            to_email=user.email,
+            frontend_url=frontend_url,
+        )
     return await _reload(db, user_id)
 
 
@@ -89,7 +161,13 @@ async def revoke_role(
 
 
 async def set_status(
-    db: AsyncSession, actor: AuthContext, user_id: uuid.UUID, status: UserStatus
+    db: AsyncSession,
+    actor: AuthContext,
+    user_id: uuid.UUID,
+    status: UserStatus,
+    *,
+    email_sender: EmailSender | None = None,
+    frontend_url: str | None = None,
 ) -> User:
     """Suspend or reactivate an account. Suspending also revokes every session of the user."""
     if user_id == actor.user.id:
@@ -108,6 +186,17 @@ async def set_status(
         await db.commit()
         logger.info(
             "Status changed status=%s target=%s actor=%s", status.value, user_id, actor.user.id
+        )
+        await notif_service.emit_notification(
+            db,
+            user_id=user.id,
+            kind="account_alert",
+            title=f"Account Status: {status.value.capitalize()}",
+            message=f"An administrator updated your account status to {status.value}.",
+            link_url="/profile",
+            email_sender=email_sender,
+            to_email=user.email,
+            frontend_url=frontend_url,
         )
     return await _reload(db, user_id)
 

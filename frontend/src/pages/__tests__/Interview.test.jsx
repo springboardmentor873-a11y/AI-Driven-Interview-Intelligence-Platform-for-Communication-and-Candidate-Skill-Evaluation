@@ -405,4 +405,55 @@ describe("Interview Room — Milestone 3 Consent, Audio, Transcript & Webcam Sam
       expect(screen.getByText(/Service unavailable/i)).toBeInTheDocument();
     });
   });
+
+  it("recovers cleanly if submit request drops after server already completed the interview", async () => {
+    candidateApi.getInterview.mockReset();
+    candidateApi.getInterview
+      .mockResolvedValueOnce({ data: structuredClone(BASE_SESSION) })
+      .mockResolvedValueOnce({
+        data: { ...structuredClone(BASE_SESSION), status: "completed" },
+      });
+    candidateApi.submitInterview.mockRejectedValueOnce(
+      new Error("The request timed out while waiting for assessment processing.")
+    );
+
+    renderInterview();
+    await screen.findByTestId("monitoring-consent-panel");
+    fireEvent.click(screen.getByRole("button", { name: /Continue in Written-Only Mode/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Submit Interview$/i }));
+    await screen.findByText(/Final Review & Submit Interview/i);
+    fireEvent.click(screen.getByRole("button", { name: /Confirm & Submit Interview/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("report-page")).toBeInTheDocument();
+    });
+  });
+
+  it("keeps review modal open with error for safe retry when submission genuinely fails", async () => {
+    candidateApi.getInterview.mockReset();
+    candidateApi.getInterview.mockResolvedValue({ data: structuredClone(BASE_SESSION) });
+    candidateApi.submitInterview.mockReset();
+    candidateApi.submitInterview
+      .mockRejectedValueOnce(new Error("Temporary server error"))
+      .mockResolvedValueOnce({
+        data: { ...structuredClone(BASE_SESSION), status: "completed" },
+      });
+
+    renderInterview();
+    await screen.findByTestId("monitoring-consent-panel");
+    fireEvent.click(screen.getByRole("button", { name: /Continue in Written-Only Mode/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Submit Interview$/i }));
+    await screen.findByText(/Final Review & Submit Interview/i);
+    fireEvent.click(screen.getByRole("button", { name: /Confirm & Submit Interview/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Temporary server error/i)).toBeInTheDocument();
+    });
+
+    // Retry succeeds cleanly
+    fireEvent.click(screen.getByRole("button", { name: /Confirm & Submit Interview/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("report-page")).toBeInTheDocument();
+    });
+  });
 });

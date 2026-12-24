@@ -9,6 +9,7 @@ vi.mock("../../lib/api", () => ({
     getInterview: vi.fn(),
     getInterviews: vi.fn(),
     evaluateInterview: vi.fn(),
+    downloadInterviewReportPdf: vi.fn(),
   },
 }));
 
@@ -49,6 +50,10 @@ const COMPLETE_SESSION = {
     filler_rate_percent: 2.38,
     per_filler_counts: { um: 1 },
     average_wpm: 126.0,
+    average_clarity_score: 85,
+    average_grammar_score: 88,
+    average_completeness_score: 82,
+    grammar_observations: ["Clean sentence mechanics with minor opening hesitation."],
     pronunciation_status: "unavailable",
     per_question: {
       "0": {
@@ -82,6 +87,7 @@ const COMPLETE_SESSION = {
     problem_solving: 80,
     relevance_and_depth: 84,
     summary: "Strong understanding of distributed caching strategies.",
+    ai_provider: "google_gemini",
     key_strengths: ["Clear architectural breakdown."],
     key_gaps: ["Mention cache stampede locks."],
     recommended_topics: ["Cache Stampede Prevention"],
@@ -328,5 +334,48 @@ describe("Report Page — Milestone 3 Weighted Assessment & Multimodal Insights"
     expect(capturedBlobText).not.toContain("969217f6");
 
     global.Blob = origBlob;
+  });
+
+  it("displays clarity, grammar, completeness metrics and distinguishes AI vs rule-based evaluation", async () => {
+    const aiSession = structuredClone(COMPLETE_SESSION);
+    candidateApi.getInterview.mockResolvedValue({ data: aiSession });
+    const { unmount } = renderReport();
+
+    const speechPanel = await screen.findByTestId("speech-insights-panel");
+    expect(speechPanel).toHaveTextContent("85/100");
+    expect(speechPanel).toHaveTextContent("88/100");
+    expect(speechPanel).toHaveTextContent("82/100");
+    expect(speechPanel).toHaveTextContent("Clean sentence mechanics with minor opening hesitation.");
+    expect(screen.getByText("AI-assisted evaluation")).toBeInTheDocument();
+    unmount();
+
+    const fallbackSession = structuredClone(COMPLETE_SESSION);
+    fallbackSession.evaluation.ai_provider = "rule_based_fallback";
+    candidateApi.getInterview.mockResolvedValue({ data: fallbackSession });
+    renderReport();
+
+    await screen.findByTestId("four-pillar-breakdown");
+    expect(screen.getByText("Rule-based baseline evaluation (automated backup)")).toBeInTheDocument();
+  });
+
+  it("downloads formatted A4 PDF report via backend endpoint", async () => {
+    candidateApi.getInterview.mockResolvedValue({ data: structuredClone(COMPLETE_SESSION) });
+    const fakePdfBlob = new Blob(["%PDF-1.4 mock"], { type: "application/pdf" });
+    candidateApi.downloadInterviewReportPdf.mockResolvedValue({
+      data: fakePdfBlob,
+      headers: { "content-disposition": 'attachment; filename="smarthire-full-stack-developer-assessment-2026-12-14.pdf"' },
+    });
+    URL.createObjectURL = vi.fn(() => "blob:mock-pdf");
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    renderReport();
+    await screen.findByTestId("four-pillar-breakdown");
+
+    fireEvent.click(screen.getByRole("button", { name: /Download PDF/i }));
+    await waitFor(() =>
+      expect(candidateApi.downloadInterviewReportPdf).toHaveBeenCalledWith(COMPLETE_SESSION.id)
+    );
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
   });
 });

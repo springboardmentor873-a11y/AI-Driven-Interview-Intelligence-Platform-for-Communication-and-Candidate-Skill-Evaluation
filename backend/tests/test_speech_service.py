@@ -156,6 +156,9 @@ async def test_process_question_audio_with_mocked_gemini(monkeypatch):
     assert agg["transcribed_question_count"] == 1
     assert agg["total_fillers"] == 2
     assert agg["pronunciation_status"] == "unavailable"
+    assert agg["grammar_observations"] == ["Generally well structured."]
+    assert agg["communication_strengths"] == ["Clear technical terminology."]
+    assert agg["communication_weaknesses"] == ["Reduce opening filler words."]
 
 
 async def test_process_question_audio_handles_transcription_failure(monkeypatch):

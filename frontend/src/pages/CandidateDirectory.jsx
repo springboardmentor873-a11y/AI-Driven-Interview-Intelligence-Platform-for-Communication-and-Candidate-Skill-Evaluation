@@ -8,6 +8,7 @@ import {
   FileText,
   Clock,
   Award,
+  Download,
   X,
   ExternalLink,
   ChevronLeft,
@@ -16,6 +17,7 @@ import {
   Mic,
   Eye,
   Info,
+  AlertCircle,
 } from "lucide-react";
 import { PageHeading, Badge, SectionTitle, EmptyState, Modal } from "../components/UI";
 import { recruiterApi } from "../lib/api";
@@ -42,23 +44,39 @@ export default function CandidateDirectory() {
   const [candidates, setCandidates] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Filters & pagination
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [difficultyFilter, setDifficultyFilter] = useState("all");
+  const [minScoreFilter, setMinScoreFilter] = useState("");
+  const [completedOnly, setCompletedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState("recent");
   const [page, setPage] = useState(0);
   const limit = 15;
 
   // Selected candidate for detail modal
   const [selectedCandidate, setSelectedCandidate] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [pdfDownloadingId, setPdfDownloadingId] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const fetchCandidates = () => {
     setLoading(true);
+    setErrorMsg("");
     const params = {
       limit,
       offset: page * limit,
+      sort_by: sortBy,
     };
     if (searchQuery.trim()) params.q = searchQuery.trim();
     if (statusFilter !== "all") params.status = statusFilter;
+    if (categoryFilter !== "all") params.category = categoryFilter;
+    if (difficultyFilter !== "all") params.difficulty = difficultyFilter;
+    if (minScoreFilter !== "" && !Number.isNaN(Number(minScoreFilter))) {
+      params.min_score = Number(minScoreFilter);
+    }
+    if (completedOnly) params.has_completed_interview = true;
 
     recruiterApi
       .getCandidates(params)
@@ -66,9 +84,10 @@ export default function CandidateDirectory() {
         setCandidates(res.data?.items || []);
         setTotal(res.data?.total || 0);
       })
-      .catch(() => {
+      .catch((err) => {
         setCandidates([]);
         setTotal(0);
+        setErrorMsg(err?.message || "Could not load candidate directory.");
       })
       .finally(() => {
         setLoading(false);
@@ -77,7 +96,7 @@ export default function CandidateDirectory() {
 
   useEffect(() => {
     fetchCandidates();
-  }, [page, statusFilter]);
+  }, [page, statusFilter, categoryFilter, difficultyFilter, minScoreFilter, completedOnly, sortBy]);
 
   // Handle URL query parameter ?id=...
   useEffect(() => {
@@ -95,13 +114,15 @@ export default function CandidateDirectory() {
 
   const loadCandidateDetail = (candidateId) => {
     setDetailLoading(true);
+    setErrorMsg("");
     recruiterApi
       .getCandidate(candidateId)
       .then((res) => {
         setSelectedCandidate(res.data);
       })
-      .catch(() => {
+      .catch((err) => {
         setSelectedCandidate(null);
+        setErrorMsg(err?.message || "Could not load candidate profile.");
       })
       .finally(() => {
         setDetailLoading(false);
@@ -126,8 +147,24 @@ export default function CandidateDirectory() {
         description="Search, inspect, and evaluate candidates registered across all mock interview tracks."
       />
 
+      {errorMsg && (
+        <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchCandidates}
+            className="font-semibold underline hover:text-red-900"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Filter Toolbar */}
-      <div className="panel mb-6 p-4">
+      <div className="panel mb-6 p-4 space-y-3">
         <form
           onSubmit={handleSearchSubmit}
           className="flex flex-col sm:flex-row items-center gap-3 justify-between"
@@ -142,8 +179,9 @@ export default function CandidateDirectory() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <select
+              aria-label="Account status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -155,11 +193,113 @@ export default function CandidateDirectory() {
               <option value="active">Active Only</option>
               <option value="suspended">Suspended</option>
             </select>
+
+            <select
+              aria-label="Interview track"
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(0);
+              }}
+              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="all">All Tracks</option>
+              <option value="Technical">Technical</option>
+              <option value="Behavioral">Behavioral</option>
+              <option value="HR">HR</option>
+              <option value="Mixed">Mixed</option>
+            </select>
+
+            <select
+              aria-label="Difficulty level"
+              value={difficultyFilter}
+              onChange={(e) => {
+                setDifficultyFilter(e.target.value);
+                setPage(0);
+              }}
+              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="all">All Difficulties</option>
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+            </select>
+
+            <select
+              aria-label="Minimum average score"
+              value={minScoreFilter}
+              onChange={(e) => {
+                setMinScoreFilter(e.target.value);
+                setPage(0);
+              }}
+              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="">Any Score</option>
+              <option value="60">60%+ Score</option>
+              <option value="75">75%+ Score</option>
+              <option value="85">85%+ Score</option>
+            </select>
+
+            <select
+              aria-label="Sort candidates"
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(0);
+              }}
+              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="recent">Newest Registered</option>
+              <option value="score_desc">Highest Score First</option>
+              <option value="score_asc">Lowest Score First</option>
+              <option value="interviews_desc">Most Completed</option>
+            </select>
+
             <button type="submit" className="btn-primary text-xs h-10 px-4">
-              Apply Filter
+              Search
             </button>
           </div>
         </form>
+
+        <div className="flex items-center justify-between flex-wrap gap-2 text-xs pt-2 border-t border-slate-100">
+          <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={completedOnly}
+              onChange={(e) => {
+                setCompletedOnly(e.target.checked);
+                setPage(0);
+              }}
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>Show only candidates with completed interviews</span>
+          </label>
+
+          {(searchQuery ||
+            statusFilter !== "all" ||
+            categoryFilter !== "all" ||
+            difficultyFilter !== "all" ||
+            minScoreFilter !== "" ||
+            completedOnly ||
+            sortBy !== "recent") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("all");
+                setCategoryFilter("all");
+                setDifficultyFilter("all");
+                setMinScoreFilter("");
+                setCompletedOnly(false);
+                setSortBy("recent");
+                setPage(0);
+              }}
+              className="text-indigo-600 hover:underline font-semibold"
+            >
+              Clear all filters
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Candidate List Table */}
@@ -212,14 +352,24 @@ export default function CandidateDirectory() {
                       )}
                     </td>
                     <td>
-                      <span className="font-semibold text-slate-800 text-xs">
+                      <span className="font-semibold text-slate-800 text-xs block">
                         {c.interview_count} sessions
                       </span>
+                      {c.completed_interview_count > 0 && (
+                        <span className="text-[11px] text-slate-500">
+                          {c.evaluated_interview_count ?? c.completed_interview_count} evaluated
+                        </span>
+                      )}
                     </td>
                     <td>
-                      <span className="font-medium text-slate-700 text-xs">
-                        {c.average_score !== null ? `${c.average_score}%` : "—"}
+                      <span className="font-medium text-slate-700 text-xs block">
+                        {c.average_score !== null && c.average_score !== undefined
+                          ? `${c.average_score}%`
+                          : "—"}
                       </span>
+                      {c.best_score !== null && c.best_score !== undefined && (
+                        <span className="text-[11px] text-slate-500">Best {c.best_score}%</span>
+                      )}
                     </td>
                     <td>
                       <span className="text-xs text-slate-500">
@@ -326,20 +476,32 @@ export default function CandidateDirectory() {
                   {selectedCandidate.resumes.map((r) => (
                     <div
                       key={r.id}
-                      className="p-2.5 border border-slate-200 rounded-lg flex items-center justify-between bg-white"
+                      className="p-3 border border-slate-200 rounded-lg bg-white space-y-2"
                     >
-                      <div className="min-w-0 flex-1">
-                        <strong className="block text-slate-800 truncate">
-                          {r.filename}
-                        </strong>
-                        <span className="text-[11px] text-slate-500">
-                          {(r.file_size / 1024).toFixed(1)} KB ·{" "}
-                          {new Date(r.created_at).toLocaleDateString()}
-                        </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <strong className="block text-slate-800 truncate">
+                            {r.filename}
+                          </strong>
+                          <span className="text-[11px] text-slate-500">
+                            {(r.file_size / 1024).toFixed(1)} KB ·{" "}
+                            {new Date(r.created_at).toLocaleDateString()}
+                            {r.analysis?.experience_level ? ` · ${r.analysis.experience_level}` : ""}
+                          </span>
+                        </div>
+                        <Badge variant="blue">
+                          {r.filename?.toLowerCase().endsWith(".docx") ? "DOCX Document" : "PDF Document"}
+                        </Badge>
                       </div>
-                      <Badge variant="blue">
-                        {r.filename?.toLowerCase().endsWith(".docx") ? "DOCX Document" : "PDF Document"}
-                      </Badge>
+                      {r.extracted_skills?.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {r.extracted_skills.slice(0, 8).map((skill) => (
+                            <Badge key={skill} variant="slate">
+                              {skill}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -408,6 +570,50 @@ export default function CandidateDirectory() {
                                   : `Incomplete (${coveragePct ?? 75}% coverage)`}
                               </Badge>
                             )}
+                            {ev?.ai_provider && (
+                              <Badge variant={ev.ai_provider === "rule_based_fallback" ? "amber" : "slate"}>
+                                {ev.ai_provider === "rule_based_fallback"
+                                  ? "Rule-based baseline"
+                                  : "AI-assisted"}
+                              </Badge>
+                            )}
+                            <button
+                              type="button"
+                              disabled={pdfDownloadingId === iv.id}
+                              onClick={async () => {
+                                setPdfDownloadingId(iv.id);
+                                try {
+                                  const res = await recruiterApi.downloadCandidateInterviewReportPdf(
+                                    selectedCandidate.id,
+                                    iv.id
+                                  );
+                                  const blob =
+                                    res.data instanceof Blob
+                                      ? res.data
+                                      : new Blob([res.data], { type: "application/pdf" });
+                                  const disp = res.headers?.["content-disposition"] || "";
+                                  const match = disp.match(/filename="?([^"]+)"?/i);
+                                  const url = URL.createObjectURL(blob);
+                                  const a = document.createElement("a");
+                                  a.href = url;
+                                  a.download =
+                                    match?.[1] ||
+                                    `smarthire-candidate-assessment.pdf`;
+                                  a.click();
+                                  URL.revokeObjectURL(url);
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err?.message || "Unable to download PDF assessment report."
+                                  );
+                                } finally {
+                                  setPdfDownloadingId(null);
+                                }
+                              }}
+                              className="btn-secondary text-[11px] py-1 px-2"
+                            >
+                              <Download size={12} />
+                              <span>{pdfDownloadingId === iv.id ? "PDF..." : "PDF"}</span>
+                            </button>
                           </div>
                         </div>
 
@@ -495,38 +701,82 @@ export default function CandidateDirectory() {
                           </p>
                         )}
 
-                        {iv.responses?.length > 0 && (
-                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              Captured Answers Sample
+                        {ev?.question_evaluations?.length > 0 ? (
+                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Question-Level Evaluations
                             </span>
-                            {iv.responses.slice(0, 2).map((ans, idx) => {
-                              const typed = (ans.answer || "").trim();
-                              const spoken = (ans.audio_transcript || "").trim();
+                            {ev.question_evaluations.map((qe, qIdx) => {
+                              const typed = (qe.submitted_answer || "").trim();
+                              const spoken = (qe.audio_transcript || "").trim();
                               return (
-                                <div key={idx} className="bg-slate-50 p-2 rounded text-slate-700 space-y-0.5">
-                                  <p className="font-semibold text-slate-800">
-                                    Q: {ans.question}
-                                  </p>
+                                <div key={qIdx} className="bg-slate-50 p-2.5 rounded text-slate-700 space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="font-semibold text-slate-800">
+                                      Q{qe.question_order || qIdx + 1}: {qe.question}
+                                    </p>
+                                    <Badge variant={qe.score >= 7 ? "green" : qe.score > 0 ? "blue" : "slate"}>
+                                      {qe.status === "unanswered" ? "Unanswered" : `${qe.score}/10`}
+                                    </Badge>
+                                  </div>
                                   {typed && (
-                                    <p className="text-slate-600 truncate">
+                                    <p className="text-slate-600 line-clamp-2">
                                       Typed: {typed}
                                     </p>
                                   )}
                                   {spoken && (
-                                    <p className="text-indigo-800 truncate">
+                                    <p className="text-indigo-800 line-clamp-2">
                                       Spoken: {spoken}
                                     </p>
                                   )}
-                                  {!typed && !spoken && (
-                                    <p className="text-slate-400 italic">
-                                      (No response recorded)
+                                  {qe.what_went_well && (
+                                    <p className="text-[11px] text-emerald-800">
+                                      Strength: {qe.what_went_well}
+                                    </p>
+                                  )}
+                                  {qe.areas_for_improvement && (
+                                    <p className="text-[11px] text-amber-800">
+                                      Gap: {qe.areas_for_improvement}
                                     </p>
                                   )}
                                 </div>
                               );
                             })}
                           </div>
+                        ) : (
+                          iv.responses?.length > 0 && (
+                            <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                Captured Answers Sample
+                              </span>
+                              {iv.responses.slice(0, 2).map((ans, idx) => {
+                                const typed = (ans.answer || "").trim();
+                                const spoken = (ans.audio_transcript || "").trim();
+                                return (
+                                  <div key={idx} className="bg-slate-50 p-2 rounded text-slate-700 space-y-0.5">
+                                    <p className="font-semibold text-slate-800">
+                                      Q: {ans.question}
+                                    </p>
+                                    {typed && (
+                                      <p className="text-slate-600 truncate">
+                                        Typed: {typed}
+                                      </p>
+                                    )}
+                                    {spoken && (
+                                      <p className="text-indigo-800 truncate">
+                                        Spoken: {spoken}
+                                      </p>
+                                    )}
+                                    {!typed && !spoken && (
+                                      <p className="text-slate-400 italic">
+                                        (No response recorded)
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )
                         )}
                       </div>
                     );

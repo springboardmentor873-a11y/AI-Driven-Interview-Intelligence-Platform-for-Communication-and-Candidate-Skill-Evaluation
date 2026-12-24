@@ -116,6 +116,7 @@ def test_weighted_assessment_all_four_pillars_exact_formula():
         "average_grammar_score": 88,
         "average_completeness_score": 84,
         "average_professional_tone_score": 90,
+        "grammar_observations": ["Phrasing is concise and grammatically clean."],
     }
     vision_metrics = {
         "status": "completed",

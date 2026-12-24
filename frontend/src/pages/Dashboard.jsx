@@ -1,19 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  PlayCircle,
-  FileText,
-  Clock,
-  Award,
-  CheckCircle2,
-  ArrowRight,
-  BookOpen,
-  ChevronRight,
-  ShieldAlert,
-  Sparkles,
-  RefreshCw,
-  Layers,
-} from "lucide-react";
+import { AlertCircle, BookOpen, CheckCircle2, Clock, Award, FileText, ArrowRight, ChevronRight, Layers, PlayCircle, RefreshCw, ShieldAlert, Sparkles } from "lucide-react";
 import { PageHeading, StatCard, SectionTitle, Badge, EmptyState } from "../components/UI";
 import { useAuth } from "../context/AuthContext";
 import { candidateApi } from "../lib/api";
@@ -22,28 +9,26 @@ import { formatStatus } from "../lib/status";
 export default function CandidateDashboard() {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
   const [recentInterviews, setRecentInterviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const fetchDashboardData = () => {
     setLoading(true);
+    setErrorMsg("");
     Promise.all([
-      candidateApi.getStats().catch(() => ({
-        data: {
-          interviews_completed: 0,
-          interviews_in_progress: 0,
-          resumes_uploaded: 0,
-          total_practice_time_seconds: 0,
-          average_score: null,
-          latest_interview: null,
-          latest_resume: null,
-        },
-      })),
-      candidateApi.getInterviews(6, 0).catch(() => ({ data: [] })),
+      candidateApi.getStats(),
+      candidateApi.getInterviews(6, 0),
+      candidateApi.getAnalytics().catch(() => ({ data: null })),
     ])
-      .then(([statsRes, interviewsRes]) => {
+      .then(([statsRes, interviewsRes, analyticsRes]) => {
         setStats(statsRes.data);
         setRecentInterviews(interviewsRes.data || []);
+        setAnalytics(analyticsRes?.data || null);
+      })
+      .catch((err) => {
+        setErrorMsg(err?.message || "Unable to load your dashboard metrics right now.");
       })
       .finally(() => {
         setLoading(false);
@@ -60,6 +45,10 @@ export default function CandidateDashboard() {
   const totalPracticeTimeSeconds = stats?.total_practice_time_seconds ?? 0;
   const averageScore = stats?.average_score;
   const latestResume = stats?.latest_resume;
+  const analyticsSummary = analytics?.summary;
+  const bestScore = analyticsSummary?.best_score ?? null;
+  const competencies = analytics?.competency_breakdown || [];
+  const topRecommendations = analytics?.recommendations || [];
 
   const inProgressInterview = recentInterviews.find((i) => i.status === "in_progress");
 
@@ -84,6 +73,22 @@ export default function CandidateDashboard() {
           </Link>
         }
       />
+
+      {errorMsg && (
+        <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchDashboardData}
+            className="font-semibold underline hover:text-red-900"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Unfinished / In-Progress Interview Resume Banner */}
       {inProgressInterview && (
@@ -189,9 +194,11 @@ export default function CandidateDashboard() {
           label="Interviews Completed"
           value={loading ? "..." : interviewsCompleted}
           helper={
-            interviewsCompleted > 0
-              ? `${interviewsCompleted} completed assessments`
-              : "No sessions completed yet"
+            interviewsInProgress > 0
+              ? `${interviewsInProgress} active in progress`
+              : interviewsCompleted > 0
+                ? `${analyticsSummary?.evaluated_interviews ?? interviewsCompleted} evaluated`
+                : "No sessions completed yet"
           }
           icon={PlayCircle}
           tone="purple"
@@ -199,7 +206,7 @@ export default function CandidateDashboard() {
         <StatCard
           label="Total Practice Time"
           value={loading ? "..." : formatDuration(totalPracticeTimeSeconds)}
-          helper="Time spent answering questions"
+          helper="Across completed practice sessions"
           icon={Clock}
           tone="blue"
         />
@@ -215,14 +222,14 @@ export default function CandidateDashboard() {
           value={
             loading
               ? "..."
-              : averageScore !== null
-              ? `${averageScore}%`
-              : "—"
+              : averageScore !== null && averageScore !== undefined
+                ? `${averageScore}%`
+                : "—"
           }
           helper={
-            averageScore !== null
-              ? "Across completed assessments"
-              : "Calculated upon assessment"
+            bestScore !== null
+              ? `Best score: ${bestScore}%`
+              : "Calculated from evaluated sessions"
           }
           icon={Award}
           tone="green"
@@ -321,10 +328,10 @@ export default function CandidateDashboard() {
                     <td>
                       {iv.status === "in_progress" ? (
                         <Badge variant="amber">In Progress</Badge>
-                      ) : iv.score !== null ? (
+                      ) : iv.score !== null && iv.score !== undefined ? (
                         <span className="font-bold text-slate-900">{iv.score}%</span>
                       ) : (
-                        <span className="text-slate-400 text-xs">Completed</span>
+                        <Badge variant="slate">Not assessed</Badge>
                       )}
                     </td>
                     <td className="text-xs text-slate-500">
@@ -366,6 +373,79 @@ export default function CandidateDashboard() {
           />
         )}
       </div>
+
+      {/* Competency Snapshot & Recommendations (real evaluated sessions only) */}
+      {(analyticsSummary?.evaluated_interviews > 0 || topRecommendations.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-7">
+          <div className="panel">
+            <SectionTitle
+              title="Four-Pillar Competency Snapshot"
+              subtitle="Nominal weights: Communication 30% • Confidence 25% • Technical 30% • Professionalism 15%"
+              action={
+                <Link
+                  to="/app/analytics"
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                >
+                  <span>Full analytics</span>
+                  <ChevronRight size={14} />
+                </Link>
+              }
+            />
+            <div className="grid grid-cols-2 gap-3 mt-2">
+              {competencies.map((comp) => {
+                const avail = comp.average_score !== null && comp.average_score !== undefined;
+                return (
+                  <div
+                    key={comp.key}
+                    className="p-3 rounded-lg bg-slate-50 border border-slate-100"
+                  >
+                    <span className="text-[11px] font-semibold text-slate-600 block">
+                      {comp.label} ({Math.round((comp.nominal_weight || 0) * 100)}%)
+                    </span>
+                    <span
+                      className={`text-base font-bold mt-1 block ${
+                        avail ? "text-slate-900" : "text-slate-400 italic text-xs font-medium"
+                      }`}
+                    >
+                      {avail ? `${comp.average_score}%` : "Unavailable"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="panel">
+            <SectionTitle
+              title="Evidence-Based Next Focus"
+              subtitle="Generated from your actual completed assessments and delivery metrics"
+            />
+            {topRecommendations.length > 0 ? (
+              <div className="space-y-2.5 mt-2">
+                {topRecommendations.slice(0, 2).map((rec, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <strong className="text-slate-900">{rec.title}</strong>
+                      <Badge variant={rec.priority === "high" ? "amber" : "blue"}>
+                        {rec.area}
+                      </Badge>
+                    </div>
+                    <p className="text-slate-600 leading-relaxed">{rec.detail}</p>
+                    <span className="text-[11px] text-slate-500 block mt-1">{rec.evidence}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 italic py-4">
+                Complete an assessment to unlock targeted recommendations.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Practice Tracks Overview */}
       <div className="panel">

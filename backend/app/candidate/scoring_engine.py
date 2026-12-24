@@ -347,6 +347,35 @@ def _build_grounded_monitoring_feedback(
                 "Insert deliberate pauses after architectural trade-offs "
                 "to pace delivery near 130–150 WPM."
             )
+
+        avg_clarity = speech_metrics.get("average_clarity_score")
+        avg_grammar = speech_metrics.get("average_grammar_score")
+        avg_completeness = speech_metrics.get("average_completeness_score")
+        grammar_obs_list = speech_metrics.get("grammar_observations") or []
+
+        if avg_grammar is not None:
+            if avg_grammar >= 80:
+                comm_strengths.append(f"Clear grammar and phrasing precision ({avg_grammar}/100).")
+            else:
+                comm_weaknesses.append(
+                    f"Spoken grammar and phrasing could be tightened ({avg_grammar}/100)."
+                )
+        if avg_clarity is not None and avg_clarity >= 80:
+            comm_strengths.append(f"Structured spoken clarity ({avg_clarity}/100).")
+        if avg_completeness is not None and avg_completeness < 70:
+            comm_weaknesses.append(
+                f"Spoken response completeness scored {avg_completeness}/100; "
+                "expand answers with concrete architectural rationale."
+            )
+        for obs in grammar_obs_list[:2]:
+            if obs not in comm_weaknesses:
+                comm_weaknesses.append(obs)
+        for s_item in (speech_metrics.get("communication_strengths") or [])[:2]:
+            if s_item not in comm_strengths:
+                comm_strengths.append(s_item)
+        for w_item in (speech_metrics.get("communication_weaknesses") or [])[:2]:
+            if w_item not in comm_weaknesses:
+                comm_weaknesses.append(w_item)
     else:
         filler_obs = "Unavailable — no spoken audio responses were recorded for this session."
         pace_fb = "Unavailable — speaking pace requires recorded audio responses."

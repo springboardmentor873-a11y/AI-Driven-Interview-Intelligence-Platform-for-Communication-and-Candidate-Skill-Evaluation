@@ -1,53 +1,56 @@
 import { useEffect, useState } from "react";
 import {
-  Shield,
-  Users,
-  UserCheck,
-  UserX,
-  KeyRound,
-  Search,
-  Filter,
-  CheckCircle2,
+  AlertCircle,
   AlertTriangle,
-  RefreshCw,
-  Plus,
-  Trash2,
+  Award,
+  Briefcase,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  FileText,
   Clock,
-  Briefcase,
-  UserPlus,
+  FileText,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  Users,
   X,
 } from "lucide-react";
 import {
-  PageHeading,
-  StatCard,
-  SectionTitle,
   Badge,
   EmptyState,
   Modal,
+  PageHeading,
+  SectionTitle,
+  StatCard,
 } from "../components/UI";
+import { ActivityColumnChart, HorizontalBarList } from "../components/Charts";
 import { adminApi } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function AdminDashboard() {
   const { user: currentAdmin } = useAuth();
   const [stats, setStats] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [activityDays, setActivityDays] = useState(14);
   const [users, setUsers] = useState([]);
   const [totalUsers, setTotalUsers] = useState(0);
   const [loading, setLoading] = useState(true);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
-  // Filters and pagination
+  // Filters & pagination
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [pendingFilter, setPendingFilter] = useState("all");
   const [page, setPage] = useState(0);
   const limit = 15;
 
-  // Modals for actions
+  // Modals & action notifications
   const [selectedUser, setSelectedUser] = useState(null);
   const [roleToGrant, setRoleToGrant] = useState("candidate");
   const [roleModalOpen, setRoleModalOpen] = useState(false);
@@ -55,15 +58,16 @@ export default function AdminDashboard() {
   const [actionSuccess, setActionSuccess] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
 
-  const fetchStats = () => {
+  const fetchStatsAndAnalytics = (daysVal = activityDays) => {
     setStatsLoading(true);
-    adminApi
-      .getStats()
-      .then((res) => {
-        setStats(res.data);
+    setLoadError("");
+    Promise.all([adminApi.getStats(), adminApi.getAnalytics({ days: daysVal })])
+      .then(([statsRes, analyticsRes]) => {
+        setStats(statsRes.data);
+        setAnalytics(analyticsRes.data);
       })
-      .catch(() => {
-        setStats(null);
+      .catch((err) => {
+        setLoadError(err?.message || "Failed to load platform analytics.");
       })
       .finally(() => {
         setStatsLoading(false);
@@ -79,6 +83,7 @@ export default function AdminDashboard() {
     if (searchQuery.trim()) params.q = searchQuery.trim();
     if (roleFilter !== "all") params.role = roleFilter;
     if (statusFilter !== "all") params.status = statusFilter;
+    if (pendingFilter === "pending") params.pending_recruiter = true;
 
     adminApi
       .getUsers(params)
@@ -89,6 +94,7 @@ export default function AdminDashboard() {
       .catch((err) => {
         setUsers([]);
         setTotalUsers(0);
+        setActionError(err?.message || "Failed to load user records.");
       })
       .finally(() => {
         setLoading(false);
@@ -96,12 +102,17 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    fetchStatsAndAnalytics(activityDays);
+  }, [activityDays]);
 
   useEffect(() => {
     fetchUsers();
-  }, [page, roleFilter, statusFilter]);
+  }, [page, roleFilter, statusFilter, pendingFilter]);
+
+  const refreshAll = () => {
+    fetchStatsAndAnalytics(activityDays);
+    fetchUsers();
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -125,8 +136,7 @@ export default function AdminDashboard() {
       await adminApi.grantRole(selectedUser.id, roleToGrant);
       setActionSuccess(`Role '${roleToGrant}' granted to ${selectedUser.email}.`);
       setRoleModalOpen(false);
-      fetchUsers();
-      fetchStats();
+      refreshAll();
     } catch (err) {
       setActionError(err.message || "Failed to grant role.");
     } finally {
@@ -140,11 +150,26 @@ export default function AdminDashboard() {
     setActionSuccess("");
     try {
       await adminApi.grantRole(targetUser.id, "recruiter");
-      setActionSuccess(`Recruiter privileges approved for ${targetUser.email}.`);
-      fetchUsers();
-      fetchStats();
+      setActionSuccess(`Recruiter access approved for ${targetUser.email}.`);
+      refreshAll();
     } catch (err) {
       setActionError(err.message || "Failed to approve recruiter role.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDismissRecruiterRequest = async (targetUser) => {
+    if (!confirm(`Reject/dismiss recruiter request from ${targetUser.email}?`)) return;
+    setActionBusy(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await adminApi.dismissRecruiterRequest(targetUser.id);
+      setActionSuccess(`Recruiter request dismissed for ${targetUser.email}.`);
+      refreshAll();
+    } catch (err) {
+      setActionError(err.message || "Failed to dismiss recruiter request.");
     } finally {
       setActionBusy(false);
     }
@@ -158,8 +183,7 @@ export default function AdminDashboard() {
     try {
       await adminApi.revokeRole(targetUser.id, "recruiter");
       setActionSuccess(`Recruiter privileges revoked from ${targetUser.email}.`);
-      fetchUsers();
-      fetchStats();
+      refreshAll();
     } catch (err) {
       setActionError(err.message || "Failed to revoke recruiter role.");
     } finally {
@@ -181,8 +205,7 @@ export default function AdminDashboard() {
     try {
       await adminApi.revokeRole(targetUser.id, roleName);
       setActionSuccess(`Role '${roleName}' revoked from ${targetUser.email}.`);
-      fetchUsers();
-      fetchStats();
+      refreshAll();
     } catch (err) {
       setActionError(err.message || "Failed to revoke role.");
     } finally {
@@ -205,8 +228,7 @@ export default function AdminDashboard() {
     try {
       await adminApi.updateStatus(targetUser.id, newStatus);
       setActionSuccess(`Account status updated to '${newStatus}'.`);
-      fetchUsers();
-      fetchStats();
+      refreshAll();
     } catch (err) {
       setActionError(err.message || "Failed to update account status.");
     } finally {
@@ -228,8 +250,7 @@ export default function AdminDashboard() {
     try {
       await adminApi.deleteUser(targetUser.id);
       setActionSuccess(`User account ${targetUser.email} has been permanently deleted.`);
-      fetchUsers();
-      fetchStats();
+      refreshAll();
     } catch (err) {
       setActionError(err.message || "Failed to delete user account.");
     } finally {
@@ -237,20 +258,24 @@ export default function AdminDashboard() {
     }
   };
 
+  const userMetrics = analytics?.user_metrics || stats || {};
+  const interviewMetrics = analytics?.interview_metrics || {};
+  const resumeMetrics = analytics?.resume_metrics || {};
+  const pendingRecruiters = analytics?.pending_recruiters || [];
+  const activityTrends = analytics?.activity_trends || [];
+  const categoryDist = analytics?.category_distribution || [];
+  const difficultyDist = analytics?.difficulty_distribution || [];
   const totalPages = Math.ceil(totalUsers / limit);
 
   return (
     <div>
       <PageHeading
         eyebrow="SYSTEM GOVERNANCE"
-        title="Platform Administration"
-        description="Oversee real platform accounts, enforce role-based access control policies, and monitor system metrics."
+        title="Platform Administration & Analytics"
+        description="Monitor registered users, review genuine recruiter approval requests, oversee interviews and resumes, and manage role access."
         action={
           <button
-            onClick={() => {
-              fetchStats();
-              fetchUsers();
-            }}
+            onClick={refreshAll}
             className="btn-secondary text-xs"
             disabled={loading || statsLoading}
           >
@@ -263,7 +288,19 @@ export default function AdminDashboard() {
         }
       />
 
-      {/* Notifications */}
+      {loadError && (
+        <div className="mb-6 p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} />
+            <span>{loadError}</span>
+          </div>
+          <button type="button" onClick={refreshAll} className="font-semibold underline">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Action Notifications */}
       {actionSuccess && (
         <div className="mb-6 p-3 bg-emerald-50 text-emerald-800 text-xs rounded-lg flex items-center justify-between border border-emerald-200">
           <div className="flex items-center gap-2">
@@ -293,54 +330,210 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Real Platform Statistics */}
+      {/* Platform KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5 mb-7">
         <StatCard
           label="Total Users"
-          value={statsLoading ? "..." : stats?.total_users ?? 0}
-          helper="Registered platform accounts"
+          value={statsLoading ? "..." : userMetrics?.total_users ?? 0}
+          helper={`${userMetrics?.active_users ?? 0} active • ${userMetrics?.suspended_users ?? 0} suspended`}
           icon={Users}
           tone="slate"
         />
         <StatCard
           label="Candidates"
-          value={statsLoading ? "..." : stats?.candidates_count ?? 0}
-          helper="Active candidate pool"
+          value={statsLoading ? "..." : userMetrics?.candidates_count ?? 0}
+          helper={`${userMetrics?.recent_signups_7d ?? stats?.recent_signups_count ?? 0} signups (7d)`}
           icon={UserCheck}
           tone="blue"
         />
         <StatCard
           label="Recruiters"
-          value={statsLoading ? "..." : stats?.recruiters_count ?? 0}
-          helper="Approved recruiters"
+          value={statsLoading ? "..." : userMetrics?.recruiters_count ?? 0}
+          helper={`${userMetrics?.pending_recruiter_requests ?? 0} pending request(s)`}
           icon={Briefcase}
           tone="purple"
         />
         <StatCard
           label="Interviews"
-          value={statsLoading ? "..." : stats?.total_interviews ?? 0}
-          helper="Completed sessions"
+          value={statsLoading ? "..." : interviewMetrics?.total_interviews ?? stats?.total_interviews ?? 0}
+          helper={`${interviewMetrics?.completed_interviews ?? 0} completed • ${interviewMetrics?.in_progress_interviews ?? 0} active`}
           icon={Clock}
           tone="green"
         />
         <StatCard
-          label="Resumes"
-          value={statsLoading ? "..." : stats?.total_resumes ?? 0}
-          helper="Parsed documents"
-          icon={FileText}
-          tone="amber"
-        />
-        <StatCard
-          label="Active Accounts"
+          label="Platform Avg Score"
           value={
             statsLoading
               ? "..."
-              : `${stats?.active_users ?? 0}`
+              : interviewMetrics?.average_platform_score !== null &&
+                interviewMetrics?.average_platform_score !== undefined
+                ? `${interviewMetrics.average_platform_score}%`
+                : "—"
           }
-          helper={`${stats?.recent_signups_count ?? 0} signups this week`}
-          icon={ShieldCheck}
-          tone="slate"
+          helper={`${interviewMetrics?.evaluated_interviews ?? 0} evaluated assessments`}
+          icon={Award}
+          tone="green"
         />
+        <StatCard
+          label="Resumes"
+          value={statsLoading ? "..." : resumeMetrics?.total_resumes ?? stats?.total_resumes ?? 0}
+          helper={`${resumeMetrics?.parsed_resumes ?? 0} parsed ready`}
+          icon={FileText}
+          tone="amber"
+        />
+      </div>
+
+      {/* Genuine Pending Recruiter Requests Queue */}
+      <div className="panel mb-7" data-testid="pending-recruiters-panel">
+        <SectionTitle
+          title="Pending Recruiter Approval Requests"
+          subtitle="Only accounts that explicitly requested recruiter workspace access appear here"
+          action={
+            <Badge variant={pendingRecruiters.length > 0 ? "amber" : "green"}>
+              {pendingRecruiters.length} pending
+            </Badge>
+          }
+        />
+
+        {statsLoading ? (
+          <div className="py-6 text-center text-xs text-slate-500">
+            Checking pending recruiter requests...
+          </div>
+        ) : pendingRecruiters.length > 0 ? (
+          <div className="space-y-2.5">
+            {pendingRecruiters.map((req) => (
+              <div
+                key={req.id}
+                className="p-3.5 rounded-lg border border-amber-200 bg-amber-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="font-semibold text-xs text-slate-900">
+                    {req.full_name}{" "}
+                    <span className="text-slate-500 font-normal">({req.email})</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Requested:{" "}
+                    {req.recruiter_requested_at
+                      ? new Date(req.recruiter_requested_at).toLocaleString()
+                      : new Date(req.created_at).toLocaleDateString()}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => handleQuickApproveRecruiter(req)}
+                    className="btn-brand text-xs py-1.5 px-3"
+                  >
+                    Approve Recruiter
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => handleDismissRecruiterRequest(req)}
+                    className="btn-secondary text-xs py-1.5 px-3 text-red-700 hover:bg-red-50 border-red-200"
+                  >
+                    Reject Request
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-4 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-500">
+            No pending recruiter approval requests at this time.
+          </div>
+        )}
+      </div>
+
+      {/* Platform Activity Visualization & Track/Evaluation Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-7">
+        <div className="panel lg:col-span-7" data-testid="admin-activity-chart">
+          <SectionTitle
+            title="Platform Activity Trends"
+            subtitle="Daily signups, interviews started, and completed sessions"
+            action={
+              <select
+                aria-label="Activity window days"
+                value={activityDays}
+                onChange={(e) => setActivityDays(Number(e.target.value))}
+                className="h-8 px-2.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              >
+                <option value={7}>Last 7 Days</option>
+                <option value={14}>Last 14 Days</option>
+                <option value={30}>Last 30 Days</option>
+              </select>
+            }
+          />
+
+          {activityTrends.length > 0 ? (
+            <ActivityColumnChart
+              data={activityTrends}
+              ariaLabel="Daily platform signups and interview activity chart"
+            />
+          ) : (
+            <p className="text-xs text-slate-400 italic py-8 text-center">
+              No recent activity recorded in this window.
+            </p>
+          )}
+        </div>
+
+        <div className="panel lg:col-span-5 space-y-5">
+          <div>
+            <SectionTitle
+              title="Interview & Evaluation Breakdown"
+              subtitle="Assessment pipeline completeness and category volume"
+            />
+            <div className="grid grid-cols-2 gap-2.5 text-xs mb-4">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Complete (4 Pillars)</span>
+                <strong className="text-base text-slate-900">
+                  {interviewMetrics?.complete_assessments_count ?? 0}
+                </strong>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Partial (Written-Only)</span>
+                <strong className="text-base text-slate-900">
+                  {interviewMetrics?.partial_assessments_count ?? 0}
+                </strong>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Failed Evaluations</span>
+                <strong className="text-base text-slate-900">
+                  {interviewMetrics?.failed_evaluations ?? 0}
+                </strong>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span className="text-slate-500 block">Parsed / Failed Resumes</span>
+                <strong className="text-base text-slate-900">
+                  {resumeMetrics?.parsed_resumes ?? 0} / {resumeMetrics?.failed_or_ocr_resumes ?? 0}
+                </strong>
+              </div>
+            </div>
+
+            <HorizontalBarList
+              items={categoryDist.map((c) => ({
+                key: c.name,
+                label: `${c.name} Track`,
+                value: c.average_score,
+                valueLabel: c.average_score !== null ? `${c.average_score}% avg` : "Not assessed",
+                meta: `${c.completed_sessions}/${c.total_sessions} completed`,
+                tone: "indigo",
+              }))}
+              emptyText="No interview sessions recorded yet."
+            />
+
+            {difficultyDist.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                {difficultyDist.map((d) => (
+                  <Badge key={d.name} variant="slate">
+                    {d.name}: {d.total_sessions} session(s)
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Filter and User Search Toolbar */}
@@ -361,6 +554,7 @@ export default function AdminDashboard() {
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <select
+              aria-label="Filter by role"
               value={roleFilter}
               onChange={(e) => {
                 setRoleFilter(e.target.value);
@@ -375,6 +569,7 @@ export default function AdminDashboard() {
             </select>
 
             <select
+              aria-label="Filter by account status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -385,6 +580,19 @@ export default function AdminDashboard() {
               <option value="all">All Statuses</option>
               <option value="active">Active Only</option>
               <option value="suspended">Suspended Only</option>
+            </select>
+
+            <select
+              aria-label="Filter by recruiter request status"
+              value={pendingFilter}
+              onChange={(e) => {
+                setPendingFilter(e.target.value);
+                setPage(0);
+              }}
+              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+            >
+              <option value="all">All Requests</option>
+              <option value="pending">Pending Recruiter Requests</option>
             </select>
 
             <button type="submit" className="btn-primary text-xs h-10 px-4">
@@ -398,7 +606,7 @@ export default function AdminDashboard() {
       <div className="panel mb-6">
         <SectionTitle
           title="User Accounts & Access Control"
-          subtitle={`Showing ${users.length} of ${totalUsers} real user records`}
+          subtitle={`Showing ${users.length} of ${totalUsers} user account(s)`}
         />
 
         {loading ? (
@@ -415,7 +623,7 @@ export default function AdminDashboard() {
                   <th>Provider</th>
                   <th>Status</th>
                   <th>Registered</th>
-                  <th className="text-right">Actions & Permissions</th>
+                  <th className="text-right">Actions &amp; Permissions</th>
                 </tr>
               </thead>
               <tbody>
@@ -426,17 +634,18 @@ export default function AdminDashboard() {
                   return (
                     <tr key={u.id}>
                       <td>
-                        <div className="font-semibold text-slate-900">
-                          {u.full_name}
+                        <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                          <span>{u.full_name}</span>
                           {isCurrent && (
-                            <span className="ml-2 text-[10px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded">
+                            <span className="text-[10px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded">
                               You
                             </span>
                           )}
+                          {u.recruiter_approval_requested && !isRecruiter && (
+                            <Badge variant="amber">Recruiter Request</Badge>
+                          )}
                         </div>
-                        <div className="text-xs text-slate-500 font-mono">
-                          {u.email}
-                        </div>
+                        <div className="text-xs text-slate-500">{u.email}</div>
                       </td>
                       <td>
                         <div className="flex flex-wrap items-center gap-1">
@@ -451,13 +660,12 @@ export default function AdminDashboard() {
                                     r === "admin"
                                       ? "slate"
                                       : r === "recruiter"
-                                      ? "purple"
-                                      : "blue"
+                                        ? "purple"
+                                        : "blue"
                                   }
                                 >
                                   {r}
                                 </Badge>
-                                {/* Revoke button if not revoking own admin */}
                                 {!(isCurrent && r === "admin") && (
                                   <button
                                     type="button"
@@ -500,8 +708,7 @@ export default function AdminDashboard() {
                         </span>
                       </td>
                       <td className="text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Recruiter Quick Approval / Revocation Button */}
+                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
                           {!isCurrent && (
                             <>
                               {!isRecruiter ? (
@@ -523,6 +730,17 @@ export default function AdminDashboard() {
                                   className="btn-secondary text-[11px] py-1 px-2 text-purple-700 hover:text-purple-900 hover:bg-purple-50 border-purple-200"
                                 >
                                   Revoke Recruiter
+                                </button>
+                              )}
+
+                              {u.recruiter_approval_requested && !isRecruiter && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDismissRecruiterRequest(u)}
+                                  disabled={actionBusy}
+                                  className="btn-secondary text-[11px] py-1 px-2 text-slate-700"
+                                >
+                                  Dismiss Request
                                 </button>
                               )}
 
@@ -569,6 +787,7 @@ export default function AdminDashboard() {
                   setSearchQuery("");
                   setRoleFilter("all");
                   setStatusFilter("all");
+                  setPendingFilter("all");
                   setPage(0);
                   fetchUsers();
                 }}
@@ -624,9 +843,9 @@ export default function AdminDashboard() {
                 onChange={(e) => setRoleToGrant(e.target.value)}
                 className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
               >
-                <option value="candidate">Candidate (Practice & Assessments)</option>
-                <option value="recruiter">Recruiter (Candidate Review & Talent Pool)</option>
-                <option value="admin">Administrator (Platform & Role Governance)</option>
+                <option value="candidate">Candidate (Practice &amp; Assessments)</option>
+                <option value="recruiter">Recruiter (Candidate Review &amp; Talent Pool)</option>
+                <option value="admin">Administrator (Platform &amp; Role Governance)</option>
               </select>
             </div>
 
@@ -658,4 +877,3 @@ export default function AdminDashboard() {
     </div>
   );
 }
-

@@ -81,12 +81,33 @@ export default function Interview() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const existingSessionId = searchParams.get("session_id");
+  const initialRoleParam = searchParams.get("role");
+  const initialCatParam = searchParams.get("category");
+  const initialDiffParam = searchParams.get("difficulty");
+
+  const isStandardRole = initialRoleParam && STANDARD_ROLES.includes(initialRoleParam);
 
   // Configuration state
-  const [jobRole, setJobRole] = useState("Software Engineer");
-  const [customRole, setCustomRole] = useState("");
-  const [category, setCategory] = useState("Technical");
-  const [difficulty, setDifficulty] = useState("Intermediate");
+  const [jobRole, setJobRole] = useState(
+    initialRoleParam
+      ? isStandardRole
+        ? initialRoleParam
+        : "Other / Custom Role"
+      : "Software Engineer"
+  );
+  const [customRole, setCustomRole] = useState(
+    initialRoleParam && !isStandardRole ? initialRoleParam : ""
+  );
+  const [category, setCategory] = useState(
+    ["Technical", "Behavioral", "HR", "Mixed"].includes(initialCatParam)
+      ? initialCatParam
+      : "Technical"
+  );
+  const [difficulty, setDifficulty] = useState(
+    ["Beginner", "Intermediate", "Advanced"].includes(initialDiffParam)
+      ? initialDiffParam
+      : "Intermediate"
+  );
   const [questionCount, setQuestionCount] = useState(5);
 
   // Resume context
@@ -302,8 +323,37 @@ export default function Interview() {
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
-      setCameraActive(stream.getVideoTracks().some((t) => t.enabled));
-      setMicActive(stream.getAudioTracks().some((t) => t.enabled));
+      const videoTracks = stream.getVideoTracks();
+      const audioTracks = stream.getAudioTracks();
+
+      videoTracks.forEach((track) => {
+        track.onended = () => {
+          setCameraActive(false);
+          if (samplingIntervalRef.current) {
+            clearInterval(samplingIntervalRef.current);
+            samplingIntervalRef.current = null;
+          }
+          frameAbortRef.current?.abort();
+          setVisionStatus("unavailable");
+          if (consentActiveRef.current) {
+            setDeviceError(
+              "Camera connection was interrupted. You can continue with typed or spoken answers."
+            );
+          }
+        };
+      });
+
+      audioTracks.forEach((track) => {
+        track.onended = () => {
+          setMicActive(false);
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+            setAudioErrorMsg("Microphone connection was interrupted.");
+          }
+        };
+      });
+
+      setCameraActive(videoTracks.some((t) => t.enabled && t.readyState === "live"));
+      setMicActive(audioTracks.some((t) => t.enabled && t.readyState === "live"));
       return true;
     } catch {
       setDeviceError(
@@ -747,7 +797,11 @@ export default function Interview() {
 
   // 5. Save Current Answer
   const saveCurrentAnswer = async (textToSave, index = currentIndex) => {
-    if (!activeSession) return;
+    if (!activeSession) return { ok: true };
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
     setSaveStatus("saving");
     try {
       const res = await candidateApi.saveAnswer(activeSession.id, {
@@ -757,8 +811,10 @@ export default function Interview() {
       });
       setActiveSession(res.data);
       setSaveStatus("saved");
-    } catch {
+      return { ok: true, data: res.data };
+    } catch (err) {
       setSaveStatus("unsaved");
+      return { ok: false, error: err?.message || "Could not save your current answer." };
     }
   };
 
@@ -809,25 +865,53 @@ export default function Interview() {
     if (isRecording) {
       stopAudioRecording(false);
     }
-    if (activeSession && currentAnswer !== (activeSession.responses?.[currentIndex]?.answer || "")) {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (
+      activeSession &&
+      (saveStatus === "unsaved" ||
+        currentAnswer !== (activeSession.responses?.[currentIndex]?.answer || ""))
+    ) {
       await saveCurrentAnswer(currentAnswer, currentIndex);
     }
     setSubmitModalOpen(true);
   };
 
   const handleSubmitInterview = async () => {
-    if (!activeSession) return;
+    if (!activeSession || submitting) return;
     setSubmitting(true);
     setErrorMsg("");
     teardownAllMonitoring();
+
+    const savedAnswer = activeSession.responses?.[currentIndex]?.answer || "";
+    if (saveStatus === "unsaved" || currentAnswer !== savedAnswer) {
+      const flushRes = await saveCurrentAnswer(currentAnswer, currentIndex);
+      if (!flushRes.ok) {
+        setErrorMsg(flushRes.error || "Could not save your latest response before submitting. Please try again.");
+        setSubmitting(false);
+        return;
+      }
+    }
+
     try {
-      await saveCurrentAnswer(currentAnswer, currentIndex);
       const res = await candidateApi.submitInterview(activeSession.id, {
         duration_seconds: sessionSeconds,
       });
       navigate(`/app/report?id=${res.data.id}`);
     } catch (err) {
-      setErrorMsg(err.message || "Failed to submit interview.");
+      // Recover cleanly if server already committed completion while response timed out/dropped
+      try {
+        const check = await candidateApi.getInterview(activeSession.id);
+        if (check?.data?.status === "completed") {
+          navigate(`/app/report?id=${check.data.id}`);
+          return;
+        }
+      } catch {
+        // Ignore follow-up check failure; surface original submit error cleanly
+      }
+      setErrorMsg(err.message || "Failed to submit interview. Your saved responses are preserved—please retry.");
       setSubmitting(false);
     }
   };

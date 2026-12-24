@@ -1,26 +1,30 @@
 """API endpoints for candidate resume management and AI-powered mock interviews."""
 
-import os
+import uuid
 from pathlib import Path
 from typing import Annotated, Any
-import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.gemini import GeminiService
 from app.auth.dependencies import AuthContext, get_auth_context
 from app.candidate import (
+    analytics_service,
     document_service,
     parser_service,
+    pdf_report_service,
     repository,
     scoring_engine,
     speech_service,
     vision_service,
 )
+from app.notifications import repository as notif_repo
+from app.notifications import service as notif_service
 from app.candidate.schemas import (
     AudioTranscriptionResponse,
+    CandidateAnalyticsResponse,
     CandidateStats,
     InterviewAnswerRequest,
     InterviewCreateRequest,
@@ -29,12 +33,15 @@ from app.candidate.schemas import (
     InterviewSubmitRequest,
     MonitoringConsentRequest,
     MonitoringConsentResponse,
+    RecruiterAccessRequestResponse,
     ResumeRead,
     ResumeUploadRequest,
     VideoFrameAnalyzeResponse,
 )
+from app.core.clock import utcnow
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
+from app.users.models import RoleName
 
 
 router = APIRouter(
@@ -61,6 +68,53 @@ def _get_gemini_service(settings: AppSettings) -> GeminiService:
 async def get_stats(auth: Auth, db: DB) -> CandidateStats:
     stats = await repository.get_candidate_stats(db, auth.user.id)
     return CandidateStats(**stats)
+
+
+@router.get(
+    "/analytics",
+    response_model=CandidateAnalyticsResponse,
+    summary="Get comprehensive PostgreSQL-backed candidate analytics and trends",
+)
+async def get_candidate_analytics(
+    auth: Auth,
+    db: DB,
+    days: Annotated[int | None, Query(ge=1, le=365)] = None,
+    category: Annotated[str | None, Query(max_length=50)] = None,
+    difficulty: Annotated[str | None, Query(max_length=30)] = None,
+) -> CandidateAnalyticsResponse:
+    data = await analytics_service.compute_candidate_analytics(
+        db,
+        auth.user.id,
+        days=days,
+        category=category,
+        difficulty=difficulty,
+    )
+    return CandidateAnalyticsResponse(**data)
+
+
+@router.post(
+    "/recruiter-request",
+    response_model=RecruiterAccessRequestResponse,
+    summary="Submit a genuine request for recruiter workspace approval",
+)
+async def request_recruiter_approval(auth: Auth, db: DB) -> RecruiterAccessRequestResponse:
+    user = auth.user
+    role_names = {r.name for r in user.roles}
+    if RoleName.RECRUITER.value in role_names or RoleName.ADMIN.value in role_names:
+        return RecruiterAccessRequestResponse(
+            recruiter_approval_requested=False,
+            already_approved=True,
+            message="Your account already holds recruiter access.",
+        )
+    if not user.recruiter_approval_requested:
+        user.recruiter_approval_requested = True
+        user.recruiter_requested_at = utcnow()
+        await db.commit()
+    return RecruiterAccessRequestResponse(
+        recruiter_approval_requested=True,
+        already_approved=False,
+        message="Your recruiter access request is pending administrator review.",
+    )
 
 
 # --------------------------------------------------------------------------- Resumes
@@ -574,6 +628,7 @@ async def analyze_interview_video_frame(
 async def submit_interview(
     interview_id: uuid.UUID,
     body: InterviewSubmitRequest,
+    request: Request,
     auth: Auth,
     db: DB,
     settings: AppSettings,
@@ -583,6 +638,14 @@ async def submit_interview(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found"
         )
+
+    # Idempotent protection against duplicate submit requests
+    if (
+        session.status == "completed"
+        and session.evaluation_status == "completed"
+        and session.evaluation is not None
+    ):
+        return InterviewRead.model_validate(session)
 
     # Fetch candidate resume context for personalization
     resume = await repository.get_latest_resume(db, auth.user.id)
@@ -613,10 +676,12 @@ async def submit_interview(
         )
         score = evaluation.get("overall_score")
         eval_status = "completed"
-    except Exception as exc:
+    except Exception:
         evaluation = {
-            "error": str(exc),
-            "summary": "Evaluation could not be finalized. Please click 'Retry Evaluation' to re-run assessment.",
+            "summary": (
+                "Feedback could not be finalized automatically. "
+                "Your answers remain saved—click 'Refresh Assessment' to retry."
+            ),
             "overall_score": None,
             "status": "failed",
         }
@@ -633,6 +698,43 @@ async def submit_interview(
         evaluation_status=eval_status,
         score=score,
     )
+    email_sender = getattr(request.app.state, "email_sender", None)
+    if updated_session is not None:
+        if eval_status == "completed":
+            score_note = f" Score: {score}%." if score is not None else " No answers were recorded to score."
+            await notif_service.emit_notification(
+                db,
+                user_id=auth.user.id,
+                kind="assessment_completed",
+                title=f"Assessment Ready: {updated_session.job_role}",
+                message=(
+                    f"Your {updated_session.difficulty} {updated_session.category} assessment "
+                    f"for {updated_session.job_role} has been finalized.{score_note}"
+                ),
+                link_url=f"/app/report?id={updated_session.id}",
+                dedupe_key=f"assessment_completed:{updated_session.id}",
+                metadata_json={"interview_id": str(updated_session.id), "score": score},
+                email_sender=email_sender,
+                to_email=auth.user.email,
+                frontend_url=settings.frontend_url,
+            )
+        else:
+            await notif_service.emit_notification(
+                db,
+                user_id=auth.user.id,
+                kind="evaluation_failed",
+                title=f"Assessment Retry Needed: {updated_session.job_role}",
+                message=(
+                    f"Your answers for {updated_session.job_role} are saved, but automated "
+                    "evaluation did not finish. Open the report to retry safely."
+                ),
+                link_url=f"/app/report?id={updated_session.id}",
+                dedupe_key=f"evaluation_failed:{updated_session.id}",
+                metadata_json={"interview_id": str(updated_session.id)},
+                email_sender=email_sender,
+                to_email=auth.user.email,
+                frontend_url=settings.frontend_url,
+            )
     return InterviewRead.model_validate(updated_session)
 
 
@@ -643,6 +745,7 @@ async def submit_interview(
 )
 async def evaluate_interview(
     interview_id: uuid.UUID,
+    request: Request,
     auth: Auth,
     db: DB,
     settings: AppSettings,
@@ -662,22 +765,64 @@ async def evaluate_interview(
     )
 
     gemini = _get_gemini_service(settings)
-    base_evaluation = await gemini.evaluate_interview_answers(
-        job_role=session.job_role,
-        category=session.category,
-        difficulty=session.difficulty,
-        questions=questions,
-        responses=canonical_responses,
-        resume_context=resume_context,
-    )
-    evaluation = scoring_engine.compute_weighted_assessment(
-        questions=questions,
-        canonical_responses=canonical_responses,
-        base_evaluation=base_evaluation,
-        speech_metrics=session.speech_metrics,
-        vision_metrics=session.vision_metrics,
-    )
-    score = evaluation.get("overall_score")
+    try:
+        base_evaluation = await gemini.evaluate_interview_answers(
+            job_role=session.job_role,
+            category=session.category,
+            difficulty=session.difficulty,
+            questions=questions,
+            responses=canonical_responses,
+            resume_context=resume_context,
+        )
+        evaluation = scoring_engine.compute_weighted_assessment(
+            questions=questions,
+            canonical_responses=canonical_responses,
+            base_evaluation=base_evaluation,
+            speech_metrics=session.speech_metrics,
+            vision_metrics=session.vision_metrics,
+        )
+        score = evaluation.get("overall_score")
+    except Exception as exc:
+        failed_evaluation = {
+            "summary": (
+                "Feedback could not be generated automatically. "
+                "Your answers remain saved and can be evaluated cleanly by retrying."
+            ),
+            "overall_score": None,
+            "status": "failed",
+        }
+        await repository.save_interview_evaluation(
+            db,
+            interview_id=interview_id,
+            user_id=auth.user.id,
+            evaluation=failed_evaluation,
+            score=None,
+            evaluation_status="failed",
+        )
+        email_sender = getattr(request.app.state, "email_sender", None)
+        await notif_service.emit_notification(
+            db,
+            user_id=auth.user.id,
+            kind="evaluation_failed",
+            title=f"Assessment Retry Needed: {session.job_role}",
+            message=(
+                f"Your answers for {session.job_role} remain saved, but feedback generation failed. "
+                "Open the report to retry evaluation."
+            ),
+            link_url=f"/app/report?id={session.id}",
+            dedupe_key=f"evaluation_failed:{session.id}",
+            metadata_json={"interview_id": str(session.id)},
+            email_sender=email_sender,
+            to_email=auth.user.email,
+            frontend_url=settings.frontend_url,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Evaluation service is temporarily unavailable. "
+                "Your answers are saved—please retry."
+            ),
+        ) from exc
 
     updated = await repository.save_interview_evaluation(
         db,
@@ -687,6 +832,28 @@ async def evaluate_interview(
         score=score,
         evaluation_status="completed",
     )
+    if updated is not None:
+        await notif_repo.mark_by_dedupe_key_read(
+            db, auth.user.id, f"evaluation_failed:{updated.id}"
+        )
+        email_sender = getattr(request.app.state, "email_sender", None)
+        score_note = f" Score: {score}%." if score is not None else " No answers were recorded to score."
+        await notif_service.emit_notification(
+            db,
+            user_id=auth.user.id,
+            kind="assessment_completed",
+            title=f"Assessment Ready: {updated.job_role}",
+            message=(
+                f"Your {updated.difficulty} {updated.category} assessment "
+                f"for {updated.job_role} is ready.{score_note}"
+            ),
+            link_url=f"/app/report?id={updated.id}",
+            dedupe_key=f"assessment_completed:{updated.id}",
+            metadata_json={"interview_id": str(updated.id), "score": score},
+            email_sender=email_sender,
+            to_email=auth.user.email,
+            frontend_url=settings.frontend_url,
+        )
     return InterviewRead.model_validate(updated)
 
 
@@ -704,6 +871,7 @@ async def get_interview_evaluation(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found"
         )
+
     return {
         "interview_id": str(session.id),
         "job_role": session.job_role,
@@ -714,6 +882,36 @@ async def get_interview_evaluation(
         "evaluated_at": session.evaluated_at.isoformat() if session.evaluated_at else None,
         "evaluation": session.evaluation,
     }
+
+
+@router.get(
+    "/interviews/{interview_id}/report/pdf",
+    summary="Download formatted A4 PDF assessment report",
+)
+async def download_interview_report_pdf(
+    interview_id: uuid.UUID,
+    auth: Auth,
+    db: DB,
+) -> Response:
+    session = await repository.get_interview(db, interview_id, auth.user.id)
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found"
+        )
+    pdf_bytes = pdf_report_service.generate_assessment_pdf(
+        session, candidate_name=auth.user.full_name
+    )
+    filename = pdf_report_service.build_safe_report_filename(
+        session.job_role, session.submitted_at or session.created_at
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post(
