@@ -152,30 +152,3 @@ npm run build
 | Question-by-Question Assessment | Preparation Roadmap |
 |---|---|
 | ![Question Breakdown](images/m33.png) | ![Preparation Roadmap](images/m34.png) |
-
----
-
-## Faculty Demonstration Guide
-
-Follow this 5–7 minute walkthrough during evaluation:
-
-1. **Candidate Onboarding & Resume Intelligence (1 min)**:
-   - Register/sign in at `/auth/candidate`, navigate to **Resume & Skills** (`/app/resume`), upload a real PDF/DOCX resume, and inspect extracted technical skills, structured sections, and profile summary.
-2. **Mock Interview & Consent Controls (2 min)**:
-   - Launch **Start Mock Interview** directly from the Resume page or `/app/interview`, grant monitoring consent (or demonstrate **Continue Without Monitoring** written-only mode), verify live webcam/mic permission checks if available, answer a question, demonstrate **Revoke Consent** stopping media tracks cleanly, and click **Final Review & Submit**.
-3. **Assessment Report, Four Pillars & A4 PDF Export (1.5 min)**:
-   - Review `/app/report` highlighting overall score, **30% / 25% / 30% / 15%** pillar weights, coverage renormalization when confidence is unavailable, separate typed vs spoken transcripts, and click **Download PDF** to open the multi-page A4 report.
-4. **Performance Analytics, Reminders & Notifications (1 min)**:
-   - Open `/app/analytics` to show score trendlines, competency/skill breakdowns, track filters, and recommendations.
-   - Open the top-right **Notification Bell** (`NotificationBell`) showing completion alerts, then open `/app/reminders` to schedule/edit/cancel a timezone-aware practice reminder.
-5. **Recruiter & Admin Governance (1 min)**:
-   - Register a recruiter request on `/auth/recruiter`, sign in as Admin (`/admin`) to view platform activity charts and approve the pending recruiter request, then inspect Candidate Directory (`/recruiter/candidates`) to view candidate reports & PDF downloads without exposing raw media.
-
----
-
-## Known Limitations
-
-- **External Email Delivery**: Disabled by default (`UnconfiguredEmailSender`) until real SMTP relay credentials (`SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`) are configured in `backend/.env`. Password reset links and notification emails do not transmit externally while unconfigured; in-app notifications continue operating normally.
-- **Pronunciation Scoring**: Reported explicitly as `Unavailable` because the speech pipeline does not measure phoneme-level acoustic pronunciation accuracy.
-- **Audio/Webcam Live Verification Boundary**: Automated CI tests verify API validation, MediaPipe initialization, dark/blank/obstruction frames, and browser `MediaRecorder`/consent state using synthetic/mocked media inputs; natural speech quality and real camera gaze alignment over HTTPS require manual testing with physical hardware.
-- **Free-Tier Hosting Trade-Offs**: Free PaaS tiers (e.g., Render Free) sleep after 15 minutes of inactivity and lack persistent disks; production resume persistence and background reminder scheduling require either a persistent disk plan (~$7/mo) or S3/R2 object storage.
