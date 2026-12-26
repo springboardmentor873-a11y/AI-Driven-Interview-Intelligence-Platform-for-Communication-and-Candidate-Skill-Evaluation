@@ -1,13 +1,16 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.auth.email import SmtpEmailSender, UnconfiguredEmailSender
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.rate_limit import RateLimiter
 from app.db.session import create_engine, create_session_factory
@@ -40,6 +43,31 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             with suppress(asyncio.CancelledError, TimeoutError):
                 await asyncio.wait_for(scheduler_task, timeout=3.0)
         await engine.dispose()
+
+
+def _mount_frontend_spa(app: FastAPI, settings: Settings) -> None:
+    """Serve built Vite SPA assets in unified single-container cloud deployments."""
+    raw_dir = settings.static_dist_dir.strip()
+    if not raw_dir:
+        return
+    dist_dir = Path(raw_dir).resolve()
+    index_html = dist_dir / "index.html"
+    if not dist_dir.is_dir() or not index_html.is_file():
+        return
+
+    assets_dir = dist_dir / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def serve_spa(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not found")
+        if full_path:
+            target = (dist_dir / full_path).resolve()
+            if target.is_relative_to(dist_dir) and target.is_file():
+                return FileResponse(target)
+        return FileResponse(index_html)
 
 
 def create_app() -> FastAPI:
@@ -75,8 +103,9 @@ def create_app() -> FastAPI:
             allow_headers=["Authorization", "Content-Type"],
         )
 
-    # Register API routes
+    # Register API routes before SPA fallback
     app.include_router(api_router, prefix="/api/v1")
+    _mount_frontend_spa(app, settings)
 
     return app
 

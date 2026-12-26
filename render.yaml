@@ -1,36 +1,53 @@
 services:
   - type: web
-    name: smarthire-ai-api
+    name: smarthire-ai
     runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile.prod
-    plan: starter
+    plan: free
+    branch: deva-harshini
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /api/v1/health/ready
-    disk:
-      name: smarthire-uploads
-      mountPath: /srv/uploads
-      sizeGB: 5
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: STATIC_DIST_DIR
+        value: /srv/static
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAMESITE
-        value: none
-      - key: RESUME_UPLOAD_DIR
-        value: /srv/uploads/resumes
+        value: lax
+      - key: DB_SSL_MODE
+        value: require
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: SUPABASE_STORAGE_BUCKET
+        value: resumes
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_INVITE_CODE
+        sync: false
+      - key: DEMO_ALLOWED_EMAILS
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET_KEY
         sync: false
-      - key: CORS_ORIGINS
+      - key: SUPABASE_URL
         sync: false
-      - key: FRONTEND_URL
+      - key: SUPABASE_SECRET_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: GEMINI_MODEL
-        value: gemini-3.5-flash-lite
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: SMTP_HOST
@@ -43,26 +60,9 @@ services:
         sync: false
       - key: SMTP_FROM_EMAIL
         sync: false
-
-  - type: web
-    name: smarthire-ai-web
-    runtime: static
-    rootDir: frontend
-    buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
-    headers:
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: Referrer-Policy
-        value: strict-origin-when-cross-origin
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_BASE_URL
-        sync: false
-      - key: VITE_GOOGLE_CLIENT_ID
-        sync: false
+      - key: SMTP_FROM_NAME
+        value: SmartHire AI
+      - key: SMTP_USE_TLS
+        value: "true"
+      - key: SMTP_USE_SSL
+        value: "false"

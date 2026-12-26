@@ -1,0 +1,38 @@
+# Exclude secrets, local uploads, virtualenvs, node_modules, caches, and docs from root Docker builds
+.git
+.github
+.DS_Store
+**/.DS_Store
+
+# Environment files & credentials
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+!backend/.env.example
+!frontend/.env.example
+
+# Dependencies, build artifacts & caches
+**/node_modules
+frontend/dist
+**/.venv
+**/.venv/**
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+
+# Uploaded documents & local runtime artifacts
+uploads
+uploads/**
+backend/uploads
+backend/uploads/**
+images
+*.pdf
+MILESTONE4_PROGRESS.md
+backend/tests
+backend/docker
+backend/scripts
+backend/docker-compose*.yml

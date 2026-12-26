@@ -76,20 +76,31 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const register = async (full_name, email, password, request_recruiter_access = false) => {
+  const register = async (
+    full_name,
+    email,
+    password,
+    request_recruiter_access = false,
+    invite_code = undefined
+  ) => {
     setLoading(true);
     try {
-      await authApi.register({ full_name, email, password, request_recruiter_access });
+      const payload = { full_name, email, password, request_recruiter_access };
+      if (invite_code && invite_code.trim()) {
+        payload.invite_code = invite_code.trim();
+      }
+      await authApi.register(payload);
       return await login(email, password);
     } finally {
       setLoading(false);
     }
   };
 
-  const loginWithGoogle = async (credential) => {
+  const loginWithGoogle = async (credential, invite_code = undefined) => {
     setLoading(true);
     try {
-      const { data } = await authApi.googleAuth(credential);
+      const trimmedCode = invite_code?.trim() || undefined;
+      const { data } = await authApi.googleAuth(credential, trimmedCode);
       const token = data.access_token;
       const profile = data.user;
       persistAuth(profile, token);

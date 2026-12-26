@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
   User,
@@ -15,7 +16,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { GoogleButton, Modal } from "../components/UI";
+import { authApi } from "../lib/api";
+import { Modal } from "../components/UI";
 
 export default function Auth({ mode: initialMode, workspace: initialWorkspace }) {
   const { workspaceType } = useParams();
@@ -53,6 +55,7 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -63,11 +66,23 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
   const [forgotStatus, setForgotStatus] = useState("");
   const [forgotBusy, setForgotBusy] = useState(false);
 
-  // Google config alert modal
-  const [googleInfoOpen, setGoogleInfoOpen] = useState(false);
-
+  // Public runtime config (hides Google auth when unconfigured; enforces demo guardrails)
+  const [publicConfig, setPublicConfig] = useState(null);
   const googleTargetRef = useRef(null);
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const inviteCodeRef = useRef("");
+  const googleClientId =
+    import.meta.env.VITE_GOOGLE_CLIENT_ID || publicConfig?.google_client_id || "";
+  const isDemoMode = Boolean(publicConfig?.demo_mode);
+  const inviteCodeRequired = Boolean(publicConfig?.invite_code_required);
+  const registrationOpen = publicConfig?.registration_open !== false;
+  const registrationClosed = inviteCodeRequired && !registrationOpen;
+
+  useEffect(() => {
+    authApi
+      .getPublicConfig()
+      .then((res) => setPublicConfig(res.data || null))
+      .catch(() => {});
+  }, []);
 
   // Post-authentication router: respects actual backend roles
   const handlePostAuth = (profile) => {
@@ -104,7 +119,10 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
             setSubmitting(true);
             setError("");
             try {
-              const profile = await loginWithGoogle(response.credential);
+              const profile = await loginWithGoogle(
+                response.credential,
+                inviteCodeRef.current
+              );
               handlePostAuth(profile);
             } catch (err) {
               setError(err.message || "Google authentication failed.");
@@ -147,7 +165,17 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
     try {
       let profile;
       if (isRegister) {
-        profile = await register(name.trim(), email.trim(), password, isRecruiterWorkspace);
+        if (registrationClosed) {
+          setError("New account registration is currently closed on this demonstration instance.");
+          return;
+        }
+        profile = await register(
+          name.trim(),
+          email.trim(),
+          password,
+          isRecruiterWorkspace,
+          inviteCodeRequired ? inviteCode.trim() : undefined
+        );
       } else {
         profile = await login(email.trim(), password);
       }
@@ -156,16 +184,6 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
       setError(err.message || "Authentication failed. Please check your credentials.");
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleCustomGoogleClick = () => {
-    if (!googleClientId) {
-      setGoogleInfoOpen(true);
-      return;
-    }
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt();
     }
   };
 
@@ -249,25 +267,69 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
           </div>
         )}
 
-        {/* Google Authentication */}
-        <div className="mb-5 overflow-hidden">
-          <div ref={googleTargetRef} className="w-full flex justify-center overflow-hidden">
-            <GoogleButton
-              onClick={handleCustomGoogleClick}
-              label={isRegister ? "Sign up with Google" : "Sign in with Google"}
-            />
+        {/* Academic Demo Guardrail */}
+        {isDemoMode && (
+          <div className="mb-5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+            <strong className="block font-semibold mb-0.5">Academic Demonstration Instance</strong>
+            <span>
+              Only fictional, non-personal input data may be used. Do not submit real personal resumes, confidential information, or identifiable recordings.
+            </span>
+            {inviteCodeRequired && (
+              <span className="block mt-1 font-medium">
+                {registrationClosed
+                  ? "New account registration is currently closed. Existing accounts may still sign in."
+                  : "A valid invitation code is required to create a new account (including first-time Google sign-ups)."}
+              </span>
+            )}
           </div>
-        </div>
+        )}
 
-        {/* Centered Divider */}
-        <div className="relative flex items-center justify-center my-6">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200" />
+        {/* Invitation Code for First-Time Google or Email Signups */}
+        {isRegister && inviteCodeRequired && !registrationClosed && (
+          <div className="mb-5">
+            <label htmlFor="invite-code" className="field-label">
+              Invitation Code
+            </label>
+            <div className="field-wrap">
+              <KeyRound size={15} />
+              <input
+                id="invite-code"
+                type="password"
+                required
+                autoComplete="off"
+                value={inviteCode}
+                onChange={(e) => {
+                  setInviteCode(e.target.value);
+                  inviteCodeRef.current = e.target.value;
+                }}
+                placeholder="Enter invitation code"
+              />
+            </div>
+            {googleClientId && (
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Enter your invitation code above before signing up with Google or email.
+              </p>
+            )}
           </div>
-          <div className="relative bg-white px-3 text-[11px] font-medium text-slate-400 uppercase tracking-wider">
-            or continue with email
-          </div>
-        </div>
+        )}
+
+        {/* Google Authentication — rendered only when configured */}
+        {googleClientId && (!isRegister || !registrationClosed) && (
+          <>
+            <div className="mb-5 overflow-hidden">
+              <div ref={googleTargetRef} className="w-full flex justify-center overflow-hidden" />
+            </div>
+
+            <div className="relative flex items-center justify-center my-6">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-200" />
+              </div>
+              <div className="relative bg-white px-3 text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+                or continue with email
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Error Alert */}
         {error && (
@@ -351,13 +413,19 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (isRegister && registrationClosed)}
             className="btn-primary w-full justify-center mt-2 h-11 text-sm font-semibold shadow-sm"
           >
             {submitting ? (
               <Loader2 size={16} className="animate-spin" />
             ) : (
-              <span>{isRegister ? "Create Account" : "Sign In"}</span>
+              <span>
+                {isRegister
+                  ? registrationClosed
+                    ? "Registration Closed"
+                    : "Create Account"
+                  : "Sign In"}
+              </span>
             )}
           </button>
         </form>
@@ -457,29 +525,6 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
             </button>
           </div>
         </form>
-      </Modal>
-
-      {/* Google Config Info Modal */}
-      <Modal
-        isOpen={googleInfoOpen}
-        onClose={() => setGoogleInfoOpen(false)}
-        title="Google Sign-In Notice"
-        description="Google Sign-In service information"
-      >
-        <div className="text-xs text-slate-600 space-y-3">
-          <p>
-            Google Sign-In is not currently enabled for this installation. Please continue by signing in or registering with your email address and password.
-          </p>
-          <div className="flex justify-end pt-2">
-            <button
-              type="button"
-              onClick={() => setGoogleInfoOpen(false)}
-              className="btn-primary text-xs"
-            >
-              Understood
-            </button>
-          </div>
-        </div>
       </Modal>
     </div>
   );

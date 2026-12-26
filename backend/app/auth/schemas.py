@@ -35,6 +35,7 @@ class RegisterRequest(_Strict):
     password: NewPassword
     full_name: FullName
     request_recruiter_access: bool = False
+    invite_code: Annotated[str | None, Field(default=None, max_length=128)] = None
 
 
 class LoginRequest(_Strict):
@@ -46,6 +47,7 @@ class GoogleAuthRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     credential: str | None = Field(default=None, max_length=4096)
     id_token: str | None = Field(default=None, max_length=4096)
+    invite_code: str | None = Field(default=None, max_length=128)
 
     @model_validator(mode="after")
     def validate_token_present(self) -> "GoogleAuthRequest":

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -20,14 +20,23 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { authApi } from "../lib/api";
 import NotificationBell from "./NotificationBell";
 import { Badge } from "./UI";
 
 export default function Layout() {
   const [open, setOpen] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const { user, logout, isCandidate, isRecruiter, isAdmin, primaryRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    authApi
+      .getPublicConfig()
+      .then((res) => setDemoMode(Boolean(res.data?.demo_mode)))
+      .catch(() => {});
+  }, []);
 
   // Role-specific navigation definitions
   const candidateLinks = [
@@ -257,6 +266,11 @@ export default function Layout() {
 
         {/* Page Content */}
         <main className="app-content">
+          {demoMode && (
+            <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+              <strong>Academic Demonstration Mode:</strong> Only fictional, non-personal input data may be used. Do not submit real personal resumes, confidential information, or identifiable recordings.
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

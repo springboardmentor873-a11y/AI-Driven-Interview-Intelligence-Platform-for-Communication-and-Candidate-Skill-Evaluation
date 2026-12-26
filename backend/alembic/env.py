@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 import app.db.registry  # noqa: F401  (registers all models on Base.metadata)
 from app.core.config import get_settings
 from app.db.base import Base
+from app.db.session import prepare_asyncpg_engine_config
 
 config = context.config
 if config.config_file_name is not None:
@@ -39,7 +40,12 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    engine = create_async_engine(get_url(), poolclass=pool.NullPool)
+    settings = get_settings()
+    clean_url, connect_args = prepare_asyncpg_engine_config(
+        settings.database_url.get_secret_value(),
+        db_ssl_mode=settings.db_ssl_mode,
+    )
+    engine = create_async_engine(clean_url, poolclass=pool.NullPool, connect_args=connect_args)
     async with engine.connect() as connection:
         await connection.run_sync(do_run_migrations)
     await engine.dispose()

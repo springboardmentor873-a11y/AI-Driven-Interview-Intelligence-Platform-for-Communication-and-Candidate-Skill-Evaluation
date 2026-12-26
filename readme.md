@@ -132,14 +132,34 @@ npm run build
 
 ---
 
-## Cloud Deployment Architecture & Status
+## Free Cloud Deployment (Render + Supabase)
 
-- **Deployment Status**: **Production configurations prepared; public live deployment BLOCKED** pending hosting account credentials (`Render` / `Vercel` / `Neon`) and approval for paid persistent-disk hosting where required.
-- **Recommended Low-Cost Architecture**:
-  - **Frontend**: **Vercel** or **Cloudflare Pages** (Free tier, automatic HTTPS, SPA fallback via [`frontend/vercel.json`](frontend/vercel.json)).
-  - **Backend API**: **Render Docker Web Service** via [`render.yaml`](render.yaml) & [`backend/Dockerfile.prod`](backend/Dockerfile.prod) (Starter plan ~\$7/mo recommended for 512MB+ RAM needed by OpenCV/MediaPipe, long request timeouts for AI grading, continuous background reminder scheduler, and 5 GB persistent disk mounted at `/srv/uploads`).
-  - **PostgreSQL 16**: **Neon** / **Supabase** Free Tier or **Render Managed PostgreSQL** (`ssl=require`, automated backups).
-- **Production Security Checklist**: Set `ENVIRONMENT=production`, `COOKIE_SECURE=true`, `COOKIE_SAMESITE=none` (for cross-origin Vercel + Render domains), exact `CORS_ORIGINS` and `FRONTEND_URL`, and `VITE_API_BASE_URL` pointing to the `https://` API URL. Notice microphone/webcam APIs require HTTPS in production browsers (`localhost` is allowed in dev).
+SmartHire AI is configured for single-service, zero-cost academic hosting using one free **Render** Docker Web Service (`smarthire-ai` in [`render.yaml`](render.yaml)) paired with **Supabase Free** (PostgreSQL Session pooler + private `resumes` Storage bucket):
+
+- **Unified Container ([`Dockerfile`](Dockerfile))**: Multi-stage build compiles React/Vite with relative `/api/v1` calls and serves both the API and SPA from FastAPI (`STATIC_DIST_DIR=/srv/static`, Uvicorn bound to `0.0.0.0:$PORT --workers 1`).
+- **Render Blueprint ([`render.yaml`](render.yaml))**:
+  - Service name: `smarthire-ai` (`plan: free`, `branch: deva-harshini`, `runtime: docker`)
+  - Dockerfile / context: `./Dockerfile` from repository root (`.`)
+  - Health check: `/api/v1/health/ready`
+  - Security & Academic Controls: Same-origin `COOKIE_SECURE=true`, `COOKIE_SAMESITE=lax`, runtime public config (`GET /api/v1/config/public`) hiding Google Sign-In when `GOOGLE_CLIENT_ID` is unset, `DEMO_MODE=true`, server-side `DEMO_INVITE_CODE` gating for new email and first-time Google registrations (registration stays closed if unset), and optional `DEMO_ALLOWED_EMAILS` allowlist.
+- **Database Initialization & Admin Bootstrap (Run from Your Mac)**:
+  Because Render Free has no interactive shell or pre-deploy command, initialize your fresh Supabase PostgreSQL database directly from `backend/` on your machine using your Supabase Session pooler connection string (port `5432`, `sslmode=require`):
+  ```bash
+  cd backend
+  export DATABASE_URL="postgresql+asyncpg://postgres.<project-ref>:<url-safe-password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require"
+  export JWT_SECRET_KEY="<same-random-hex-secret-used-in-render>"
+
+  # 1. Apply idempotent schema migrations and seed platform roles
+  .venv/bin/alembic upgrade head
+  .venv/bin/python -m app.cli seed-roles
+
+  # 2. Create the initial administrator interactively (no password in shell history)
+  .venv/bin/python -m app.cli create-admin --email admin@example.com --full-name "Platform Admin"
+  ```
+- **Free-Tier Operational Notes**:
+  - Tested strictly under Docker `--memory=512m --memory-swap=512m`: peak RSS/cgroup usage measured at **182.2 MB** across auth, PDF parsing, interview generation, MediaPipe webcam inference, submission, and 2-page PDF export.
+  - Render Free instances sleep after ~15 minutes of inactivity; the reminder scheduler recovers overdue due reminders upon wake-up and appends `(delivered after service wake-up)`.
+  - For controlled academic demonstrations on the unpaid Gemini tier, submit fictional, non-personal resumes, answers, and recordings only.
 
 ---
 

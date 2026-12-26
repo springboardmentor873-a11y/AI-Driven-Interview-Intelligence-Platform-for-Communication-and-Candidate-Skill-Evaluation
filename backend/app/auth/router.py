@@ -47,13 +47,15 @@ def _client_info(request: Request) -> service.ClientInfo:
     response_model=UserRead,
     dependencies=[Depends(rate_limit("register"))],
 )
-async def register(body: RegisterRequest, db: DB) -> UserRead:
+async def register(body: RegisterRequest, db: DB, settings: AppSettings) -> UserRead:
     user = await service.register_user(
         db,
         email=body.email,
         password=body.password,
         full_name=body.full_name,
         request_recruiter_access=body.request_recruiter_access,
+        invite_code=body.invite_code,
+        settings=settings,
     )
     return UserRead.from_user(user)
 
@@ -83,7 +85,11 @@ async def login_with_google(
     body: GoogleAuthRequest, request: Request, response: Response, db: DB, settings: AppSettings
 ) -> LoginResponse:
     result = await service.login_google(
-        db, settings, credential=body.credential, client=_client_info(request)
+        db,
+        settings,
+        credential=body.credential,
+        client=_client_info(request),
+        invite_code=body.invite_code,
     )
     set_refresh_cookie(response, result.refresh_token, settings)
     return LoginResponse(

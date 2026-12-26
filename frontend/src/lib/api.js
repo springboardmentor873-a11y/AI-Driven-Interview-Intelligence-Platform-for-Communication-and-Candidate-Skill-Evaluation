@@ -1,7 +1,8 @@
 import axios from "axios";
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? "/api/v1" : "http://localhost:8000/api/v1");
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -110,7 +111,8 @@ api.interceptors.response.use(
 export const authApi = {
   login: (data) => api.post("/auth/login", data),
   register: (data) => api.post("/auth/register", data),
-  googleAuth: (credential) => api.post("/auth/google", { credential }),
+  googleAuth: (credential, invite_code) =>
+    api.post("/auth/google", invite_code ? { credential, invite_code } : { credential }),
   refresh: () => api.post("/auth/refresh"),
   logout: () => api.post("/auth/logout"),
   logoutAll: () => api.post("/auth/logout-all"),
@@ -118,6 +120,7 @@ export const authApi = {
   forgotPassword: (email) => api.post("/auth/password/forgot", { email }),
   resetPassword: (data) => api.post("/auth/password/reset", data),
   getMe: () => api.get("/users/me"),
+  getPublicConfig: () => api.get("/config/public"),
 };
 
 // Candidate endpoints

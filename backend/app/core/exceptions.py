@@ -80,6 +80,15 @@ class AccountSuspendedError(AppException):
     default_message = "This account has been suspended."
 
 
+class RegistrationRestrictedError(AppException):
+    status_code = 403
+    code = "registration_restricted"
+    default_message = (
+        "This controlled academic demonstration restricts new registrations to "
+        "authorized reviewer and test accounts."
+    )
+
+
 class EmailTakenError(AppException):
     status_code = 409
     code = "email_taken"

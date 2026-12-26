@@ -55,6 +55,11 @@ async def process_due_reminders_once(
         note_clean = reminder.notes.strip() if reminder.notes else ""
         note_suffix = f" Note: {note_clean}" if note_clean else ""
 
+        delay_seconds = max(0.0, (now - reminder.scheduled_for).total_seconds())
+        overdue_note = (
+            " (delivered after service wake-up)" if delay_seconds > 120 else ""
+        )
+
         _, created = await repository.create_notification_idempotent(
             db,
             user_id=reminder.user_id,
@@ -62,7 +67,8 @@ async def process_due_reminders_once(
             title=f"Practice Reminder: {reminder.job_role}",
             message=(
                 f"Your {reminder.difficulty} {reminder.category} practice session "
-                f"for {reminder.job_role} was scheduled for {formatted_local}.{note_suffix}"
+                f"for {reminder.job_role} was scheduled for {formatted_local}"
+                f"{overdue_note}.{note_suffix}"
             ),
             link_url=link_url,
             dedupe_key=f"reminder_due:{reminder.id}",

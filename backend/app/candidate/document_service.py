@@ -63,15 +63,12 @@ def validate_file_content(file_bytes: bytes, filename: str) -> str:
     raise ValueError(f"Unsupported file extension '{ext}'.")
 
 
-def save_uploaded_document(
+def prepare_upload_metadata(
     file_bytes: bytes,
     filename: str,
-    user_id: uuid.UUID,
-    resume_id: uuid.UUID,
-    base_upload_dir: str = "uploads/resumes",
     max_size_mb: int = 10,
-) -> tuple[str, str, int, str]:
-    """Validate, sanitize, and save resume file into persistent isolated storage."""
+) -> tuple[str, int, str, str]:
+    """Validate size, sanitize filename, inspect magic bytes, and return `(clean_name, size, mime, ext)`."""
     max_bytes = max_size_mb * 1024 * 1024
     file_size = len(file_bytes)
     if file_size > max_bytes:
@@ -81,8 +78,22 @@ def save_uploaded_document(
 
     clean_filename = sanitize_filename(filename)
     detected_mime = validate_file_content(file_bytes, clean_filename)
-
     ext = Path(clean_filename).suffix.lower()
+    return clean_filename, file_size, detected_mime, ext
+
+
+def save_uploaded_document(
+    file_bytes: bytes,
+    filename: str,
+    user_id: uuid.UUID,
+    resume_id: uuid.UUID,
+    base_upload_dir: str = "uploads/resumes",
+    max_size_mb: int = 10,
+) -> tuple[str, str, int, str]:
+    """Validate, sanitize, and save resume file into persistent local storage."""
+    clean_filename, file_size, detected_mime, ext = prepare_upload_metadata(
+        file_bytes, filename, max_size_mb=max_size_mb
+    )
     user_folder = Path(base_upload_dir) / str(user_id)
     user_folder.mkdir(parents=True, exist_ok=True)
 
@@ -92,28 +103,19 @@ def save_uploaded_document(
     return str(dest_path), clean_filename, file_size, detected_mime
 
 
-def extract_text_from_file(file_path: str, filename: str) -> tuple[str | None, str, str | None]:
-    """Extract raw text from PDF or DOCX file.
+def extract_text_from_bytes(file_bytes: bytes, filename: str) -> tuple[str | None, str, str | None]:
+    """Extract raw text directly from in-memory PDF or DOCX bytes.
 
-    Returns:
-        (raw_text, status, error_message)
+    Avoids requiring local filesystem persistence in cloud deployments.
     """
-    path = Path(file_path)
-    if not path.is_file():
-        return None, "failed", f"File not found on storage: {file_path}"
-
-    ext = path.suffix.lower() or Path(filename).suffix.lower()
+    ext = Path(filename).suffix.lower()
 
     try:
         if ext == ".pdf":
-            reader = PdfReader(str(path))
-            pages_text = []
-            for idx, page in enumerate(reader.pages):
-                text = page.extract_text() or ""
-                pages_text.append(text)
+            reader = PdfReader(io.BytesIO(file_bytes))
+            pages_text = [page.extract_text() or "" for page in reader.pages]
 
             full_text = "\n\n".join(pages_text).strip()
-            # Clean non-printable characters
             full_text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", full_text)
 
             if len(full_text.strip()) < 50:
@@ -125,8 +127,8 @@ def extract_text_from_file(file_path: str, filename: str) -> tuple[str | None, s
 
             return full_text, "parsed", None
 
-        elif ext == ".docx":
-            doc = Document(str(path))
+        if ext == ".docx":
+            doc = Document(io.BytesIO(file_bytes))
             parts = []
             for p in doc.paragraphs:
                 if p.text.strip():
@@ -134,7 +136,9 @@ def extract_text_from_file(file_path: str, filename: str) -> tuple[str | None, s
 
             for table in doc.tables:
                 for row in table.rows:
-                    row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                    row_text = " | ".join(
+                        cell.text.strip() for cell in row.cells if cell.text.strip()
+                    )
                     if row_text:
                         parts.append(row_text)
 
@@ -148,11 +152,19 @@ def extract_text_from_file(file_path: str, filename: str) -> tuple[str | None, s
 
             return full_text, "parsed", None
 
-        else:
-            return None, "failed", f"Unsupported document format: {ext}"
+        return None, "failed", f"Unsupported document format: {ext}"
 
     except Exception as exc:
         return None, "failed_corrupted", f"Failed to extract text from document: {exc}"
+
+
+def extract_text_from_file(file_path: str, filename: str) -> tuple[str | None, str, str | None]:
+    """Extract raw text from PDF or DOCX file on local disk."""
+    path = Path(file_path)
+    if not path.is_file():
+        return None, "failed", f"File not found on storage: {file_path}"
+
+    return extract_text_from_bytes(path.read_bytes(), filename or path.name)
 
 
 def delete_stored_document(storage_path: str | None) -> None:

@@ -1,11 +1,10 @@
 """API endpoints for candidate resume management and AI-powered mock interviews."""
 
 import uuid
-from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.gemini import GeminiService
@@ -18,6 +17,7 @@ from app.candidate import (
     repository,
     scoring_engine,
     speech_service,
+    storage_service,
     vision_service,
 )
 from app.notifications import repository as notif_repo
@@ -135,16 +135,37 @@ async def get_resume(resume_id: uuid.UUID, auth: Auth, db: DB) -> ResumeRead:
 
 
 @router.get("/resumes/{resume_id}/file", summary="Download or view original resume file")
-async def download_resume_file(resume_id: uuid.UUID, auth: Auth, db: DB) -> FileResponse:
+async def download_resume_file(
+    resume_id: uuid.UUID,
+    auth: Auth,
+    db: DB,
+    settings: AppSettings,
+) -> Response:
     resume = await repository.get_resume(db, resume_id, auth.user.id)
-    if not resume or not resume.storage_path or not Path(resume.storage_path).is_file():
+    if not resume or not resume.storage_path:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found on storage"
         )
-    return FileResponse(
-        path=resume.storage_path,
-        filename=resume.filename,
+    storage = storage_service.get_storage_backend(settings)
+    try:
+        file_bytes = await storage.download_file(resume.storage_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found on storage"
+        ) from exc
+    except storage_service.StorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+
+    safe_name = document_service.sanitize_filename(resume.filename)
+    return Response(
+        content=file_bytes,
         media_type=resume.content_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
@@ -215,6 +236,7 @@ async def upload_resume(
     settings: AppSettings = None,
 ) -> ResumeRead:
     gemini = _get_gemini_service(settings)
+    storage = storage_service.get_storage_backend(settings)
 
     try:
         file_bytes = await file.read()
@@ -222,77 +244,180 @@ async def upload_resume(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Failed to read uploaded file: {exc}",
-        )
+        ) from exc
 
-    resume_id = uuid.uuid4()
     orig_filename = file.filename or "resume.pdf"
-
     try:
-        storage_path, safe_filename, file_size, content_type = (
-            document_service.save_uploaded_document(
-                file_bytes=file_bytes,
-                filename=orig_filename,
-                user_id=auth.user.id,
-                resume_id=resume_id,
-                base_upload_dir=settings.resume_upload_dir,
-                max_size_mb=settings.max_resume_file_size_mb,
-            )
+        safe_filename, file_size, content_type, ext = document_service.prepare_upload_metadata(
+            file_bytes=file_bytes,
+            filename=orig_filename,
+            max_size_mb=settings.max_resume_file_size_mb,
         )
     except ValueError as val_err:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_err)
+        ) from val_err
+
+    object_uuid = uuid.uuid4()
+    try:
+        storage_path = await storage.save_file(
+            user_id=auth.user.id,
+            resume_id=object_uuid,
+            ext=ext,
+            file_bytes=file_bytes,
+            content_type=content_type,
+        )
+    except storage_service.StorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+
+    try:
+        # Create initial database record
+        resume = await repository.create_resume(
+            db,
+            user_id=auth.user.id,
+            filename=safe_filename,
+            file_size=file_size,
+            content_type=content_type,
+            storage_path=storage_path,
+            status="uploaded_pending_parsing",
         )
 
-    # Create initial database record
-    resume = await repository.create_resume(
-        db,
-        user_id=auth.user.id,
-        filename=safe_filename,
-        file_size=file_size,
-        content_type=content_type,
-        storage_path=storage_path,
-        status="uploaded_pending_parsing",
-    )
+        # Extract text directly in memory (zero local temp dependency in cloud mode)
+        raw_text, extract_status, error_message = document_service.extract_text_from_bytes(
+            file_bytes, safe_filename
+        )
 
-    # Extract text from file
-    raw_text, extract_status, error_message = document_service.extract_text_from_file(
-        storage_path, safe_filename
-    )
+        if extract_status == "parsed" and raw_text:
+            parsed_data = parser_service.parse_resume_text(raw_text)
+            extracted_skills = parsed_data.get("all_skills", [])
+            analysis = await gemini.analyze_resume(raw_text, parsed_data)
 
-    if extract_status == "parsed" and raw_text:
-        # Extract structured information
-        parsed_data = parser_service.parse_resume_text(raw_text)
-        extracted_skills = parsed_data.get("all_skills", [])
+            resume = await repository.update_resume_data(
+                db,
+                resume_id=resume.id,
+                user_id=auth.user.id,
+                raw_text=raw_text,
+                parsed_data=parsed_data,
+                extracted_skills=extracted_skills,
+                analysis=analysis,
+                status="parsed",
+                error_message=None,
+            )
+        else:
+            resume = await repository.update_resume_data(
+                db,
+                resume_id=resume.id,
+                user_id=auth.user.id,
+                raw_text=raw_text,
+                parsed_data=None,
+                extracted_skills=None,
+                analysis=None,
+                status=extract_status,
+                error_message=error_message,
+            )
+    except Exception:
+        await storage.delete_file(storage_path)
+        raise
 
-        # Run AI candidate profile analysis
-        analysis = await gemini.analyze_resume(raw_text, parsed_data)
+    return ResumeRead.model_validate(resume)
 
-        resume = await repository.update_resume_data(
+
+@router.put(
+    "/resumes/{resume_id}/file",
+    response_model=ResumeRead,
+    summary="Replace an existing stored PDF or DOCX resume atomically",
+)
+async def replace_resume_file(
+    resume_id: uuid.UUID,
+    file: UploadFile = File(...),
+    auth: Auth = None,
+    db: DB = None,
+    settings: AppSettings = None,
+) -> ResumeRead:
+    existing = await repository.get_resume(db, resume_id, auth.user.id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found")
+
+    gemini = _get_gemini_service(settings)
+    storage = storage_service.get_storage_backend(settings)
+
+    try:
+        file_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Failed to read uploaded file: {exc}",
+        ) from exc
+
+    orig_filename = file.filename or "resume.pdf"
+    try:
+        safe_filename, file_size, content_type, ext = document_service.prepare_upload_metadata(
+            file_bytes=file_bytes,
+            filename=orig_filename,
+            max_size_mb=settings.max_resume_file_size_mb,
+        )
+    except ValueError as val_err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_err)
+        ) from val_err
+
+    new_object_id = uuid.uuid4()
+    try:
+        new_storage_path = await storage.save_file(
+            user_id=auth.user.id,
+            resume_id=new_object_id,
+            ext=ext,
+            file_bytes=file_bytes,
+            content_type=content_type,
+        )
+    except storage_service.StorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+
+    old_storage_path = existing.storage_path
+    try:
+        raw_text, extract_status, error_message = document_service.extract_text_from_bytes(
+            file_bytes, safe_filename
+        )
+        if extract_status == "parsed" and raw_text:
+            parsed_data = parser_service.parse_resume_text(raw_text)
+            extracted_skills = parsed_data.get("all_skills", [])
+            analysis = await gemini.analyze_resume(raw_text, parsed_data)
+            next_status = "parsed"
+            next_err = None
+        else:
+            parsed_data = None
+            extracted_skills = None
+            analysis = None
+            next_status = extract_status
+            next_err = error_message
+
+        updated = await repository.update_resume_data(
             db,
-            resume_id=resume.id,
+            resume_id=resume_id,
             user_id=auth.user.id,
             raw_text=raw_text,
             parsed_data=parsed_data,
             extracted_skills=extracted_skills,
             analysis=analysis,
-            status="parsed",
-            error_message=None,
+            status=next_status,
+            error_message=next_err,
+            filename=safe_filename,
+            file_size=file_size,
+            content_type=content_type,
+            storage_path=new_storage_path,
         )
-    else:
-        # Document had extraction issues (scanned OCR needed or corrupted)
-        resume = await repository.update_resume_data(
-            db,
-            resume_id=resume.id,
-            user_id=auth.user.id,
-            raw_text=raw_text,
-            parsed_data=None,
-            extracted_skills=None,
-            analysis=None,
-            status=extract_status,
-            error_message=error_message,
-        )
+    except Exception:
+        await storage.delete_file(new_storage_path)
+        raise
 
-    return ResumeRead.model_validate(resume)
+    if old_storage_path and old_storage_path != new_storage_path:
+        await storage.delete_file(old_storage_path)
+
+    return ResumeRead.model_validate(updated)
 
 
 @router.post(
@@ -315,12 +440,28 @@ async def create_resume_legacy(body: ResumeUploadRequest, auth: Auth, db: DB) ->
 @router.delete(
     "/resumes/{resume_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete resume"
 )
-async def delete_resume(resume_id: uuid.UUID, auth: Auth, db: DB) -> None:
-    deleted, storage_path = await repository.delete_resume(db, resume_id, auth.user.id)
+async def delete_resume(
+    resume_id: uuid.UUID,
+    auth: Auth,
+    db: DB,
+    settings: AppSettings,
+) -> None:
+    resume = await repository.get_resume(db, resume_id, auth.user.id)
+    if not resume:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found")
+
+    storage = storage_service.get_storage_backend(settings)
+    if resume.storage_path:
+        try:
+            await storage.delete_file(resume.storage_path, strict=True)
+        except storage_service.StorageError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+            ) from exc
+
+    deleted, _ = await repository.delete_resume(db, resume_id, auth.user.id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found")
-    if storage_path:
-        document_service.delete_stored_document(storage_path)
 
 
 # --------------------------------------------------------------------------- Interviews

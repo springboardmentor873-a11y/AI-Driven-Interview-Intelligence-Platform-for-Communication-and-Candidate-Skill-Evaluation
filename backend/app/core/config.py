@@ -1,3 +1,4 @@
+import secrets
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -11,10 +12,16 @@ class Settings(BaseSettings):
 
     app_name: str = "SmartHire AI"
     environment: Literal["development", "test", "production"] = "development"
+    static_dist_dir: str = ""
+    demo_mode: bool = False
+    demo_allowed_emails: str = ""
+    demo_invite_code: SecretStr = SecretStr("")
 
     database_url: SecretStr
     db_pool_size: int = 5
     db_max_overflow: int = 10
+    db_pool_recycle_seconds: int = Field(300, ge=30, le=3600)
+    db_ssl_mode: Literal["auto", "require", "disable"] = "auto"
     db_echo: bool = False
 
     cors_origins: str = ""
@@ -29,8 +36,13 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: int = Field(45, ge=5, le=180)
 
     # --- Document & Resume Storage ---
+    storage_backend: Literal["local", "supabase"] = "local"
     resume_upload_dir: str = "uploads/resumes"
     max_resume_file_size_mb: int = Field(10, ge=1, le=50)
+    supabase_url: str = ""
+    supabase_secret_key: SecretStr = SecretStr("")
+    supabase_storage_bucket: str = "resumes"
+    supabase_storage_timeout_seconds: int = Field(30, ge=5, le=120)
 
     # --- Milestone 3: Speech & AI Monitoring ---
     max_audio_file_size_mb: int = Field(15, ge=1, le=50)
@@ -107,6 +119,18 @@ class Settings(BaseSettings):
             raise ValueError("COOKIE_SAMESITE=none requires COOKIE_SECURE=true")
         if self.environment == "production" and not self.cookie_secure:
             raise ValueError("COOKIE_SECURE must be true in production")
+        if self.storage_backend == "supabase":
+            self.supabase_url = self.supabase_url.strip().rstrip("/")
+            parts = urlsplit(self.supabase_url)
+            if parts.scheme not in {"http", "https"} or not parts.netloc:
+                raise ValueError("SUPABASE_URL must be an absolute http(s) URL")
+            secret = self.supabase_secret_key.get_secret_value().strip()
+            if not secret or "REPLACE_WITH" in secret or "your-secret" in secret.lower():
+                raise ValueError("SUPABASE_SECRET_KEY is required when STORAGE_BACKEND=supabase")
+            if not self.supabase_storage_bucket.strip():
+                raise ValueError(
+                    "SUPABASE_STORAGE_BUCKET is required when STORAGE_BACKEND=supabase"
+                )
         return self
 
     @property
@@ -130,6 +154,39 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host.strip() and self.smtp_from_email.strip())
+
+    @property
+    def demo_allowed_email_list(self) -> list[str]:
+        return [
+            item.strip().lower() for item in self.demo_allowed_emails.split(",") if item.strip()
+        ]
+
+    def is_email_allowed_for_demo(self, email: str) -> bool:
+        allowlist = self.demo_allowed_email_list
+        if not allowlist:
+            return True
+        normalized = email.strip().lower()
+        domain = normalized.split("@", 1)[1] if "@" in normalized else ""
+        for entry in allowlist:
+            if entry.startswith("@") and domain and f"@{domain}" == entry:
+                return True
+            if normalized == entry:
+                return True
+        return False
+
+    @property
+    def requires_demo_invite_code(self) -> bool:
+        return self.is_production and self.demo_mode
+
+    @property
+    def has_demo_invite_code(self) -> bool:
+        return bool(self.demo_invite_code.get_secret_value().strip())
+
+    def is_valid_demo_invite_code(self, provided_code: str | None) -> bool:
+        expected = self.demo_invite_code.get_secret_value().strip()
+        if not expected or not provided_code:
+            return False
+        return secrets.compare_digest(provided_code.strip(), expected)
 
     @property
     def is_production(self) -> bool:

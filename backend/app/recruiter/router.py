@@ -6,8 +6,9 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import AuthContext, require_recruiter
-from app.candidate import pdf_report_service
+from app.candidate import document_service, pdf_report_service, storage_service
 from app.candidate.schemas import InterviewRead, ResumeRead
+from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.recruiter import repository
 from app.recruiter.schemas import (
@@ -31,6 +32,7 @@ router = APIRouter(
 
 DB = Annotated[AsyncSession, Depends(get_session)]
 Actor = Annotated[AuthContext, Depends(require_recruiter)]
+AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
 @router.get("/stats", response_model=RecruiterStats, summary="Recruiter platform metrics")
@@ -146,6 +148,49 @@ async def download_candidate_interview_report_pdf(
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/candidates/{candidate_id}/resumes/{resume_id}/file",
+    summary="Download stored resume file for an authorized candidate",
+)
+async def download_candidate_resume_file(
+    candidate_id: uuid.UUID,
+    resume_id: uuid.UUID,
+    db: DB,
+    settings: AppSettings,
+) -> Response:
+    candidate = await repository.get_candidate_detail(db, candidate_id)
+    if not candidate:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found")
+
+    resume = next((r for r in candidate["resumes"] if r.id == resume_id), None)
+    if not resume or not resume.storage_path:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found on storage"
+        )
+
+    storage = storage_service.get_storage_backend(settings)
+    try:
+        file_bytes = await storage.download_file(resume.storage_path)
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found on storage"
+        ) from exc
+    except storage_service.StorageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+
+    safe_name = document_service.sanitize_filename(resume.filename)
+    return Response(
+        content=file_bytes,
+        media_type=resume.content_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
             "X-Content-Type-Options": "nosniff",
         },
     )

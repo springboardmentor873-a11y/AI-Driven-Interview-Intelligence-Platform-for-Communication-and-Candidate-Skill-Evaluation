@@ -38,6 +38,7 @@ OBSERVATION_DISCLAIMER = (
 )
 
 _MODEL_LOCK = threading.Lock()
+_VISION_PROCESS_LOCK = threading.Lock()  # serialize frame decode + inference under 512MB limit
 _LANDMARKER_CACHE: dict[str, Any] = {}
 _HAAR_LOCK = threading.Lock()
 _HAAR_CASCADE: cv2.CascadeClassifier | None = None
@@ -345,13 +346,16 @@ async def analyze_video_frame(
     model_path: str | None = None,
     max_size_mb: int = 2,
 ) -> dict[str, Any]:
-    """Run vision analysis off the FastAPI async event loop."""
-    return await asyncio.to_thread(
-        analyze_video_frame_sync,
-        image_bytes,
-        model_path=model_path,
-        max_size_mb=max_size_mb,
-    )
+    """Run vision analysis off the FastAPI async event loop with bounded concurrency."""
+    def _locked_analyze() -> dict[str, Any]:
+        with _VISION_PROCESS_LOCK:
+            return analyze_video_frame_sync(
+                image_bytes,
+                model_path=model_path,
+                max_size_mb=max_size_mb,
+            )
+
+    return await asyncio.to_thread(_locked_analyze)
 
 
 def aggregate_session_vision_metrics(

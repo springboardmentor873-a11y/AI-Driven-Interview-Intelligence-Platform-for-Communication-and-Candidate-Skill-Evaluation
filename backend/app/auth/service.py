@@ -21,6 +21,7 @@ from app.core.exceptions import (
     InvalidResetTokenError,
     PasswordUnchangedError,
     RefreshConflictError,
+    RegistrationRestrictedError,
     WrongPasswordError,
 )
 from app.core.security import (
@@ -63,6 +64,24 @@ class RefreshResult:
 # ----------------------------------------------------------------------------- registration
 
 
+def _enforce_demo_signup_access(
+    settings: Settings | None, *, email: str, invite_code: str | None = None
+) -> None:
+    if settings is None:
+        return
+    if not settings.is_email_allowed_for_demo(email):
+        raise RegistrationRestrictedError
+    if settings.requires_demo_invite_code:
+        if not settings.has_demo_invite_code:
+            raise RegistrationRestrictedError(
+                "New account registration is currently closed on this demonstration instance."
+            )
+        if not settings.is_valid_demo_invite_code(invite_code):
+            raise RegistrationRestrictedError(
+                "A valid registration invitation code is required to create an account."
+            )
+
+
 async def register_user(
     db: AsyncSession,
     *,
@@ -70,7 +89,10 @@ async def register_user(
     password: str,
     full_name: str,
     request_recruiter_access: bool = False,
+    invite_code: str | None = None,
+    settings: Settings | None = None,
 ) -> User:
+    _enforce_demo_signup_access(settings, email=email, invite_code=invite_code)
     password_hash = await hash_password(password)
     role = await users_repo.get_role_by_name(db, RoleName.CANDIDATE.value)
     if role is None:  # the migration seeds roles; a missing one is a deployment error
@@ -205,7 +227,12 @@ async def verify_google_credential(credential: str, expected_client_id: str) -> 
 
 
 async def login_google(
-    db: AsyncSession, settings: Settings, *, credential: str, client: ClientInfo
+    db: AsyncSession,
+    settings: Settings,
+    *,
+    credential: str,
+    client: ClientInfo,
+    invite_code: str | None = None,
 ) -> LoginResult:
     """Authenticate or register a user using a verified Google OAuth identity token."""
     now = utcnow()
@@ -218,6 +245,7 @@ async def login_google(
         user = await users_repo.get_by_google_id(db, sub)
 
     if user is None:
+        _enforce_demo_signup_access(settings, email=email, invite_code=invite_code)
         # First-time Google user: auto-create candidate account
         candidate_role = await users_repo.get_role_by_name(db, RoleName.CANDIDATE.value)
         if candidate_role is None:

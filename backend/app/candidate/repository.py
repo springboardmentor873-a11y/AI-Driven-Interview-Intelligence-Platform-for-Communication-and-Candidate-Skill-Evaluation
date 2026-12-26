@@ -370,11 +370,23 @@ async def update_resume_data(
     analysis: dict[str, Any] | None,
     status: str,
     error_message: str | None = None,
+    filename: str | None = None,
+    file_size: int | None = None,
+    content_type: str | None = None,
+    storage_path: str | None = None,
 ) -> Resume | None:
     resume = await get_resume(db, resume_id, user_id)
     if not resume:
         return None
 
+    if filename is not None:
+        resume.filename = filename
+    if file_size is not None:
+        resume.file_size = file_size
+    if content_type is not None:
+        resume.content_type = content_type
+    if storage_path is not None:
+        resume.storage_path = storage_path
     resume.raw_text = raw_text
     resume.parsed_data = parsed_data
     resume.extracted_skills = extracted_skills

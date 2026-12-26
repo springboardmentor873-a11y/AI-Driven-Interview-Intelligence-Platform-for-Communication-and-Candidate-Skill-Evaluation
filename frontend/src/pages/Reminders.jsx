@@ -212,7 +212,7 @@ export default function Reminders() {
       <PageHeading
         eyebrow="PRACTICE SCHEDULE"
         title="Interview Practice Reminders"
-        description="Schedule upcoming mock interview sessions with timezone support. You will receive an in-app alert (and email when enabled) at the scheduled time."
+        description="Schedule upcoming mock interview sessions with timezone support. In-app alerts (and optional email when enabled) trigger when due, or automatically recover after free-tier service sleep on wake-up."
         action={
           <button
             type="button"
