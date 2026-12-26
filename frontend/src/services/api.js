@@ -120,6 +120,9 @@ export async function refreshAccessToken() {
       throw apiError(data, response.status);
     }
     sessionStorage.setItem("smarthire.access", data.access);
+    if (data.refresh) {
+      sessionStorage.setItem("smarthire.refresh", data.refresh);
+    }
     return data.access;
   })();
   try {

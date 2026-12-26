@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import AnswerInputPanel from "../components/AnswerInputPanel";
 import LiveMonitoringPanel from "../components/LiveMonitoringPanel";
+import {
+  classifyIrisGaze,
+  createBrowserFaceLandmarker,
+  createLiveIrisStats,
+  estimateFaceCentering,
+  extractNormalizedGazeVector,
+  recordLiveSample,
+  smoothGazeVector,
+  summarizeLiveIrisStats,
+} from "../utils/liveIrisTracker";
 import { useAuth } from "../context/AuthContext";
 import {
   API_BASE_URL,
@@ -65,15 +75,16 @@ function canvasBrightness(canvas) {
 }
 
 const DEFAULT_LIVE_METRICS = {
-  engineLabel:
-    typeof window !== "undefined" && window.FaceDetector
-      ? "Browser FaceDetector (framing only)"
-      : "Local framing estimator (no iris tracking)",
+  engineLabel: "MediaPipe Live Iris & Framing",
+  irisActive: false,
+  gazeState: "unavailable",
+  irisQualityLabel: "Unavailable",
   faceStatus: "Unavailable",
   facePosition: "Unavailable",
   headOrientation: "Unavailable",
-  gazeStatus: "Unavailable live (post-interview MediaPipe)",
+  gazeStatus: "Tracking unavailable",
   lightingStatus: "Unavailable",
+  validTrackingLabel: "",
 };
 
 function estimateApproximateFraming(canvas) {
@@ -165,14 +176,12 @@ export default function CandidateDashboard() {
   const recordingChunksRef = useRef([]);
   const recordingInterviewIdRef = useRef(null);
   const behaviorDetectorRef = useRef(null);
+  const faceLandmarkerRef = useRef(null);
+  const faceLandmarkerLoadingRef = useRef(false);
+  const lastSampleAtRef = useRef(0);
+  const gazeVectorRef = useRef({ x: 0, y: 0 });
   const behaviorIntervalRef = useRef(null);
-  const behaviorStatsRef = useRef({
-    samples: 0,
-    faceSamples: 0,
-    multipleFaceSamples: 0,
-    poorLightingSamples: 0,
-    eyeContactSamples: 0,
-  });
+  const behaviorStatsRef = useRef(createLiveIrisStats());
   const [roomSeconds, setRoomSeconds] = useState(0);
   const [domains, setDomains] = useState(DEFAULT_DOMAINS);
   const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
@@ -221,6 +230,8 @@ export default function CandidateDashboard() {
   const [notifications, setNotifications] = useState([]);
   const [editedTranscriptText, setEditedTranscriptText] = useState("");
   const [transcriptSaveMessage, setTranscriptSaveMessage] = useState("");
+  const [assessmentSubmissionBanner, setAssessmentSubmissionBanner] = useState("");
+  const [processingStatusData, setProcessingStatusData] = useState(null);
 
   useEffect(() => {
     if (!accessToken || profile?.role !== "CANDIDATE") return;
@@ -304,8 +315,9 @@ export default function CandidateDashboard() {
       const statusData = await requestJson(`/interviews/${interviewId}/status/`, {
         token: accessToken,
       });
+      setProcessingStatusData(statusData);
       const taskState = statusData?.[taskKey]?.status;
-      if (taskState === "COMPLETED") {
+      if (taskState === "COMPLETED" || taskState === "UNAVAILABLE") {
         return statusData;
       }
       if (taskState === "FAILED") {
@@ -318,7 +330,7 @@ export default function CandidateDashboard() {
     throw new Error("Background processing is still running. Refresh in a moment.");
   }
 
-  async function requestVideoAnalysis() {
+  async function requestVideoAnalysis(force = false) {
     if (!selectedInterview) return;
     setIsAnalyzingVideo(true);
     setAssessmentError("");
@@ -328,13 +340,16 @@ export default function CandidateDashboard() {
         {
           method: "POST",
           token: accessToken,
-          body: JSON.stringify({ ai_consent: false }),
+          body: JSON.stringify({ ai_consent: false, force }),
         },
       );
       if (res?.task_id && (res.status === "PENDING" || res.status === "PROCESSING")) {
         await pollProcessingStatus(selectedInterview.id, "video_analysis");
       }
-      await loadAssessment(selectedInterview.id);
+      await Promise.all([
+        loadAssessment(selectedInterview.id),
+        loadInterview(selectedInterview.id),
+      ]);
     } catch (error) {
       setAssessmentError(error.message);
     } finally {
@@ -370,7 +385,7 @@ export default function CandidateDashboard() {
     }
   }
 
-  async function requestTranscript() {
+  async function requestTranscript(force = false) {
     if (!selectedInterview) return;
     setIsRequestingTranscript(true);
     setAssessmentError("");
@@ -378,7 +393,7 @@ export default function CandidateDashboard() {
     const targetAnswerId =
       transcriptAnswerId ||
       (answeredQuestions.length ? String(answeredQuestions[0].answer.id) : "");
-    const payload = { ai_consent: transcriptAiConsent };
+    const payload = { ai_consent: transcriptAiConsent, force };
     if (targetAnswerId) {
       payload.answer = Number(targetAnswerId);
     }
@@ -409,12 +424,65 @@ export default function CandidateDashboard() {
   useEffect(() => {
     if (!selectedInterview?.id) {
       setAssessmentData(null);
+      setProcessingStatusData(null);
+      setAssessmentSubmissionBanner("");
       return;
     }
-    if (selectedInterview.status === "COMPLETED") {
-      loadAssessment(selectedInterview.id);
+    if (selectedInterview.status !== "COMPLETED") {
+      setProcessingStatusData(null);
+      setAssessmentSubmissionBanner("");
+      return;
     }
-  }, [selectedInterview?.id, selectedInterview?.status, accessToken]);
+
+    let cancelled = false;
+    let timerId = null;
+
+    async function syncAssessmentAndPoll() {
+      await loadAssessment(selectedInterview.id);
+      if (cancelled || !selectedInterview.recording) {
+        if (!selectedInterview.recording) {
+          setAssessmentSubmissionBanner("");
+        }
+        return;
+      }
+
+      try {
+        const statusData = await requestJson(
+          `/interviews/${selectedInterview.id}/status/`,
+          { token: accessToken },
+        );
+        if (cancelled) return;
+        setProcessingStatusData(statusData);
+        const state = statusData?.overall_status;
+        if (state === "PENDING" || state === "PROCESSING") {
+          timerId = setTimeout(syncAssessmentAndPoll, 2500);
+        } else {
+          setAssessmentSubmissionBanner("");
+          if (state === "COMPLETED") {
+            const refreshed = await loadInterview(selectedInterview.id);
+            if (!cancelled && refreshed) {
+              setInterviews((current) =>
+                current.map((item) => (item.id === refreshed.id ? refreshed : item)),
+              );
+            }
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setAssessmentSubmissionBanner("");
+        }
+      }
+    }
+
+    syncAssessmentAndPoll();
+
+    return () => {
+      cancelled = true;
+      if (timerId) {
+        clearTimeout(timerId);
+      }
+    };
+  }, [selectedInterview?.id, selectedInterview?.status, selectedInterview?.recording, accessToken]);
 
 
   function handleSignOut() {
@@ -593,6 +661,7 @@ export default function CandidateDashboard() {
       }
       await loadInterview(interviewId);
       setActiveNav("practice");
+      setPracticeTab("room");
     } catch (error) {
       setInterviewError(error.message);
     }
@@ -650,6 +719,12 @@ export default function CandidateDashboard() {
       return;
     }
 
+    const nowMs = Date.now();
+    const deltaSeconds = lastSampleAtRef.current
+      ? Math.max(0.2, Math.min(5, (nowMs - lastSampleAtRef.current) / 1000))
+      : 1;
+    lastSampleAtRef.current = nowMs;
+
     const canvas = document.createElement("canvas");
     canvas.width = Math.min(320, video.videoWidth || 320);
     canvas.height = Math.min(240, video.videoHeight || 240);
@@ -658,6 +733,100 @@ export default function CandidateDashboard() {
     const brightness = canvasBrightness(canvas);
     const lowLight = brightness < 55;
     const lightingStatus = lowLight ? "Low light" : "Good";
+    const stats = behaviorStatsRef.current;
+
+    if (faceLandmarkerRef.current && (video.readyState === undefined || video.readyState >= 2)) {
+      try {
+        const result = faceLandmarkerRef.current.detectForVideo(video, performance.now());
+        const landmarksList = result?.faceLandmarks || [];
+        const faceCount = landmarksList.length;
+        if (faceCount === 1) {
+          const landmarks = landmarksList[0];
+          const gazeVec = extractNormalizedGazeVector(landmarks);
+          const gazeDir = gazeVec.gazeDirection;
+          if (!lowLight && gazeVec.valid) {
+            gazeVectorRef.current = smoothGazeVector(gazeVectorRef.current, gazeVec, 0.35);
+          } else {
+            gazeVectorRef.current = { x: 0, y: 0 };
+          }
+          const { centered, facePosition } = estimateFaceCentering(landmarks);
+          recordLiveSample(stats, {
+            faceCount: 1,
+            lowLight,
+            gazeDirection: gazeDir,
+            faceCentered: centered,
+            deltaSeconds,
+            irisEngineActive: true,
+          });
+          const summary = summarizeLiveIrisStats(stats);
+          const nextGazeState = lowLight || gazeDir === "invalid" ? "unavailable" : gazeDir;
+          const gazeStatus = lowLight
+            ? "Tracking unavailable (low light)"
+            : gazeDir === "center"
+              ? "Looking toward screen"
+              : gazeDir === "invalid"
+                ? "Tracking unavailable"
+                : "Looking away";
+          setLiveMetrics({
+            engineLabel: "MediaPipe FaceLandmarker (live iris)",
+            irisActive: true,
+            gazeState: nextGazeState,
+            irisQualityLabel: `${summary.irisTrackingSuccessRate}%`,
+            faceStatus: "Face detected",
+            facePosition,
+            headOrientation: centered ? "Centered in frame" : "Off-center in frame",
+            gazeStatus,
+            lightingStatus,
+            validTrackingLabel: summary.eyeGazeSupported
+              ? `${summary.validTrackingDurationSeconds}s (${summary.lookingAtScreenPercentage}% screen)`
+              : "Calibrating...",
+          });
+        } else if (faceCount > 1) {
+          gazeVectorRef.current = { x: 0, y: 0 };
+          recordLiveSample(stats, {
+            faceCount,
+            lowLight,
+            deltaSeconds,
+            irisEngineActive: true,
+          });
+          setLiveMetrics({
+            engineLabel: "MediaPipe FaceLandmarker (live iris)",
+            irisActive: true,
+            gazeState: "unavailable",
+            irisQualityLabel: "Paused (multiple faces)",
+            faceStatus: "Multiple faces",
+            facePosition: "Multiple",
+            headOrientation: "Unavailable",
+            gazeStatus: "Tracking unavailable",
+            lightingStatus,
+            validTrackingLabel: "",
+          });
+        } else {
+          gazeVectorRef.current = { x: 0, y: 0 };
+          recordLiveSample(stats, {
+            faceCount: 0,
+            lowLight,
+            deltaSeconds,
+            irisEngineActive: true,
+          });
+          setLiveMetrics({
+            engineLabel: "MediaPipe FaceLandmarker (live iris)",
+            irisActive: true,
+            gazeState: "not_detected",
+            irisQualityLabel: "Eyes not detected",
+            faceStatus: "Face not detected",
+            facePosition: "Unavailable",
+            headOrientation: "Unavailable",
+            gazeStatus: "Face not detected",
+            lightingStatus,
+            validTrackingLabel: "",
+          });
+        }
+        return;
+      } catch {
+        // Fall through to framing fallback if FaceLandmarker fails on a frame.
+      }
+    }
 
     if (window.FaceDetector) {
       if (!behaviorDetectorRef.current) {
@@ -668,13 +837,7 @@ export default function CandidateDashboard() {
       }
       try {
         const faces = await behaviorDetectorRef.current.detect(video);
-        const stats = behaviorStatsRef.current;
-        stats.samples += 1;
-        if (lowLight) {
-          stats.poorLightingSamples += 1;
-        }
         if (faces.length === 1) {
-          stats.faceSamples += 1;
           const box = faces[0].boundingBox;
           const centerX = box.x + box.width / 2;
           const centerY = box.y + box.height / 2;
@@ -685,9 +848,14 @@ export default function CandidateDashboard() {
           const horizontalDistance = Math.abs(dx);
           const verticalDistance = Math.abs(dy);
           const centered = horizontalDistance < 0.25 && verticalDistance < 0.3;
-          if (centered) {
-            stats.eyeContactSamples += 1;
-          }
+          recordLiveSample(stats, {
+            faceCount: 1,
+            lowLight,
+            gazeDirection: "invalid",
+            faceCentered: centered,
+            deltaSeconds,
+            irisEngineActive: false,
+          });
           const facePosition = centered
             ? "Centered"
             : horizontalDistance >= verticalDistance
@@ -699,30 +867,47 @@ export default function CandidateDashboard() {
                 : "Low";
           setLiveMetrics({
             engineLabel: "Browser FaceDetector (framing only)",
+            irisActive: false,
             faceStatus: "Face detected",
             facePosition,
             headOrientation: centered ? "Centered in frame (approx.)" : "Off-center in frame (approx.)",
-            gazeStatus: "Unavailable live (post-interview MediaPipe)",
+            gazeStatus: "Tracking unavailable",
             lightingStatus,
+            validTrackingLabel: "",
           });
         } else if (faces.length > 1) {
-          stats.multipleFaceSamples += 1;
+          recordLiveSample(stats, {
+            faceCount: faces.length,
+            lowLight,
+            deltaSeconds,
+            irisEngineActive: false,
+          });
           setLiveMetrics({
             engineLabel: "Browser FaceDetector (framing only)",
+            irisActive: false,
             faceStatus: "Multiple faces",
             facePosition: "Multiple",
             headOrientation: "Unavailable",
-            gazeStatus: "Unavailable live (post-interview MediaPipe)",
+            gazeStatus: "Tracking unavailable",
             lightingStatus,
+            validTrackingLabel: "",
           });
         } else {
+          recordLiveSample(stats, {
+            faceCount: 0,
+            lowLight,
+            deltaSeconds,
+            irisEngineActive: false,
+          });
           setLiveMetrics({
             engineLabel: "Browser FaceDetector (framing only)",
-            faceStatus: "Not detected",
+            irisActive: false,
+            faceStatus: "Face not detected",
             facePosition: "Unavailable",
             headOrientation: "Unavailable",
-            gazeStatus: "Unavailable live (post-interview MediaPipe)",
+            gazeStatus: "Face not detected",
             lightingStatus,
+            validTrackingLabel: "",
           });
         }
       } catch {
@@ -733,21 +918,20 @@ export default function CandidateDashboard() {
       return;
     }
 
-    // Fallback when window.FaceDetector is unsupported: local approximate framing estimator.
+    // Fallback when neither MediaPipe nor window.FaceDetector is available: local framing estimator.
     const approx = estimateApproximateFraming(canvas);
-    const stats = behaviorStatsRef.current;
-    stats.samples += 1;
-    if (lowLight) {
-      stats.poorLightingSamples += 1;
-    }
     if (approx?.detected) {
-      stats.faceSamples += 1;
       const dx = approx.nx - 0.5;
       const dy = approx.ny - 0.5;
       const centered = Math.abs(dx) < 0.22 && Math.abs(dy) < 0.25;
-      if (centered) {
-        stats.eyeContactSamples += 1;
-      }
+      recordLiveSample(stats, {
+        faceCount: 1,
+        lowLight,
+        gazeDirection: "invalid",
+        faceCentered: centered,
+        deltaSeconds,
+        irisEngineActive: false,
+      });
       const facePosition = centered
         ? "Centered"
         : Math.abs(dx) >= Math.abs(dy)
@@ -759,61 +943,75 @@ export default function CandidateDashboard() {
             : "Low";
       setLiveMetrics({
         engineLabel: "Local framing estimator (no iris tracking)",
+        irisActive: false,
         faceStatus: "Face detected",
         facePosition,
         headOrientation: centered ? "Centered in frame (approx.)" : "Off-center in frame (approx.)",
-        gazeStatus: "Unavailable live (post-interview MediaPipe)",
+        gazeStatus: "Tracking unavailable",
         lightingStatus,
+        validTrackingLabel: "",
       });
     } else {
+      recordLiveSample(stats, {
+        faceCount: 0,
+        lowLight,
+        deltaSeconds,
+        irisEngineActive: false,
+      });
       setLiveMetrics({
         engineLabel: "Local framing estimator (no iris tracking)",
-        faceStatus: "Not detected",
+        irisActive: false,
+        faceStatus: "Face not detected",
         facePosition: "Unavailable",
         headOrientation: "Unavailable",
-        gazeStatus: "Unavailable live (post-interview MediaPipe)",
+        gazeStatus: "Face not detected",
         lightingStatus,
+        validTrackingLabel: "",
       });
     }
   }
 
   async function submitBehaviorMetrics(interviewId) {
-    const stats = behaviorStatsRef.current;
-    if (!stats.samples) {
+    const summary = summarizeLiveIrisStats(behaviorStatsRef.current);
+    if (!summary.totalSamples) {
       return;
     }
-    const faceVisiblePercentage = stats.samples
-      ? (stats.faceSamples / stats.samples) * 100
-      : 0;
     try {
       await requestJson(`/interviews/${interviewId}/behavioral/`, {
         method: "POST",
         token: accessToken,
         body: JSON.stringify({
-          face_visible_percentage: Number(faceVisiblePercentage.toFixed(2)),
-          eye_contact_percentage: null,
-          facial_engagement_percentage: Number(
-            faceVisiblePercentage.toFixed(2),
-          ),
-          attention_percentage: Number(
-            Math.max(
-              0,
-              (
-                ((stats.faceSamples - stats.multipleFaceSamples)
-                  / stats.samples)
-                * 100
-              ),
-            ).toFixed(2),
-          ),
-          face_detected_samples: stats.faceSamples,
-          multiple_face_samples: stats.multipleFaceSamples,
-          poor_lighting_samples: stats.poorLightingSamples,
-          tracking_status: "PARTIAL",
+          face_visible_percentage: summary.faceDetectionRate,
+          eye_contact_percentage: summary.lookingAtScreenPercentage,
+          facial_engagement_percentage: summary.faceDetectionRate,
+          attention_percentage: summary.attentionPercentage,
+          face_detected_samples: summary.faceDetectedSamples,
+          multiple_face_samples: summary.multipleFaceSamples,
+          poor_lighting_samples: summary.poorLightingSamples,
+          tracking_status: summary.trackingAvailability,
           observations: {
-            framing_only: true,
-            eye_gaze_supported: false,
-            approximate_eye_contact:
-              "Live browser framing only; face centering is not used as proof of eye contact or confidence.",
+            framing_only: !summary.eyeGazeSupported,
+            eye_gaze_supported: summary.eyeGazeSupported,
+            gaze_method: summary.eyeGazeSupported
+              ? "mediapipe_live_iris_landmarks"
+              : "live_framing_only",
+            live_tracking: {
+              valid_tracking_duration_seconds: summary.validTrackingDurationSeconds,
+              time_looking_at_screen_seconds: summary.timeLookingAtScreenSeconds,
+              time_looking_away_seconds: summary.timeLookingAwaySeconds,
+              face_detection_rate: summary.faceDetectionRate,
+              iris_tracking_success_rate: summary.irisTrackingSuccessRate,
+              looking_at_screen_percentage: summary.lookingAtScreenPercentage,
+              tracking_availability: summary.trackingAvailability,
+              valid_iris_samples: summary.validIrisSamples,
+              total_samples: summary.totalSamples,
+              gaze_direction_summary: summary.gazeDirectionSummary,
+              poor_lighting_samples: summary.poorLightingSamples,
+              multiple_face_samples: summary.multipleFaceSamples,
+            },
+            approximate_eye_contact: summary.eyeGazeSupported
+              ? "Live MediaPipe iris landmarks estimated approximate screen gaze without storing raw video frames."
+              : "Live browser framing only; face centering is not used as proof of eye contact or confidence.",
             expression_classification:
               "Not performed live; run post-interview MediaPipe video analysis on the uploaded recording.",
           },
@@ -836,7 +1034,20 @@ export default function CandidateDashboard() {
     if (behaviorIntervalRef.current) {
       window.clearInterval(behaviorIntervalRef.current);
     }
+    lastSampleAtRef.current = 0;
     setTrackingActive(true);
+    if (!faceLandmarkerRef.current && !faceLandmarkerLoadingRef.current) {
+      faceLandmarkerLoadingRef.current = true;
+      createBrowserFaceLandmarker()
+        .then((landmarker) => {
+          if (landmarker) {
+            faceLandmarkerRef.current = landmarker;
+          }
+        })
+        .finally(() => {
+          faceLandmarkerLoadingRef.current = false;
+        });
+    }
     if (videoPreviewRef.current) {
       sampleBehaviorFrame(videoPreviewRef.current);
     }
@@ -844,7 +1055,7 @@ export default function CandidateDashboard() {
       if (videoPreviewRef.current && selectedInterview?.status !== "PAUSED") {
         sampleBehaviorFrame(videoPreviewRef.current);
       }
-    }, 2500);
+    }, 1000);
   }
 
   function handleStartTracking() {
@@ -1049,13 +1260,7 @@ export default function CandidateDashboard() {
       if (videoPreviewRef.current) {
         videoPreviewRef.current.srcObject = stream;
       }
-      behaviorStatsRef.current = {
-        samples: 0,
-        faceSamples: 0,
-        multipleFaceSamples: 0,
-        poorLightingSamples: 0,
-        eyeContactSamples: 0,
-      };
+      behaviorStatsRef.current = createLiveIrisStats();
       stopBehaviorTracking();
       if (cameraFramingOptInRef.current) {
         startTrackingLoop();
@@ -1147,6 +1352,7 @@ export default function CandidateDashboard() {
       });
       setInterviews((current) => [interview, ...current]);
       await loadInterview(interview.id);
+      setPracticeTab("room");
     } catch (error) {
       setInterviewError(error.message);
     } finally {
@@ -1425,6 +1631,9 @@ export default function CandidateDashboard() {
         ),
       );
       if (interview.status === "COMPLETED") {
+        setAssessmentSubmissionBanner(
+          "Interview submitted successfully. Your assessment is being generated.",
+        );
         stopAndUploadRecording();
       }
     } catch (error) {
@@ -2322,6 +2531,17 @@ export default function CandidateDashboard() {
             >
               Your sessions ({interviews.length})
             </button>
+            {selectedInterview && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={practiceTab === "room"}
+                className={`practice-subtab${practiceTab === "room" ? " active" : ""}`}
+                onClick={() => setPracticeTab("room")}
+              >
+                {selectedInterview.status === "COMPLETED" ? "Assessment Review" : "Interview Room"}
+              </button>
+            )}
           </div>
 
           {practiceTab === "configure" && (
@@ -2777,10 +2997,24 @@ export default function CandidateDashboard() {
             </p>
           )}
 
-          {selectedInterview && (
+          {practiceTab === "room" && selectedInterview && (
             <section className="interview-room" aria-live="polite">
+              <div className="review-topbar">
+                <button
+                  type="button"
+                  className="text-button review-back-btn"
+                  onClick={() => setPracticeTab("history")}
+                >
+                  ← Back to Your sessions
+                </button>
+                <span className="source-badge">
+                  {selectedInterview.status.replaceAll("_", " ")}
+                </span>
+              </div>
               <div>
-                <p className="eyebrow">INTERVIEW ROOM</p>
+                <p className="eyebrow">
+                  {selectedInterview.status === "COMPLETED" ? "ASSESSMENT REVIEW" : "INTERVIEW ROOM"}
+                </p>
                 <h3>{selectedInterview.target_role}</h3>
                 <p className="muted">
                   {selectedInterview.interview_type} ·{" "}
@@ -3066,6 +3300,7 @@ export default function CandidateDashboard() {
                       onStopTracking={handleStopTracking}
                       liveMetrics={liveMetrics}
                       faceDetectorSupported={typeof window !== "undefined" && Boolean(window.FaceDetector)}
+                      gazeVectorRef={gazeVectorRef}
                     />
                     <div className="session-overview-card">
                       <p className="eyebrow">SESSION OVERVIEW</p>
@@ -3294,10 +3529,37 @@ export default function CandidateDashboard() {
                         </button>
                       </div>
                     </div>
+                    {assessmentSubmissionBanner && (
+                      <p className="form-message" role="status">
+                        {assessmentSubmissionBanner}
+                      </p>
+                    )}
+                    {!assessmentSubmissionBanner &&
+                      (processingStatusData?.overall_status === "PENDING" ||
+                        processingStatusData?.overall_status === "PROCESSING") && (
+                        <p className="form-message" role="status">
+                          Assessment analysis is running automatically in the background...
+                        </p>
+                      )}
                     {assessmentError && (
                       <p className="form-message error" role="alert">
                         {assessmentError}
                       </p>
+                    )}
+                    {(assessmentData?.task_errors?.transcription ||
+                      assessmentData?.task_errors?.video_analysis) && (
+                      <div className="form-message error" role="alert">
+                        {assessmentData.task_errors.transcription && (
+                          <p style={{ margin: 0 }}>
+                            Transcription failed: {assessmentData.task_errors.transcription}
+                          </p>
+                        )}
+                        {assessmentData.task_errors.video_analysis && (
+                          <p style={{ margin: 0 }}>
+                            Video analysis failed: {assessmentData.task_errors.video_analysis}
+                          </p>
+                        )}
+                      </div>
                     )}
                     {assessmentData?.pipeline_stages && (
                       <div className="pipeline-strip" aria-label="Post-interview analysis pipeline">
@@ -3370,6 +3632,11 @@ export default function CandidateDashboard() {
                             Confidence is unavailable because only live camera framing was recorded (face centering is not treated as proof of confidence or eye contact). Run &quot;Analyze video&quot; on an uploaded recording for MediaPipe iris and expression analysis.
                           </p>
                         )}
+                        {assessmentData.feedback?.is_preliminary && (
+                          <p className="muted" role="status" style={{ fontSize: 12 }}>
+                            Preliminary assessment: some background analysis stages are still pending or unavailable. Final score and feedback update automatically when all stages complete.
+                          </p>
+                        )}
                         {assessmentData.assessment.missing_data?.length > 0 && (
                           <p className="muted">
                             Unavailable categories:{" "}
@@ -3396,7 +3663,7 @@ export default function CandidateDashboard() {
                                         : item.id === selectedInterview.id &&
                                             assessmentData.assessment.overall_score != null
                                           ? `Score: ${assessmentData.assessment.overall_score}`
-                                          : "Score unavailable"}
+                                          : "Provisional / Partial (score unavailable)"}
                                     </span>
                                   </div>
                                 ))}
@@ -3431,6 +3698,77 @@ export default function CandidateDashboard() {
                             </article>
                           ))}
                         </div>
+                        {assessmentData.live_behavioral_metrics && (
+                          <div className="trends-card" style={{ marginTop: 10 }}>
+                            <p className="eyebrow">LIVE EYE-GAZE &amp; FRAMING INDICATORS</p>
+                            <div className="metric-grid">
+                              <article className="metric-card">
+                                <span>Valid tracking duration</span>
+                                <strong>{assessmentData.live_behavioral_metrics.valid_tracking_duration_seconds ?? 0}s</strong>
+                              </article>
+                              <article className="metric-card">
+                                <span>Looking toward screen</span>
+                                <strong>
+                                  {assessmentData.live_behavioral_metrics.looking_at_screen_percentage != null
+                                    ? `${assessmentData.live_behavioral_metrics.looking_at_screen_percentage}% (${assessmentData.live_behavioral_metrics.time_looking_at_screen_seconds ?? 0}s)`
+                                    : "Unavailable"}
+                                </strong>
+                              </article>
+                              <article className="metric-card">
+                                <span>Looking away</span>
+                                <strong>{assessmentData.live_behavioral_metrics.time_looking_away_seconds ?? 0}s</strong>
+                              </article>
+                              <article className="metric-card">
+                                <span>Iris tracking quality</span>
+                                <strong>
+                                  {assessmentData.live_behavioral_metrics.tracking_availability || "UNAVAILABLE"}
+                                  {assessmentData.live_behavioral_metrics.iris_tracking_success_rate != null &&
+                                    ` (${assessmentData.live_behavioral_metrics.iris_tracking_success_rate}%)`}
+                                </strong>
+                              </article>
+                            </div>
+                          </div>
+                        )}
+                        {assessmentData.post_interview_behavioral_metrics && (
+                          <div className="trends-card" style={{ marginTop: 10 }}>
+                            <p className="eyebrow">POST-INTERVIEW MEDIAPIPE VIDEO ANALYSIS</p>
+                            <div className="metric-grid">
+                              <article className="metric-card">
+                                <span>Post-interview iris gaze</span>
+                                <strong>
+                                  {assessmentData.post_interview_behavioral_metrics.eye_contact_percentage != null
+                                    ? `${assessmentData.post_interview_behavioral_metrics.eye_contact_percentage}%`
+                                    : "Unavailable"}
+                                </strong>
+                              </article>
+                              <article className="metric-card">
+                                <span>Post-interview face visible</span>
+                                <strong>{assessmentData.post_interview_behavioral_metrics.face_visible_percentage}%</strong>
+                              </article>
+                              <article className="metric-card">
+                                <span>Sampled frames</span>
+                                <strong>
+                                  {assessmentData.post_interview_behavioral_metrics.valid_gaze_samples ?? 0}/
+                                  {assessmentData.post_interview_behavioral_metrics.sampled_frames ?? 0}
+                                </strong>
+                              </article>
+                              <article className="metric-card">
+                                <span>Tracking quality</span>
+                                <strong>{assessmentData.post_interview_behavioral_metrics.tracking_status || "UNAVAILABLE"}</strong>
+                              </article>
+                            </div>
+                          </div>
+                        )}
+                        {assessmentData.live_vs_post_comparison && (
+                          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+                            Live vs. Post-Interview comparison: Live screen gaze{" "}
+                            {assessmentData.live_vs_post_comparison.live_screen_gaze_pct ?? "Unavailable"}%
+                            {" vs. "}Post-interview{" "}
+                            {assessmentData.live_vs_post_comparison.post_screen_gaze_pct ?? "Unavailable"}%
+                            {assessmentData.live_vs_post_comparison.gaze_difference_pct != null &&
+                              ` (delta ${assessmentData.live_vs_post_comparison.gaze_difference_pct}%)`}.
+                          </p>
+                        )}
                         {assessmentData.behavioral_metrics.observations?.gaze_direction_summary &&
                           Object.keys(assessmentData.behavioral_metrics.observations.gaze_direction_summary).length > 0 && (
                           <p className="skill-summary">
@@ -3585,21 +3923,33 @@ export default function CandidateDashboard() {
                             className="secondary-button"
                             type="button"
                             disabled={isAnalyzingVideo}
-                            onClick={requestVideoAnalysis}
+                            onClick={() =>
+                              requestVideoAnalysis(
+                                assessmentData?.pipeline_stages?.video_analysis === "failed",
+                              )
+                            }
                           >
                             {isAnalyzingVideo
                               ? "Analyzing video..."
-                              : "Analyze video (eye-gaze & expressions)"}
+                              : assessmentData?.pipeline_stages?.video_analysis === "failed"
+                                ? "Retry video analysis"
+                                : "Analyze video (eye-gaze & expressions)"}
                           </button>
                           <button
                             className="secondary-button"
                             type="button"
                             disabled={isRequestingTranscript}
-                            onClick={requestTranscript}
+                            onClick={() =>
+                              requestTranscript(
+                                assessmentData?.pipeline_stages?.whisper_transcription === "failed",
+                              )
+                            }
                           >
                             {isRequestingTranscript
                               ? "Requesting transcription..."
-                              : "Generate speech transcription"}
+                              : assessmentData?.pipeline_stages?.whisper_transcription === "failed"
+                                ? "Retry transcription"
+                                : "Generate speech transcription"}
                           </button>
                         </div>
                       </div>

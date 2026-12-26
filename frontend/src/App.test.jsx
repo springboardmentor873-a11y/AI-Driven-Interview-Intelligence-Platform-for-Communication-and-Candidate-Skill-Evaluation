@@ -1131,14 +1131,14 @@ describe("candidate milestone two workflow", () => {
     expect(await screen.findByLabelText("Live face and framing monitoring")).toBeInTheDocument();
     expect(screen.getByText("Total Questions")).toBeInTheDocument();
     expect(screen.getByText("Remaining Questions")).toBeInTheDocument();
-    expect(screen.getByText("Tracking Inactive")).toBeInTheDocument();
-    expect(screen.getByText("Unavailable live (post-interview MediaPipe)")).toBeInTheDocument();
+    expect(screen.getByText("Tracking inactive")).toBeInTheDocument();
+    expect(screen.getAllByText("Tracking unavailable").length).toBeGreaterThanOrEqual(1);
 
     // Start and stop live face tracking
     await user.click(screen.getByRole("button", { name: "Start Tracking" }));
-    expect(await screen.findByText("Tracking Active")).toBeInTheDocument();
+    expect(await screen.findByText(/Tracking active|Eye tracking active/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Stop Tracking" }));
-    expect(await screen.findByText("Tracking Inactive")).toBeInTheDocument();
+    expect(await screen.findByText("Tracking inactive")).toBeInTheDocument();
 
     // Webcam and mic toggles
     await user.click(screen.getByRole("button", { name: "Turn camera off" }));

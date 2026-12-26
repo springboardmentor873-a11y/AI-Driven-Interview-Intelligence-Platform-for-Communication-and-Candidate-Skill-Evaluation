@@ -1,4 +1,5 @@
 import { Component } from "react";
+import * as Sentry from "@sentry/react";
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -11,6 +12,12 @@ export default class ErrorBoundary extends Component {
       hasError: true,
       errorMessage: error?.message || "An unexpected interface error occurred.",
     };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    if ((import.meta.env.VITE_SENTRY_DSN || "").trim()) {
+      Sentry.captureException(error, { extra: errorInfo });
+    }
   }
 
   render() {

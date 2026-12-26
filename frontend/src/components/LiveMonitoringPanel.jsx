@@ -1,3 +1,5 @@
+import LiveEyeTrackingWidget from "./LiveEyeTrackingWidget";
+
 /**
  * Live webcam, microphone, recording duration, and local face/head/gaze
  * monitoring panel. Reuses the parent's existing MediaStream and video element.
@@ -25,17 +27,40 @@ export default function LiveMonitoringPanel({
   onStopTracking,
   liveMetrics,
   faceDetectorSupported,
+  gazeVectorRef,
 }) {
   return (
     <div className="monitoring-stack">
       <div className="media-preview">
         {mediaRecordingEnabled ? (
-          <video
-            autoPlay
-            muted
-            playsInline
-            ref={videoPreviewRef}
-          />
+          <div className="media-video-stage">
+            <video
+              autoPlay
+              muted
+              playsInline
+              ref={videoPreviewRef}
+            />
+            <LiveEyeTrackingWidget
+              gazeState={
+                !cameraEnabled || !trackingActive
+                  ? "unavailable"
+                  : liveMetrics.gazeState || "unavailable"
+              }
+              gazeVectorRef={gazeVectorRef}
+              details={{
+                trackingStatus: !cameraEnabled
+                  ? "Camera off"
+                  : trackingActive
+                    ? liveMetrics.irisActive
+                      ? "Eye tracking active"
+                      : "Framing only"
+                    : "Inactive",
+                gazeDirectionLabel: liveMetrics.gazeStatus,
+                faceDetection: liveMetrics.faceStatus,
+                irisQuality: liveMetrics.irisQualityLabel || (liveMetrics.irisActive ? "Live MediaPipe" : "Unavailable"),
+              }}
+            />
+          </div>
         ) : (
           <div className="media-placeholder">
             <span>Camera preview</span>
@@ -110,10 +135,10 @@ export default function LiveMonitoringPanel({
             type="checkbox"
           />
           <span>
-            Optional: sample local face-position framing (no raw frames stored;
-            no emotion or true eye-gaze tracking).
+            Optional: enable local live iris &amp; face-framing tracking in your
+            browser (no raw video frames stored; neutral practice indicators only).
             {!faceDetectorSupported &&
-              " (Browser FaceDetector API unsupported; using local framing estimator.)"}
+              " (Using MediaPipe / local framing fallback.)"}
           </span>
         </label>
       </div>
@@ -121,25 +146,27 @@ export default function LiveMonitoringPanel({
       <div className="room-side-card" aria-label="Live face and framing monitoring">
         <div className="monitoring-header">
           <div>
-            <p className="eyebrow">LIVE FACE &amp; FRAMING MONITORING</p>
+            <p className="eyebrow">LIVE EYE-GAZE &amp; FRAMING</p>
             <span className="muted" style={{ fontSize: 12 }}>
               {liveMetrics.engineLabel}
             </span>
           </div>
           <span
             className={`monitoring-badge ${
-              !mediaRecordingEnabled
+              !mediaRecordingEnabled || !cameraEnabled
                 ? "unavailable"
                 : trackingActive
                   ? "active"
                   : "inactive"
             }`}
           >
-            {!mediaRecordingEnabled
-              ? "Unavailable"
+            {!mediaRecordingEnabled || !cameraEnabled
+              ? "Tracking unavailable"
               : trackingActive
-                ? "Tracking Active"
-                : "Tracking Inactive"}
+                ? liveMetrics.irisActive
+                  ? "Eye tracking active"
+                  : "Tracking active"
+                : "Tracking inactive"}
           </span>
         </div>
 
@@ -178,18 +205,24 @@ export default function LiveMonitoringPanel({
             <strong>{liveMetrics.headOrientation}</strong>
           </div>
           <div className="monitoring-row">
-            <span>Live iris eye tracking</span>
+            <span>Live eye-gaze</span>
             <strong>{liveMetrics.gazeStatus}</strong>
           </div>
           <div className="monitoring-row">
             <span>Lighting</span>
             <strong>{liveMetrics.lightingStatus}</strong>
           </div>
+          {liveMetrics.validTrackingLabel && (
+            <div className="monitoring-row">
+              <span>Valid tracking</span>
+              <strong>{liveMetrics.validTrackingLabel}</strong>
+            </div>
+          )}
         </div>
         <p className="muted" style={{ fontSize: 11.5, margin: "8px 0 0" }}>
-          Live framing runs locally in your browser without storing raw frames and
-          does not perform iris eye tracking. Genuine MediaPipe iris-center gaze
-          &amp; expression analysis runs post-interview on your uploaded recording.
+          Live iris eye-gaze runs locally on your existing webcam stream without
+          storing raw frames. Post-interview MediaPipe analysis also runs
+          independently on the uploaded recording.
         </p>
       </div>
     </div>

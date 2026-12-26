@@ -208,6 +208,7 @@ class InterviewTranscript(models.Model):
     provider = models.CharField(max_length=40, blank=True, default="")
     error_message = models.TextField(blank=True, default="")
     duration_seconds = models.FloatField(null=True, blank=True)
+    segments = models.JSONField(blank=True, default=list)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -288,6 +289,7 @@ class AssessmentFeedback(models.Model):
     practice_recommendations = models.JSONField(blank=True, default=list)
     learning_resources = models.JSONField(blank=True, default=list)
     source = models.CharField(max_length=16, blank=True, default="deterministic")
+    is_preliminary = models.BooleanField(default=True)
     disclaimer = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -6,6 +6,7 @@ from .views import (
     AdminUserListView,
     EmailOrUsernameTokenObtainPairView,
     GoogleOAuthView,
+    LogoutView,
     ProfileView,
     RegisterView,
     ResumeDetailView,
@@ -25,6 +26,11 @@ urlpatterns = [
         "login/",
         EmailOrUsernameTokenObtainPairView.as_view(),
         name="login",
+    ),
+    path(
+        "logout/",
+        LogoutView.as_view(),
+        name="logout",
     ),
     path(
         "token/refresh/",

@@ -1,0 +1,34 @@
+name: Controlled Production Deployment (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag or commit SHA to deploy"
+        required: true
+        default: "main"
+
+jobs:
+  deploy-production:
+    name: Deploy to Production (Manual Approval Required)
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Docker Compose configuration
+        env:
+          SECRET_KEY: ${{ secrets.PROD_SECRET_KEY }}
+          DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          if [ -z "$SECRET_KEY" ] || [ -z "$DB_PASSWORD" ]; then
+            echo "Production secrets (PROD_SECRET_KEY, PROD_DB_PASSWORD) are not configured in GitHub Environment 'production'."
+            exit 1
+          fi
+          docker compose config -q
+
+      - name: Deployment instructions placeholder
+        run: |
+          echo "Manual approval granted for release: ${{ inputs.release_tag }}"
+          echo "Run 'docker compose --env-file .env.prod up -d --build' on the target host."

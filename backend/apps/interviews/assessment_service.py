@@ -49,7 +49,13 @@ def count_filler_words(text):
     return count
 
 
-def analyze_communication(answer, duration_seconds=None, word_details=None, text_override=None):
+def analyze_communication(
+    answer,
+    duration_seconds=None,
+    word_details=None,
+    text_override=None,
+    segments=None,
+):
     from .pronunciation_service import evaluate_spoken_clarity
 
     text = text_override if text_override is not None else (answer.answer_text or "")
@@ -77,6 +83,28 @@ def analyze_communication(answer, duration_seconds=None, word_details=None, text
     wpm = None
     if duration_seconds and duration_seconds > 0:
         wpm = round(word_count / (duration_seconds / 60), 2)
+
+    if wpm is None:
+        speaking_pace = "unavailable"
+    elif wpm < 110:
+        speaking_pace = "slow"
+    elif wpm <= 160:
+        speaking_pace = "balanced"
+    else:
+        speaking_pace = "fast"
+
+    pause_count = 0
+    total_pause_seconds = 0.0
+    if segments and len(segments) >= 2:
+        for prev_seg, next_seg in zip(segments, segments[1:]):
+            prev_end = prev_seg.get("end")
+            next_start = next_seg.get("start")
+            if prev_end is not None and next_start is not None:
+                gap = float(next_start) - float(prev_end)
+                if gap >= 0.6:
+                    pause_count += 1
+                    total_pause_seconds += gap
+    total_pause_seconds = round(total_pause_seconds, 2)
 
     criteria = getattr(answer.question, "expected_criteria", []) or []
     answer_terms = {term.lower() for term in re.findall(r"\b[\w'-]+\b", text)}
@@ -116,6 +144,9 @@ def analyze_communication(answer, duration_seconds=None, word_details=None, text
     metrics = {
         "word_count": word_count,
         "words_per_minute": wpm,
+        "speaking_pace": speaking_pace,
+        "pause_count": pause_count if segments else None,
+        "total_pause_seconds": total_pause_seconds if segments else None,
         "filler_words": filler_detail,
         "filler_word_count": filler_count,
         "filler_word_rate": round(filler_ratio, 4),
@@ -440,6 +471,13 @@ def recompute_assessment(interview, ai_consent=False):
                 feedback_data["source"] = result.source
         except Exception:
             feedback_data = deterministic_feedback(interview, assessment)
+    has_pending_tasks = False
+    if hasattr(interview, "background_tasks"):
+        has_pending_tasks = interview.background_tasks.filter(
+            status__in=["PENDING", "PROCESSING"]
+        ).exists()
+    is_preliminary = bool(missing) or has_pending_tasks
+
     AssessmentFeedback.objects.update_or_create(
         interview=interview,
         defaults={
@@ -457,6 +495,7 @@ def recompute_assessment(interview, ai_consent=False):
             ],
             "learning_resources": feedback_data["learning_resources"],
             "source": feedback_data["source"],
+            "is_preliminary": is_preliminary,
             "disclaimer": feedback_data["disclaimer"],
         },
     )

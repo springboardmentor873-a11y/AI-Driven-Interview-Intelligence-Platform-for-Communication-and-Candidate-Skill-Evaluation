@@ -135,6 +135,7 @@ class InterviewListCreateView(generics.ListCreateAPIView):
 
 class GenerateInterviewView(APIView):
     permission_classes = [IsCandidate]
+    throttle_scope = "sensitive"
 
     def post(self, request):
         serializer = InterviewGenerationSerializer(
@@ -422,6 +423,9 @@ class InterviewRecordingView(APIView):
             raise
         if old_name and old_name != interview.recording.name:
             old_recording.storage.delete(old_name)
+        from .pipeline_service import enqueue_assessment_pipeline
+
+        enqueue_assessment_pipeline(interview)
         return Response(InterviewSerializer(interview).data)
 
 
@@ -498,6 +502,9 @@ class InterviewRecordingChunkView(APIView):
             interview.save(update_fields=["recording"])
             if old_name and old_name != interview.recording.name:
                 old_recording.storage.delete(old_name)
+            from .pipeline_service import enqueue_assessment_pipeline
+
+            enqueue_assessment_pipeline(interview)
             return Response(InterviewSerializer(interview).data)
 
         chunk_dir = Path(tempfile.gettempdir()) / f"smarthire_chunks_{interview.pk}_{upload_id}"
@@ -559,6 +566,9 @@ class InterviewRecordingChunkView(APIView):
         finally:
             shutil.rmtree(chunk_dir, ignore_errors=True)
 
+        from .pipeline_service import enqueue_assessment_pipeline
+
+        enqueue_assessment_pipeline(interview)
         return Response(InterviewSerializer(interview).data)
 
 
@@ -850,10 +860,14 @@ class AnswerCreateView(generics.CreateAPIView):
                     interview.pk,
                 )
         if interview.status == Interview.Status.COMPLETED:
+            if interview.recording:
+                from .pipeline_service import enqueue_assessment_pipeline
+
+                enqueue_assessment_pipeline(interview, ai_consent=ai_consent)
             create_notification(
                 recipient=interview.candidate,
                 title=f"Interview completed: {interview.target_role}",
-                message="Your mock interview is complete. Review your assessment and upload/analyze media for full speech and video metrics.",
+                message="Your mock interview is complete. Your recording and assessment pipeline are processing automatically.",
                 category=Notification.Category.INTERVIEW,
                 interview=interview,
             )
@@ -863,6 +877,7 @@ class AnswerCreateView(generics.CreateAPIView):
 
 class InterviewTranscriptView(APIView):
     permission_classes = [IsCandidate]
+    throttle_scope = "sensitive"
 
     def post(self, request, pk):
         interview = get_object_or_404(
@@ -901,45 +916,28 @@ class InterviewTranscriptView(APIView):
                 status=200 if transcript.status == "COMPLETED" else 202,
             )
 
-        import uuid
         from django.conf import settings
-        from django.db import transaction
         from .models import TaskStatus
-        from .transcription_service import run_transcription_task
+        from .pipeline_service import enqueue_transcription_task
 
-        task_id = str(uuid.uuid4())
-        TaskStatus.objects.create(
-            interview=interview,
-            task_id=task_id,
-            task_type=TaskStatus.TaskType.TRANSCRIPTION,
-            status=TaskStatus.State.PENDING,
+        task_record, _ = enqueue_transcription_task(
+            interview,
+            answer=answer,
+            ai_consent=ai_consent,
+            preserve_answer_text=preserve_answer_text,
+            force=request.data.get("force") is True,
         )
-
-        def _dispatch():
-            run_transcription_task.apply_async(
-                args=[
-                    interview.pk,
-                    answer.pk if answer else None,
-                    ai_consent,
-                    preserve_answer_text,
-                ],
-                task_id=task_id,
-            )
-
-        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
-            _dispatch()
-        else:
-            transaction.on_commit(_dispatch)
 
         latest_transcript = interview.transcripts.order_by("-updated_at", "-created_at").first()
         payload = {
-            "task_id": task_id,
+            "task_id": task_record.task_id,
             "task_type": TaskStatus.TaskType.TRANSCRIPTION,
             "status": (
                 latest_transcript.status
                 if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False) and latest_transcript
-                else TaskStatus.State.PENDING
+                else task_record.status
             ),
+            "error_message": task_record.error_message,
         }
         if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False) and latest_transcript:
             payload.update(InterviewTranscriptSerializer(latest_transcript).data)
@@ -982,6 +980,7 @@ class InterviewTranscriptView(APIView):
 
 class VideoAnalysisView(APIView):
     permission_classes = [IsCandidate]
+    throttle_scope = "sensitive"
 
     def post(self, request, pk):
         interview = get_object_or_404(
@@ -993,39 +992,25 @@ class VideoAnalysisView(APIView):
             return Response({"detail": "No interview recording has been uploaded yet."}, status=400)
 
         ai_consent = request.data.get("ai_consent") is True
-        import uuid
         from django.conf import settings
-        from django.db import transaction
         from .models import TaskStatus
-        from .video_analysis_service import run_video_analysis_task
+        from .pipeline_service import enqueue_video_analysis_task
 
-        task_id = str(uuid.uuid4())
-        TaskStatus.objects.create(
-            interview=interview,
-            task_id=task_id,
-            task_type=TaskStatus.TaskType.VIDEO_ANALYSIS,
-            status=TaskStatus.State.PENDING,
+        task_record, _ = enqueue_video_analysis_task(
+            interview,
+            ai_consent=ai_consent,
+            force=request.data.get("force") is True,
         )
-
-        def _dispatch():
-            run_video_analysis_task.apply_async(
-                args=[interview.pk, ai_consent],
-                task_id=task_id,
-            )
-
-        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
-            _dispatch()
-        else:
-            transaction.on_commit(_dispatch)
 
         if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
             interview.refresh_from_db()
             metrics = getattr(interview, "behavioral_metrics", None)
             return Response(
                 {
-                    "task_id": task_id,
+                    "task_id": task_record.task_id,
                     "task_type": TaskStatus.TaskType.VIDEO_ANALYSIS,
-                    "status": TaskStatus.State.COMPLETED,
+                    "status": task_record.status,
+                    "error_message": task_record.error_message,
                     "behavioral_metrics": (
                         BehavioralMetricsSerializer(metrics).data if metrics else None
                     ),
@@ -1040,9 +1025,10 @@ class VideoAnalysisView(APIView):
 
         return Response(
             {
-                "task_id": task_id,
+                "task_id": task_record.task_id,
                 "task_type": TaskStatus.TaskType.VIDEO_ANALYSIS,
-                "status": TaskStatus.State.PENDING,
+                "status": task_record.status,
+                "error_message": task_record.error_message,
             },
             status=202,
         )
@@ -1119,6 +1105,12 @@ class BehavioralMetricsView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         observations = data.get("observations", {})
+        existing = BehavioralMetrics.objects.filter(interview=interview).first()
+        existing_obs = (existing.observations or {}) if existing else {}
+        if "post_interview" in existing_obs and "post_interview" not in observations:
+            observations["post_interview"] = existing_obs["post_interview"]
+        if "live_vs_post_comparison" in existing_obs and "live_vs_post_comparison" not in observations:
+            observations["live_vs_post_comparison"] = existing_obs["live_vs_post_comparison"]
         observations.setdefault("camera_tracking", True)
         observations.setdefault(
             "emotion_recognition",
@@ -1233,34 +1225,58 @@ class InterviewAssessmentView(APIView):
         assessment = getattr(interview, "assessment", None)
         feedback = getattr(interview, "assessment_feedback", None)
         has_recording = bool(interview.recording)
+        from .models import TaskStatus
+
+        latest_tx_task = (
+            interview.background_tasks
+            .filter(task_type=TaskStatus.TaskType.TRANSCRIPTION)
+            .first()
+        )
+        latest_vid_task = (
+            interview.background_tasks
+            .filter(task_type=TaskStatus.TaskType.VIDEO_ANALYSIS)
+            .first()
+        )
+
         if not has_recording:
             recording_stage = "unavailable"
         else:
             recording_stage = "completed"
-        if transcript is None:
-            transcript_stage = "unavailable" if not has_recording else "pending"
-        elif transcript.status == InterviewTranscript.Status.COMPLETED:
-            transcript_stage = "completed"
-        elif transcript.status == InterviewTranscript.Status.FAILED:
-            transcript_stage = "failed"
-        elif transcript.status == InterviewTranscript.Status.UNAVAILABLE:
+
+        if not has_recording:
             transcript_stage = "unavailable"
-        else:
+        elif transcript and transcript.status == InterviewTranscript.Status.COMPLETED:
+            transcript_stage = "completed"
+        elif transcript and transcript.status == InterviewTranscript.Status.FAILED:
+            transcript_stage = "failed"
+        elif transcript and transcript.status == InterviewTranscript.Status.UNAVAILABLE:
+            transcript_stage = "unavailable"
+        elif latest_tx_task and latest_tx_task.status == TaskStatus.State.FAILED:
+            transcript_stage = "failed"
+        elif latest_tx_task and latest_tx_task.status == TaskStatus.State.PROCESSING:
             transcript_stage = "processing"
+        elif transcript is not None and transcript.status == InterviewTranscript.Status.PENDING:
+            transcript_stage = "processing"
+        else:
+            transcript_stage = "pending"
+
         if not has_recording:
             video_stage = "unavailable"
         elif behavioral_data and (behavioral_data.get("observations") or {}).get("eye_gaze_supported"):
             video_stage = "completed"
+        elif latest_vid_task and latest_vid_task.status == TaskStatus.State.FAILED:
+            video_stage = "failed"
+        elif latest_vid_task and latest_vid_task.status == TaskStatus.State.PROCESSING:
+            video_stage = "processing"
         else:
             video_stage = "pending"
+
         has_spoken_metrics = any(
             m.get("response_duration_seconds") is not None for m in communication
         )
         if transcript_stage == "completed" or has_spoken_metrics:
             comm_stage = "completed"
-        elif transcript_stage in {"processing", "pending"}:
-            comm_stage = transcript_stage
-        elif transcript_stage in {"failed", "unavailable"}:
+        elif transcript_stage in {"processing", "pending", "failed", "unavailable"}:
             comm_stage = transcript_stage
         elif not has_recording:
             comm_stage = "unavailable"
@@ -1269,14 +1285,22 @@ class InterviewAssessmentView(APIView):
 
         behav_obs = (behavioral_data or {}).get("observations") or {}
         if behavioral_data and (
-            behavioral_data.get("tracking_status") == "AVAILABLE"
-            or behav_obs.get("eye_gaze_supported")
+            behav_obs.get("eye_gaze_supported")
+            or (behavioral_data.get("tracking_status") == "AVAILABLE" and not behav_obs.get("framing_only"))
         ):
             behav_stage = "completed"
-        elif not has_recording:
-            behav_stage = "unavailable"
+        elif video_stage in {"processing", "failed", "unavailable"}:
+            behav_stage = video_stage
         else:
             behav_stage = "pending"
+
+        if not feedback:
+            feedback_stage = "pending"
+        elif feedback.is_preliminary or transcript_stage in {"pending", "processing"} or video_stage in {"pending", "processing"}:
+            feedback_stage = "preliminary"
+        else:
+            feedback_stage = "completed"
+
         pipeline_stages = {
             "interview_completion": "completed" if interview.status == Interview.Status.COMPLETED else "pending",
             "recording_upload": recording_stage,
@@ -1284,8 +1308,16 @@ class InterviewAssessmentView(APIView):
             "video_analysis": video_stage,
             "communication_metrics": comm_stage,
             "behavioral_analysis": behav_stage,
-            "assessment_calculation": "completed" if assessment and assessment.overall_score is not None else ("unavailable" if assessment else "pending"),
-            "feedback_generation": "completed" if feedback else "pending",
+            "assessment_calculation": (
+                "completed"
+                if assessment and assessment.overall_score is not None
+                else (
+                    "processing"
+                    if transcript_stage in {"pending", "processing"} or video_stage in {"pending", "processing"}
+                    else ("unavailable" if assessment else "pending")
+                )
+            ),
+            "feedback_generation": feedback_stage,
         }
         speech_metrics_scope = (
             "recording_aggregate"
@@ -1295,6 +1327,10 @@ class InterviewAssessmentView(APIView):
         return Response(
             {
                 "pipeline_stages": pipeline_stages,
+                "task_errors": {
+                    "transcription": latest_tx_task.error_message if latest_tx_task and latest_tx_task.status == TaskStatus.State.FAILED else (transcript.error_message if transcript and transcript.status == InterviewTranscript.Status.FAILED else ""),
+                    "video_analysis": latest_vid_task.error_message if latest_vid_task and latest_vid_task.status == TaskStatus.State.FAILED else "",
+                },
                 "speech_metrics_scope": speech_metrics_scope,
                 "speech_alignment_note": (
                     "Speech metrics (WPM, filler words, clarity, pronunciation) are computed across the full session recording. Per-question audio segmentation is unavailable."
@@ -1308,6 +1344,9 @@ class InterviewAssessmentView(APIView):
                 ),
                 "communication_metrics": communication,
                 "behavioral_metrics": behavioral_data,
+                "live_behavioral_metrics": behav_obs.get("live_tracking"),
+                "post_interview_behavioral_metrics": behav_obs.get("post_interview"),
+                "live_vs_post_comparison": behav_obs.get("live_vs_post_comparison"),
                 "assessment": (
                     InterviewAssessmentSerializer(assessment).data
                     if assessment
@@ -1329,6 +1368,7 @@ class InterviewAssessmentView(APIView):
                         ),
                         "learning_resources": feedback.learning_resources,
                         "source": feedback.source,
+                        "is_preliminary": feedback.is_preliminary,
                         "disclaimer": feedback.disclaimer,
                     }
                     if feedback

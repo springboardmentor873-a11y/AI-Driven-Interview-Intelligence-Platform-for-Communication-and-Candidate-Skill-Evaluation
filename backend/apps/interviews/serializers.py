@@ -200,6 +200,7 @@ class InterviewTranscriptSerializer(serializers.ModelSerializer):
             "provider",
             "error_message",
             "duration_seconds",
+            "segments",
             "created_at",
             "updated_at",
         ]

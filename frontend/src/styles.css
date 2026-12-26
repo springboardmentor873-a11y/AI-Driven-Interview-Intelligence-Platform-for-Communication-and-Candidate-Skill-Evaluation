@@ -4083,7 +4083,8 @@ input[type="radio"],
 
 .ui-badge--info,
 .pipeline-pill.status-pending,
-.pipeline-pill.status-processing {
+.pipeline-pill.status-processing,
+.pipeline-pill.status-preliminary {
   background: rgba(59, 130, 246, 0.14);
   color: #93c5fd;
   border: 1px solid rgba(59, 130, 246, 0.28);
@@ -4289,5 +4290,219 @@ table tbody tr:hover,
 
 .custom-count-input:focus {
   outline: none;
+  border-color: var(--border-accent);
+}
+
+/* Floating Live Eye-Tracking Widget */
+.media-video-stage {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.media-video-stage video {
+  display: block;
+  width: 100%;
+}
+
+.eye-widget {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+}
+
+.eye-widget__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.8);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+}
+
+.eye-widget__trigger:hover {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.eye-widget--active .eye-widget__trigger {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.eye-widget--away .eye-widget__trigger {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.eye-widget__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.eye-widget__dot--active {
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+}
+
+.eye-widget__dot--away {
+  background: #f59e0b;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
+}
+
+.eye-widget__dot--unavailable {
+  background: #94a3b8;
+}
+
+.eye-widget__svg {
+  display: block;
+  flex-shrink: 0;
+  color: #cbd5e1;
+}
+
+.eye-widget__sclera {
+  fill: #f8fafc;
+  stroke: rgba(148, 163, 184, 0.5);
+  stroke-width: 1;
+}
+
+.eye-widget__iris {
+  fill: #0ea5e9;
+  transition: fill 0.2s ease;
+}
+
+.eye-widget--active .eye-widget__iris {
+  fill: #10b981;
+}
+
+.eye-widget--away .eye-widget__iris {
+  fill: #f59e0b;
+}
+
+.eye-widget__iris--muted {
+  fill: #64748b;
+}
+
+.eye-widget__pupil {
+  fill: #0f172a;
+}
+
+.eye-widget__glint {
+  fill: #ffffff;
+  opacity: 0.9;
+}
+
+.eye-widget__pupil-group {
+  transition: transform 140ms ease-out;
+  will-change: transform;
+}
+
+.eye-widget__blink-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eye-widget-blink 4.6s infinite;
+}
+
+@keyframes eye-widget-blink {
+  0%, 94%, 100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+.eye-widget__label {
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.eye-widget__details {
+  width: 210px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.eye-widget__detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eye-widget__detail-row strong {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .eye-widget {
+    bottom: 6px;
+    right: 6px;
+  }
+
+  .eye-widget__trigger {
+    padding: 4px 8px;
+    font-size: 10.5px;
+    gap: 5px;
+  }
+
+  .eye-widget__svg {
+    width: 38px;
+    height: 16px;
+  }
+}
+
+/* Dedicated Review / Room Top Bar */
+.review-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.review-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.review-back-btn:hover {
+  background: var(--surface-hover);
   border-color: var(--border-accent);
 }

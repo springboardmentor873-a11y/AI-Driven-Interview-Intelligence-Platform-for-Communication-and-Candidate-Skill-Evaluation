@@ -7,6 +7,7 @@ from rest_framework import generics, permissions
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -28,6 +29,8 @@ User = get_user_model()
 class EmailOrUsernameTokenObtainPairView(TokenObtainPairView):
     """Allow JWT login with either username or email address."""
 
+    throttle_scope = "login"
+
     def post(self, request, *args, **kwargs):
         data = request.data.copy()
         identifier = str(data.get("username") or data.get("email") or "").strip()
@@ -43,6 +46,24 @@ class EmailOrUsernameTokenObtainPairView(TokenObtainPairView):
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "register"
+
+
+class LogoutView(APIView):
+    """Blacklist the submitted refresh token on logout. Note: existing short-lived access tokens expire naturally."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        refresh_token = str(request.data.get("refresh") or "").strip()
+        if not refresh_token:
+            raise ValidationError({"refresh": "Refresh token is required to log out."})
+        try:
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+        except TokenError as exc:
+            raise ValidationError({"refresh": f"Invalid or expired refresh token: {exc}"}) from exc
+        return Response({"detail": "Successfully logged out."}, status=205)
 
 
 class ProfileView(APIView):
@@ -66,6 +87,7 @@ class GoogleOAuthView(APIView):
     """Optional Google OAuth2 ID-token login when GOOGLE_OAUTH_CLIENT_ID is configured."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "login"
 
     def get(self, request):
         client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
@@ -118,6 +140,7 @@ class GoogleOAuthView(APIView):
 
 class AdminUserListView(APIView):
     permission_classes = [IsPlatformAdmin]
+    throttle_scope = "sensitive"
 
     def get(self, request):
         users = User.objects.all().order_by("-date_joined")[:100]

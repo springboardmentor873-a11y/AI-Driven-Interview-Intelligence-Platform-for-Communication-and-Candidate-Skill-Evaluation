@@ -2659,5 +2659,279 @@ class CandidateInterviewAccessTests(TestCase):
             self.assertIn("X-Amz-Signature=abc", presigned_redirect["Location"])
 
 
+class AutomatedAssessmentPipelineTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.candidate = User.objects.create_user(
+            username="auto_cand",
+            email="auto_cand@example.com",
+            password="StrongPassword123!",
+            role=User.Role.CANDIDATE,
+        )
+
+    def test_end_to_end_automated_pipeline_on_recording_upload(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            target_role="Backend Engineer",
+            status="IN_PROGRESS",
+            total_questions=1,
+        )
+        q = interview.questions.create(
+            order=1,
+            question_text="Explain database indexing.",
+            topic="Databases",
+            expected_criteria=["indexes", "B-tree", "query performance"],
+        )
+
+        self.client.force_authenticate(self.candidate)
+        ans_res = self.client.post(
+            f"/api/interviews/questions/{q.pk}/answer/",
+            {
+                "answer_text": "Indexes speed up query performance using B-tree structures.",
+                "ai_consent": False,
+                "elapsed_seconds": 45,
+            },
+            format="json",
+        )
+        self.assertEqual(ans_res.status_code, 201)
+        interview.refresh_from_db()
+        self.assertEqual(interview.status, "COMPLETED")
+
+        fake_words = [
+            Mock(word="Indexes", probability=0.95),
+            Mock(word="speed", probability=0.93),
+            Mock(word="up", probability=0.91),
+            Mock(word="query", probability=0.94),
+            Mock(word="performance", probability=0.92),
+        ]
+        fake_segments = [
+            Mock(start=0.0, end=2.0, text="Indexes speed up", words=fake_words[:3]),
+            Mock(start=3.2, end=5.5, text="query performance.", words=fake_words[3:]),
+        ]
+        fake_info = Mock(language="en", duration=6.0)
+        fake_model = Mock()
+        fake_model.transcribe.return_value = (fake_segments, fake_info)
+
+        def fake_video_analysis(target_interview, *, ai_consent=False, max_samples=20):
+            from .assessment_service import recompute_assessment
+            from .models import BehavioralMetrics
+
+            metrics, _ = BehavioralMetrics.objects.update_or_create(
+                interview=target_interview,
+                defaults={
+                    "face_visible_percentage": 95.0,
+                    "eye_contact_percentage": 88.0,
+                    "facial_engagement_percentage": 92.0,
+                    "attention_percentage": 94.0,
+                    "face_detected_samples": 19,
+                    "multiple_face_samples": 0,
+                    "poor_lighting_samples": 0,
+                    "tracking_status": "AVAILABLE",
+                    "observations": {
+                        "camera_tracking": True,
+                        "eye_gaze_supported": True,
+                        "emotion_recognition_supported": True,
+                        "dominant_expression": "focused",
+                    },
+                },
+            )
+            recompute_assessment(target_interview, ai_consent=ai_consent)
+            return metrics
+
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch(
+                "apps.interviews.transcription_service._decode_audio_for_whisper",
+                return_value=[0.0],
+            ),
+            patch(
+                "apps.interviews.transcription_service._get_local_whisper_model",
+                return_value=fake_model,
+            ),
+            patch(
+                "apps.interviews.video_analysis_service.analyze_interview_video",
+                side_effect=fake_video_analysis,
+            ),
+        ):
+            rec_res = self.client.post(
+                f"/api/interviews/{interview.pk}/recording/",
+                {
+                    "recording": SimpleUploadedFile(
+                        "session.webm",
+                        b"\x1a\x45\xdf\xa3" + b"0" * 64,
+                        content_type="video/webm",
+                    )
+                },
+                format="multipart",
+            )
+        self.assertEqual(rec_res.status_code, 200)
+
+        assessment_res = self.client.get(f"/api/interviews/{interview.pk}/assessment/")
+        self.assertEqual(assessment_res.status_code, 200)
+        stages = assessment_res.data["pipeline_stages"]
+        self.assertEqual(stages["recording_upload"], "completed")
+        self.assertEqual(stages["whisper_transcription"], "completed")
+        self.assertEqual(stages["video_analysis"], "completed")
+        self.assertEqual(stages["communication_metrics"], "completed")
+        self.assertEqual(stages["behavioral_analysis"], "completed")
+        self.assertEqual(stages["assessment_calculation"], "completed")
+        self.assertEqual(stages["feedback_generation"], "completed")
+
+        assessment = assessment_res.data["assessment"]
+        self.assertIsNotNone(assessment["overall_score"])
+        expected_overall = round(
+            assessment["communication_score"] * 0.30
+            + assessment["confidence_score"] * 0.25
+            + assessment["technical_score"] * 0.30
+            + assessment["professionalism_score"] * 0.15,
+            2,
+        )
+        self.assertAlmostEqual(assessment["overall_score"], expected_overall, places=1)
+        self.assertFalse(assessment_res.data["feedback"]["is_preliminary"])
+
+        comm = assessment_res.data["communication_metrics"][0]
+        self.assertEqual(comm["metrics"]["pause_count"], 1)
+        self.assertIn(comm["metrics"]["speaking_pace"], {"slow", "balanced", "fast"})
+
+        analytics_res = self.client.get("/api/interviews/analytics/")
+        self.assertEqual(analytics_res.status_code, 200)
+        self.assertEqual(len(analytics_res.data["trends"]), 1)
+        self.assertEqual(analytics_res.data["trends"][0]["overall_score"], assessment["overall_score"])
+
+    def test_duplicate_pipeline_jobs_are_prevented(self):
+        from .models import TaskStatus
+        from .pipeline_service import enqueue_transcription_task, enqueue_video_analysis_task
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        t1 = TaskStatus.objects.create(
+            interview=interview,
+            task_id="active-tx-1",
+            task_type=TaskStatus.TaskType.TRANSCRIPTION,
+            status=TaskStatus.State.PROCESSING,
+        )
+        v1 = TaskStatus.objects.create(
+            interview=interview,
+            task_id="active-vid-1",
+            task_type=TaskStatus.TaskType.VIDEO_ANALYSIS,
+            status=TaskStatus.State.PENDING,
+        )
+        tx_res, tx_created = enqueue_transcription_task(interview)
+        vid_res, vid_created = enqueue_video_analysis_task(interview)
+        self.assertFalse(tx_created)
+        self.assertFalse(vid_created)
+        self.assertEqual(tx_res.task_id, t1.task_id)
+        self.assertEqual(vid_res.task_id, v1.task_id)
+
+    def test_audio_only_video_failure_and_broker_failure_surface_failed_status(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import TaskStatus
+        from .pipeline_service import enqueue_transcription_task
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "audio-only.webm",
+            SimpleUploadedFile("audio-only.webm", b"\x1a\x45\xdf\xa3" + b"0" * 32, content_type="video/webm"),
+        )
+        q = interview.questions.create(order=1, question_text="Tell me about yourself.", topic="Intro")
+        Answer.objects.create(question=q, answer_text="I am a software engineer.")
+
+        TaskStatus.objects.create(
+            interview=interview,
+            task_id="failed-vid-1",
+            task_type=TaskStatus.TaskType.VIDEO_ANALYSIS,
+            status=TaskStatus.State.FAILED,
+            error_message="No video frames could be decoded from the recording.",
+        )
+
+        self.client.force_authenticate(self.candidate)
+        res = self.client.get(f"/api/interviews/{interview.pk}/assessment/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["pipeline_stages"]["video_analysis"], "failed")
+        self.assertEqual(res.data["pipeline_stages"]["behavioral_analysis"], "failed")
+        self.assertEqual(res.data["pipeline_stages"]["feedback_generation"], "preliminary")
+        self.assertTrue(res.data["feedback"]["is_preliminary"])
+        self.assertIsNone(res.data["assessment"]["overall_score"])
+        self.assertIn("No video frames", res.data["task_errors"]["video_analysis"])
+
+        with patch(
+            "apps.interviews.transcription_service.run_transcription_task.apply_async",
+            side_effect=ConnectionError("Redis offline"),
+        ):
+            failed_tx, created = enqueue_transcription_task(interview, force=True)
+            self.assertTrue(created)
+            self.assertEqual(failed_tx.status, TaskStatus.State.FAILED)
+            self.assertIn("Redis offline", failed_tx.error_message)
+
+    def test_whisper_corruption_detection_rejects_hallucinations_and_preserves_valid_transcript(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import InterviewTranscript
+        from .transcription_service import (
+            _detect_transcript_corruption,
+            transcribe_interview_recording,
+        )
+
+        self.assertTrue(_detect_transcript_corruption("ज्ृॉूूूूूूूूूूूूूूूूूूूू")[0])
+        self.assertTrue(
+            _detect_transcript_corruption("falling 2 vizag vizag vizag vizag vizag vizag vizag")[0]
+        )
+        self.assertFalse(
+            _detect_transcript_corruption(
+                "Django REST Framework serializers validate incoming JSON payloads cleanly."
+            )[0]
+        )
+
+        interview = self.candidate.interviews.create(
+            interview_type="TECHNICAL",
+            target_role="Backend Engineer",
+            status="COMPLETED",
+        )
+        interview.recording.save(
+            "corrupt-test.webm",
+            SimpleUploadedFile("corrupt-test.webm", b"\x1a\x45\xdf\xa3" + b"0" * 32, content_type="video/webm"),
+        )
+        q = interview.questions.create(order=1, question_text="Explain caching.", topic="Caching")
+        ans = Answer.objects.create(question=q, answer_text="Original candidate answer.")
+
+        # 1. Corrupted Whisper output must be rejected (FAILED) and not overwrite answer_text
+        bad_seg = Mock(start=0.0, end=3.0, text="2-3-4-4-4-4-4-4-4-4-4-4-4-4-4-4", words=[])
+        bad_info = Mock(language="nn", language_probability=0.45, duration=10.0)
+        bad_model = Mock()
+        bad_model.transcribe.return_value = ([bad_seg], bad_info)
+
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch("apps.interviews.transcription_service._decode_audio_for_whisper", return_value=[0.0]),
+            patch("apps.interviews.transcription_service._get_local_whisper_model", return_value=bad_model),
+        ):
+            tr = transcribe_interview_recording(interview=interview, answer=ans)
+
+        self.assertEqual(tr.status, InterviewTranscript.Status.FAILED)
+        self.assertIn("hallucination/corruption", tr.error_message)
+        ans.refresh_from_db()
+        self.assertEqual(ans.answer_text, "Original candidate answer.")
+
+        # 2. If a valid COMPLETED transcript exists, a subsequent corrupted attempt preserves it
+        tr.status = InterviewTranscript.Status.COMPLETED
+        tr.text = "Valid previous transcript about Redis caching."
+        tr.save()
+        with (
+            override_settings(SPEECH_TRANSCRIPTION_PROVIDER="local"),
+            patch("apps.interviews.transcription_service._decode_audio_for_whisper", return_value=[0.0]),
+            patch("apps.interviews.transcription_service._get_local_whisper_model", return_value=bad_model),
+        ):
+            tr2 = transcribe_interview_recording(interview=interview, answer=ans)
+
+        self.assertEqual(tr2.status, InterviewTranscript.Status.COMPLETED)
+        self.assertEqual(tr2.text, "Valid previous transcript about Redis caching.")
+
+
 
 

@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 import tempfile
 import urllib.request
@@ -5,6 +6,7 @@ import urllib.request
 from django.conf import settings
 
 
+logger = logging.getLogger(__name__)
 _FACE_LANDMARKER_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
     "face_landmarker/face_landmarker/float16/1/face_landmarker.task"
@@ -282,6 +284,39 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
         }
         dominant_expression = max(expression_counts, key=expression_counts.get)
 
+    existing_metrics = BehavioralMetrics.objects.filter(interview=interview).first()
+    existing_obs = (existing_metrics.observations or {}) if existing_metrics else {}
+    live_tracking = existing_obs.get("live_tracking")
+
+    post_interview_summary = {
+        "eye_gaze_supported": eye_gaze_supported,
+        "eye_contact_percentage": eye_contact_pct,
+        "face_visible_percentage": face_visible_pct,
+        "attention_percentage": attention_pct,
+        "sampled_frames": samples,
+        "valid_gaze_samples": valid_gaze_samples,
+        "gaze_direction_summary": gaze_direction_summary,
+        "dominant_expression": dominant_expression,
+        "emotion_summary": emotion_summary,
+        "tracking_status": tracking_status,
+    }
+
+    live_vs_post_comparison = None
+    if isinstance(live_tracking, dict):
+        live_gaze = live_tracking.get("looking_at_screen_percentage")
+        live_face = live_tracking.get("face_detection_rate")
+        live_vs_post_comparison = {
+            "live_screen_gaze_pct": live_gaze,
+            "post_screen_gaze_pct": eye_contact_pct,
+            "gaze_difference_pct": (
+                round(abs(float(live_gaze) - float(eye_contact_pct)), 2)
+                if live_gaze is not None and eye_contact_pct is not None
+                else None
+            ),
+            "live_face_visible_pct": live_face,
+            "post_face_visible_pct": face_visible_pct,
+        }
+
     observations = {
         "camera_tracking": True,
         "sampled_frames": samples,
@@ -295,12 +330,17 @@ def analyze_interview_video(interview, *, ai_consent=False, max_samples=20):
         "emotion_recognition_supported": face_samples > 0,
         "dominant_expression": dominant_expression,
         "emotion_summary": emotion_summary,
+        "post_interview": post_interview_summary,
         "disclaimer": (
             "Eye-gaze and facial expression signals are computed locally from MediaPipe "
             "iris landmarks and ARKit blendshapes as practice indicators only; glasses glare, "
             "low lighting, or head angles can reduce accuracy."
         ),
     }
+    if live_tracking is not None:
+        observations["live_tracking"] = live_tracking
+    if live_vs_post_comparison is not None:
+        observations["live_vs_post_comparison"] = live_vs_post_comparison
 
     metrics, _ = BehavioralMetrics.objects.update_or_create(
         interview=interview,
@@ -324,7 +364,7 @@ from celery import shared_task
 from django.db import transaction
 
 
-@shared_task(bind=True, max_retries=1, default_retry_delay=15)
+@shared_task(bind=True, max_retries=1, default_retry_delay=15, reject_on_worker_lost=True)
 def run_video_analysis_task(
     self,
     interview_id: int,
@@ -333,6 +373,7 @@ def run_video_analysis_task(
 ):
     from .models import Interview, TaskStatus
 
+    logger.info("Starting MediaPipe video analysis task %s for interview %s", self.request.id, interview_id)
     task_record = TaskStatus.objects.filter(task_id=self.request.id).first()
     if task_record:
         task_record.status = TaskStatus.State.PROCESSING
@@ -350,13 +391,25 @@ def run_video_analysis_task(
                 task_record.status = TaskStatus.State.COMPLETED
                 task_record.error_message = ""
                 task_record.save(update_fields=["status", "error_message", "updated_at"])
+        logger.info(
+            "Finished MediaPipe video analysis task %s for interview %s (tracking_status=%s)",
+            self.request.id,
+            interview_id,
+            metrics.tracking_status,
+        )
         return {
             "behavioral_metrics_id": metrics.pk,
             "tracking_status": metrics.tracking_status,
         }
     except Exception as exc:
+        logger.exception("MediaPipe video analysis task %s failed for interview %s", self.request.id, interview_id)
+        will_retry = self.request.retries < self.max_retries and not isinstance(exc, (ValueError,))
         if task_record:
-            task_record.status = TaskStatus.State.FAILED
-            task_record.error_message = str(exc)
+            task_record.status = (
+                TaskStatus.State.PENDING if will_retry else TaskStatus.State.FAILED
+            )
+            task_record.error_message = str(exc)[:1000]
             task_record.save(update_fields=["status", "error_message", "updated_at"])
+        if will_retry:
+            raise self.retry(exc=exc)
         raise

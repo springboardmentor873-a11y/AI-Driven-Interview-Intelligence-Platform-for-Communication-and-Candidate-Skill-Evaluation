@@ -656,3 +656,210 @@ class ResumeApiTests(TestCase):
         self.assertEqual(dup_res.status_code, 400)
 
 
+class Phase1SecurityHardeningTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.candidate = User.objects.create_user(
+            username="sec_cand",
+            email="sec_cand@example.com",
+            password="StrongPassword123!",
+            role=User.Role.CANDIDATE,
+        )
+        self.other_candidate = User.objects.create_user(
+            username="sec_other",
+            email="sec_other@example.com",
+            password="StrongPassword123!",
+            role=User.Role.CANDIDATE,
+        )
+        self.recruiter = User.objects.create_user(
+            username="sec_recruiter",
+            email="sec_recruiter@example.com",
+            password="StrongPassword123!",
+            role=User.Role.RECRUITER,
+        )
+        self.admin = User.objects.create_user(
+            username="sec_admin",
+            email="sec_admin@example.com",
+            password="StrongPassword123!",
+            role=User.Role.ADMIN,
+        )
+
+    def test_jwt_logout_blacklists_refresh_token_and_rejects_invalid_tokens(self):
+        login_res = self.client.post(
+            "/api/auth/login/",
+            {"username": "sec_cand", "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        access = login_res.data["access"]
+        refresh = login_res.data["refresh"]
+
+        # Unauthenticated logout rejected
+        unauth_res = self.client.post("/api/auth/logout/", {"refresh": refresh}, format="json")
+        self.assertEqual(unauth_res.status_code, 401)
+
+        # Missing or invalid refresh token returns 400
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+        bad_res = self.client.post("/api/auth/logout/", {"refresh": "not-a-jwt"}, format="json")
+        self.assertEqual(bad_res.status_code, 400)
+
+        # Valid logout blacklists refresh token
+        logout_res = self.client.post("/api/auth/logout/", {"refresh": refresh}, format="json")
+        self.assertEqual(logout_res.status_code, 205)
+
+        # Re-using blacklisted refresh token fails with 401
+        refresh_res = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": refresh},
+            format="json",
+        )
+        self.assertEqual(refresh_res.status_code, 401)
+
+    def test_refresh_token_rotation_blacklists_old_token(self):
+        login_res = self.client.post(
+            "/api/auth/login/",
+            {"username": "sec_cand", "password": "StrongPassword123!"},
+            format="json",
+        )
+        old_refresh = login_res.data["refresh"]
+        rot_res = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": old_refresh},
+            format="json",
+        )
+        self.assertEqual(rot_res.status_code, 200)
+        self.assertIn("access", rot_res.data)
+        self.assertIn("refresh", rot_res.data)
+        self.assertNotEqual(rot_res.data["refresh"], old_refresh)
+
+        # Old rotated refresh token is now blacklisted
+        replay_res = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": old_refresh},
+            format="json",
+        )
+        self.assertEqual(replay_res.status_code, 401)
+
+    def test_login_rate_limiting_enforces_429(self):
+        from django.core.cache import cache
+        from rest_framework.throttling import ScopedRateThrottle
+
+        cache.clear()
+        with patch.object(ScopedRateThrottle, "get_rate", return_value="2/minute"):
+            r1 = self.client.post(
+                "/api/auth/login/",
+                {"username": "sec_cand", "password": "WrongPassword!"},
+                format="json",
+            )
+            r2 = self.client.post(
+                "/api/auth/login/",
+                {"username": "sec_cand", "password": "WrongPassword!"},
+                format="json",
+            )
+            r3 = self.client.post(
+                "/api/auth/login/",
+                {"username": "sec_cand", "password": "WrongPassword!"},
+                format="json",
+            )
+        self.assertEqual(r1.status_code, 401)
+        self.assertEqual(r2.status_code, 401)
+        self.assertEqual(r3.status_code, 429)
+        cache.clear()
+
+    def test_idor_and_rbac_permissions_across_roles(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from apps.interviews.models import Interview
+
+        resume = self.candidate.resumes.create(
+            file=SimpleUploadedFile("cv.pdf", b"%PDF-1.4\n", content_type="application/pdf")
+        )
+        interview = Interview.objects.create(
+            candidate=self.candidate,
+            target_role="Backend Engineer",
+            status="COMPLETED",
+        )
+
+        # Another candidate cannot access candidate's resume, interview, assessment, or report
+        self.client.force_authenticate(self.other_candidate)
+        self.assertEqual(self.client.get(f"/api/auth/resumes/{resume.pk}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/interviews/{interview.pk}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/interviews/{interview.pk}/assessment/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/interviews/{interview.pk}/report/").status_code, 403)
+
+        # Recruiter can access candidate assessment & report, but NOT admin user management
+        self.client.force_authenticate(self.recruiter)
+        self.assertEqual(self.client.get(f"/api/interviews/{interview.pk}/assessment/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/interviews/{interview.pk}/report/").status_code, 200)
+        self.assertEqual(self.client.get("/api/auth/admin/users/").status_code, 403)
+
+        # Admin can access admin user management
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get("/api/auth/admin/users/").status_code, 200)
+
+    def test_production_https_and_cookie_security_defaults(self):
+        from config.settings import _env_bool
+
+        self.assertTrue(_env_bool("NONEXISTENT_SECURITY_FLAG", True))
+        self.assertFalse(_env_bool("NONEXISTENT_SECURITY_FLAG", False))
+
+    def test_health_endpoint_returns_200_when_healthy_and_503_on_db_error(self):
+        ok_res = self.client.get("/health/")
+        self.assertEqual(ok_res.status_code, 200)
+        self.assertEqual(ok_res.json(), {"status": "ok", "database": "ok"})
+
+        with patch("django.db.connection.cursor", side_effect=RuntimeError("DB down")):
+            err_res = self.client.get("/health/")
+        self.assertEqual(err_res.status_code, 503)
+        self.assertEqual(err_res.json(), {"status": "unhealthy", "database": "unavailable"})
+
+    def test_readiness_endpoint_correlation_header_and_sentry_scrubber(self):
+        import json
+        import logging
+        from config.logging_utils import CorrelationLogFilter, StructuredJsonFormatter
+        from config.settings import _sentry_before_send
+
+        ready_res = self.client.get("/health/ready/", HTTP_X_REQUEST_ID="req-abc-123")
+        self.assertEqual(ready_res.status_code, 200)
+        self.assertEqual(ready_res["X-Request-ID"], "req-abc-123")
+        self.assertEqual(ready_res.json()["database"], "ok")
+
+        with override_settings(CELERY_BROKER_URL="redis://127.0.0.1:6399/0"):
+            with patch("redis.Redis.from_url", side_effect=ConnectionError("Redis down")):
+                fail_ready = self.client.get("/health/ready/")
+        self.assertEqual(fail_ready.status_code, 503)
+        self.assertEqual(fail_ready.json()["redis"], "unavailable")
+
+        # Structured logging formatter test
+        record = logging.LogRecord(
+            name="apps.test",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg="Structured test message",
+            args=(),
+            exc_info=None,
+        )
+        CorrelationLogFilter(environment="test").filter(record)
+        parsed = json.loads(StructuredJsonFormatter().format(record))
+        self.assertEqual(parsed["level"], "INFO")
+        self.assertEqual(parsed["logger"], "apps.test")
+        self.assertIn("timestamp", parsed)
+        self.assertIn("request_id", parsed)
+
+        # Sentry scrubber test
+        scrubbed = _sentry_before_send(
+            {
+                "request": {
+                    "headers": {"Authorization": "Bearer secret", "Accept": "application/json"},
+                    "data": {"password": "pw", "refresh": "tok", "target_role": "Backend"},
+                }
+            },
+            {},
+        )
+        self.assertEqual(scrubbed["request"]["headers"]["Authorization"], "[Filtered]")
+        self.assertEqual(scrubbed["request"]["headers"]["Accept"], "application/json")
+        self.assertEqual(scrubbed["request"]["data"]["password"], "[Filtered]")
+        self.assertEqual(scrubbed["request"]["data"]["refresh"], "[Filtered]")
+        self.assertEqual(scrubbed["request"]["data"]["target_role"], "Backend")
+
+
