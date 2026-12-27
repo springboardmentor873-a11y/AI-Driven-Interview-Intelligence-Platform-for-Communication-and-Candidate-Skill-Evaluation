@@ -6,3 +6,12 @@ node_modules/
 dist/
 media/
 db.sqlite3
+# secrets for the production stack, and generated files
+.env.*
+!.env.example
+!.env.prod.example
+staticfiles/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/

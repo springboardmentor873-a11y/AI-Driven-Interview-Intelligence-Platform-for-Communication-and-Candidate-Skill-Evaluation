@@ -1,5 +1,15 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.coverage
+htmlcov/
 db.sqlite3
 .env
+.env.*
+media/
+staticfiles/
+tests/
+Dockerfile*
+.dockerignore

@@ -1,0 +1,19 @@
+# Production image for the web app (Milestone 4, Day 7): builds the app, then serves it with nginx.
+# nginx also forwards /api, /admin and /static to the backend, so the browser only ever talks to one address.
+#   docker build -f Dockerfile.prod -t smarthire-web .
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+# Empty means "the same address the page came from". Add --build-arg VITE_GOOGLE_CLIENT_ID=... for Google sign-in.
+ARG VITE_GOOGLE_CLIENT_ID=
+ENV VITE_API_URL="" \
+    VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1

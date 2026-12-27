@@ -1,0 +1,165 @@
+# Runs on every push and pull request (Milestone 4, Day 7).
+# Green means: the backend tests pass on PostgreSQL, the production settings pass Django's deployment check,
+# the frontend lints, tests and builds, and the production Docker images build.
+name: CI
+
+on:
+  push:
+    branches: [Amandeep, main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Python 3.11, PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: smarthire
+          POSTGRES_USER: smarthire
+          POSTGRES_PASSWORD: smarthire
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U smarthire -d smarthire"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DB_NAME: smarthire
+      DB_USER: smarthire
+      DB_PASSWORD: smarthire
+      DB_HOST: localhost
+      DB_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install packages
+        run: pip install -r requirements.txt
+      - name: Django system check
+        run: python manage.py check
+      - name: Migrations are up to date
+        run: python manage.py makemigrations --check --dry-run
+      - name: Production settings pass the deployment check
+        run: python manage.py check --deploy --fail-level WARNING
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_SECRET_KEY: ci-only-this-key-is-not-used-anywhere-else-0123456789abcdefghij
+          DJANGO_ALLOWED_HOSTS: smarthire.example.com
+      - name: Tests (with coverage)
+        run: pytest -q --cov=apps --cov=config --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=__COVERAGE_FLOOR__
+      - name: Keep the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend (Node 20)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+
+  docker:
+    name: Production images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: The production compose file is valid
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod.example config --quiet
+      - name: Build the backend image
+        run: docker build -f backend/Dockerfile.prod -t smarthire-backend:ci backend
+      - name: Build the web image
+        run: docker build -f frontend/Dockerfile.prod -t smarthire-web:ci frontend
+
+  # Starts the whole production stack and checks it answers. Informational for now: it does not block, so a problem in
+  # this one job shows as a warning while the rest stays green. Remove "continue-on-error" once it has passed for a while.
+  stack-smoke-test:
+    name: Production stack starts and answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a throw-away settings file
+        run: |
+          cat > .env.prod <<EOF
+          DJANGO_SECRET_KEY=ci-only-this-key-is-not-used-anywhere-else-0123456789abcdefghij
+          DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+          DB_NAME=smarthire
+          DB_USER=smarthire
+          DB_PASSWORD=ci-database-password
+          DB_PORT=5432
+          FRONTEND_URL=http://localhost:8080
+          PUBLIC_API_URL=http://localhost:8080
+          DJANGO_SECURE_SSL=false
+          APP_VERSION=ci
+          WEB_PORT=8080
+          EOF
+      - name: Start the stack
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build --wait --wait-timeout 300
+      - name: The API is ready, and the page and its fallback are served
+        run: |
+          curl -fsS http://localhost:8080/api/health/ready/ | tee /dev/stderr | grep -q '"status": "ok"'
+          curl -fsS http://localhost:8080/ | grep -qi "<div id=\"root\">"
+          curl -fsS http://localhost:8080/some/page/that/only/the/app/knows | grep -qi "<div id=\"root\">"
+          curl -sSI http://localhost:8080/ | grep -qi "x-content-type-options: nosniff"
+      - name: Show the logs if something failed
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod logs --no-color --tail 200
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f docker-compose.prod.yml --env-file .env.prod down -v
+
+  # Known security problems in the packages we use. Informational: it reports, it does not block.
+  dependency-audit:
+    name: Dependency audit (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Python packages
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+      - name: Node packages (the ones that ship to users)
+        working-directory: frontend
+        run: npm audit --omit=dev

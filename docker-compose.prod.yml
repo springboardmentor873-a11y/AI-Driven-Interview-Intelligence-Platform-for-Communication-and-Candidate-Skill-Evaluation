@@ -1,0 +1,82 @@
+# The production stack (Milestone 4, Day 7): database, web server, scheduler and the web app behind nginx.
+#
+#   cp .env.prod.example .env.prod      (then fill it in: see docs/deployment.md)
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# Only the "web" container is reachable from outside. The database and the backend are on a private network.
+# docker-compose.yml (the one without ".prod") is the development setup and is left as it was.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: smarthire-backend:${APP_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      DB_HOST: db
+      RUN_MIGRATIONS: "1"
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    # "Ready" also means every migration is applied, so the services below wait for the database to be up to date
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready/', timeout=4).status == 200 else 1)"]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 60s
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: smarthire-backend:${APP_VERSION:-latest}
+    restart: unless-stopped
+    command: ["python", "manage.py", "notifications_tick", "--loop", "60"]
+    env_file: .env.prod
+    environment:
+      DB_HOST: db
+    volumes:
+      - media:/app/media
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      disable: true   # it has no web port; the admin Email tab shows whether it is keeping up
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: smarthire-web:${APP_VERSION:-latest}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  media:
