@@ -1,21 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  UserRound,
-  Shield,
   KeyRound,
-  Mail,
-  Calendar,
   CheckCircle2,
   AlertCircle,
   LogOut,
-  Sparkles,
+  Link2,
+  Loader2,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import * as apiModule from "../lib/api";
 import { PageHeading, Badge, SectionTitle } from "../components/UI";
 
 export default function Profile() {
-  const { user, logout, changePassword, defaultDashboardPath } = useAuth();
+  const { user, logout, changePassword, linkGoogleAccount } = useAuth();
   const navigate = useNavigate();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -25,8 +23,118 @@ export default function Profile() {
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Google account connection state
+  const [publicConfig, setPublicConfig] = useState(null);
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [linkPassword, setLinkPassword] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkSuccess, setLinkSuccess] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const linkPasswordRef = useRef("");
+  const googleLinkRef = useRef(null);
+
   const isLocalAccount =
     user?.auth_provider === "local" || user?.auth_provider === "google+local";
+  const isGoogleConnected =
+    user?.auth_provider === "google" || user?.auth_provider === "google+local";
+  const requiresCurrentPassword = user?.auth_provider === "local";
+  const googleClientId = (
+    (publicConfig ? publicConfig.google_client_id : import.meta.env.VITE_GOOGLE_CLIENT_ID) || ""
+  ).trim();
+
+  useEffect(() => {
+    if (Object.keys(apiModule).includes("authApi")) {
+      apiModule.authApi
+        .getPublicConfig()
+        .then((res) => setPublicConfig(res.data || null))
+        .catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!connectOpen || isGoogleConnected || !googleClientId || typeof window === "undefined") {
+      return;
+    }
+
+    let cancelled = false;
+    let pollTimer = null;
+
+    const renderGoogleLinkButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleLinkRef.current) {
+        return false;
+      }
+
+      try {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async (response) => {
+            if (!response?.credential) {
+              setLinkError("Google verification did not return a valid credential. Please try again.");
+              return;
+            }
+            if (requiresCurrentPassword && !linkPasswordRef.current) {
+              setLinkError(
+                "Please enter your current password before connecting your Google account."
+              );
+              return;
+            }
+
+            setLinkBusy(true);
+            setLinkError("");
+            setLinkSuccess("");
+            try {
+              await linkGoogleAccount(response.credential, linkPasswordRef.current);
+              setLinkPassword("");
+              linkPasswordRef.current = "";
+              setConnectOpen(false);
+              setLinkSuccess(
+                "Google account connected. You can now sign in with Google or your email and password."
+              );
+            } catch (err) {
+              setLinkError(
+                err.message ||
+                  "Unable to connect your Google account. Please verify your password and try again."
+              );
+            } finally {
+              setLinkBusy(false);
+            }
+          },
+        });
+
+        googleLinkRef.current.innerHTML = "";
+        window.google.accounts.id.renderButton(googleLinkRef.current, {
+          theme: "outline",
+          size: "large",
+          width: 280,
+          text: "continue_with",
+          shape: "rectangular",
+          logo_alignment: "left",
+        });
+        return true;
+      } catch (err) {
+        console.warn("Google Identity Services link setup:", err);
+        return true;
+      }
+    };
+
+    if (!renderGoogleLinkButton()) {
+      let attempts = 0;
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        if (renderGoogleLinkButton() || attempts >= 60) {
+          window.clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }, 150);
+    }
+
+    return () => {
+      cancelled = true;
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+      }
+    };
+  }, [connectOpen, isGoogleConnected, googleClientId, requiresCurrentPassword, linkGoogleAccount]);
 
   const handlePasswordChange = async (e) => {
     e.preventDefault();
@@ -130,6 +238,12 @@ export default function Profile() {
               </span>
             </div>
             <div className="py-3 flex items-center justify-between">
+              <span className="text-slate-500 font-medium">Google Sign-In</span>
+              <Badge variant={isGoogleConnected ? "green" : "slate"}>
+                {isGoogleConnected ? "Connected" : "Not connected"}
+              </Badge>
+            </div>
+            <div className="py-3 flex items-center justify-between">
               <span className="text-slate-500 font-medium">Account Status</span>
               <Badge variant={user?.status === "active" ? "green" : "amber"}>
                 {user?.status === "active" ? "Active" : "Suspended"}
@@ -149,6 +263,121 @@ export default function Profile() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Connected Accounts (Google Ownership-Verified Linking) */}
+      <div className="panel max-w-2xl mb-6" data-testid="connected-google-panel">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div>
+            <SectionTitle
+              title="Connected Google Account"
+              subtitle="Enable Google Sign-In after verifying ownership of your existing account"
+            />
+          </div>
+          <Badge variant={isGoogleConnected ? "green" : "slate"}>
+            {isGoogleConnected ? "Google Connected" : "Not Connected"}
+          </Badge>
+        </div>
+
+        {linkSuccess && (
+          <div className="mb-4 p-3 bg-emerald-50 text-emerald-800 text-xs rounded-lg flex items-center gap-2 border border-emerald-200">
+            <CheckCircle2 size={16} className="flex-shrink-0" />
+            <span>{linkSuccess}</span>
+          </div>
+        )}
+
+        {linkError && (
+          <div className="mb-4 p-3 bg-red-50 text-red-700 text-xs rounded-lg flex items-center gap-2 border border-red-200">
+            <AlertCircle size={16} className="flex-shrink-0" />
+            <span>{linkError}</span>
+          </div>
+        )}
+
+        {isGoogleConnected ? (
+          <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600">
+            {user?.auth_provider === "google+local"
+              ? "Your Google account is connected. You can sign in using either Google Sign-In or your email and password."
+              : "Your account uses Google Sign-In."}
+          </div>
+        ) : !connectOpen ? (
+          <div className="space-y-3 text-xs text-slate-600">
+            <p>
+              For account security, matching Google emails do not link automatically. Verify your
+              current password and sign in with your matching Google account ({user?.email}) to
+              connect it.
+            </p>
+            {googleClientId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setConnectOpen(true);
+                  setLinkError("");
+                  setLinkSuccess("");
+                }}
+                className="btn-secondary text-xs"
+              >
+                <Link2 size={14} />
+                <span>Connect Google Account</span>
+              </button>
+            ) : (
+              <p className="text-slate-500">
+                Google Sign-In is not configured on this server.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4 max-w-md mt-2">
+            {requiresCurrentPassword && (
+              <div>
+                <label htmlFor="connect-google-password" className="field-label">
+                  Current Password
+                </label>
+                <div className="field-wrap">
+                  <KeyRound size={15} />
+                  <input
+                    id="connect-google-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={linkPassword}
+                    onChange={(e) => {
+                      setLinkPassword(e.target.value);
+                      linkPasswordRef.current = e.target.value;
+                    }}
+                    placeholder="Enter current password to verify ownership"
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Enter your current password above, then continue with Google ({user?.email}).
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-col items-start gap-3">
+              {linkBusy ? (
+                <div className="inline-flex items-center gap-2 text-xs text-slate-600 py-2">
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Verifying and connecting Google account...</span>
+                </div>
+              ) : (
+                <div ref={googleLinkRef} className="min-h-[42px]" data-testid="google-link-button-slot" />
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setConnectOpen(false);
+                  setLinkPassword("");
+                  linkPasswordRef.current = "";
+                  setLinkError("");
+                }}
+                className="btn-secondary text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Password Management */}

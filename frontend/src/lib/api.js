@@ -118,6 +118,11 @@ export const authApi = {
   register: (data) => api.post("/auth/register", data),
   googleAuth: (credential, invite_code) =>
     api.post("/auth/google", invite_code ? { credential, invite_code } : { credential }),
+  linkGoogleAccount: ({ credential, current_password }) =>
+    api.post(
+      "/auth/google/link",
+      current_password ? { credential, current_password } : { credential }
+    ),
   refresh: () => api.post("/auth/refresh"),
   logout: () => api.post("/auth/logout"),
   logoutAll: () => api.post("/auth/logout-all"),

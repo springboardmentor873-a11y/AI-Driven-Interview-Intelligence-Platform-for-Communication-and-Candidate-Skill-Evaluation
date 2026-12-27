@@ -25,12 +25,12 @@ vi.mock("../../lib/api", () => ({
   },
 }));
 
-describe("Auth — Registration Modes, Error Clearing & Compact Demo Guardrails", () => {
+describe("Auth — Registration Modes, Error Clearing & Clean Client-Facing UX", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("allows open registration without invitation code even when demo_mode is active", async () => {
+  it("allows open registration without invitation code or demo banners when demo_mode is active", async () => {
     authApi.getPublicConfig.mockResolvedValue({
       data: {
         app_name: "SmartHire AI",
@@ -51,7 +51,9 @@ describe("Auth — Registration Modes, Error Clearing & Compact Demo Guardrails"
       </MemoryRouter>
     );
 
-    await screen.findByText(/Use fictional, non-personal data only/i);
+    await screen.findByRole("button", { name: /Create Account/i });
+    expect(screen.queryByText(/Demo workspace/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Academic Demonstration/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Invitation Code")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText("e.g. Jane Doe"), {
@@ -97,7 +99,7 @@ describe("Auth — Registration Modes, Error Clearing & Compact Demo Guardrails"
       </MemoryRouter>
     );
 
-    await screen.findByText(/Use fictional, non-personal data only/i);
+    await screen.findByText(/Invitation code required/i);
     const inviteInput = screen.getByLabelText("Invitation Code");
     expect(inviteInput).toBeRequired();
 

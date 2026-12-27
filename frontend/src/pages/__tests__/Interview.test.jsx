@@ -456,4 +456,15 @@ describe("Interview Room — Milestone 3 Consent, Audio, Transcript & Webcam Sam
       expect(screen.getByTestId("report-page")).toBeInTheDocument();
     });
   });
+
+  it("retains contextual privacy disclosures at interview inputs and recording controls", async () => {
+    renderInterview();
+    await screen.findByTestId("monitoring-consent-panel");
+    expect(screen.getByTestId("interview-input-privacy-note")).toHaveTextContent(
+      /structured assessment feedback|assessment feedback/i
+    );
+    expect(screen.getByTestId("spoken-response-panel")).toHaveTextContent(
+      /discarded after processing/i
+    );
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -18,26 +18,16 @@ import {
   Briefcase,
   PlayCircle,
   ExternalLink,
-  Info,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { authApi } from "../lib/api";
 import NotificationBell from "./NotificationBell";
 import { Badge } from "./UI";
 
 export default function Layout() {
   const [open, setOpen] = useState(false);
-  const [demoMode, setDemoMode] = useState(false);
   const { user, logout, isCandidate, isRecruiter, isAdmin, primaryRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    authApi
-      .getPublicConfig()
-      .then((res) => setDemoMode(Boolean(res.data?.demo_mode)))
-      .catch(() => {});
-  }, []);
 
   // Role-specific navigation definitions
   const candidateLinks = [
@@ -267,15 +257,7 @@ export default function Layout() {
 
         {/* Page Content */}
         <main className="app-content">
-          {demoMode && (
-            <div className="mb-3 px-3 py-1.5 rounded-md bg-slate-100/80 border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2">
-              <Info size={13} className="text-slate-500 flex-shrink-0" />
-              <span>
-                <strong className="font-semibold text-slate-700">Demo environment:</strong> Fictional, non-personal inputs only.
-              </span>
-            </div>
-          )}
-          <Outlet context={{ demoMode }} />
+          <Outlet />
         </main>
       </div>
     </div>

@@ -110,6 +110,15 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const linkGoogleAccount = async (credential, current_password = undefined) => {
+    const { data } = await authApi.linkGoogleAccount({
+      credential,
+      current_password: current_password || undefined,
+    });
+    persistAuth(data, null);
+    return data;
+  };
+
   const logout = async () => {
     try {
       await authApi.logout();
@@ -177,6 +186,7 @@ export function AuthProvider({ children }) {
       login,
       register,
       loginWithGoogle,
+      linkGoogleAccount,
       logout,
       changePassword,
       requestPasswordReset,

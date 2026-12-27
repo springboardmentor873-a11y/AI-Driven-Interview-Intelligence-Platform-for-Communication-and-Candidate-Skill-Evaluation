@@ -79,7 +79,6 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
   const googleClientId = (
     (publicConfig ? publicConfig.google_client_id : import.meta.env.VITE_GOOGLE_CLIENT_ID) || ""
   ).trim();
-  const isDemoMode = Boolean(publicConfig?.demo_mode);
   const registrationMode =
     publicConfig?.registration_mode ||
     (publicConfig?.invite_code_required
@@ -354,22 +353,16 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
           </div>
         )}
 
-        {/* Compact Demo Notice & Registration Mode Status */}
-        {(isDemoMode || (isRegister && (registrationClosed || inviteCodeRequired))) && (
+        {/* Registration Mode Status (shown only for invite-only or closed modes) */}
+        {isRegister && (registrationClosed || inviteCodeRequired) && (
           <div className="mb-4 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
             <Info size={14} className="text-slate-500 flex-shrink-0 mt-0.5" />
             <div className="space-y-0.5 leading-snug">
-              {isDemoMode && (
-                <p>
-                  <span className="font-medium text-slate-800">Demo workspace:</span> Use fictional, non-personal data only.
-                </p>
-              )}
-              {isRegister && registrationClosed && (
+              {registrationClosed ? (
                 <p className="text-slate-700 font-medium">
                   New account registration is currently closed. Existing accounts can sign in normally.
                 </p>
-              )}
-              {isRegister && !registrationClosed && inviteCodeRequired && (
+              ) : (
                 <p>
                   Invitation code required for new email or first-time Google sign-ups.
                 </p>

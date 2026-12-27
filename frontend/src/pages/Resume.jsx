@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   FileText,
   UploadCloud,
@@ -61,24 +61,19 @@ const QUESTION_COUNTS = [3, 5, 10];
 
 export default function Resume() {
   const navigate = useNavigate();
-  const outletContext = useOutletContext() || {};
-  const [demoMode, setDemoMode] = useState(Boolean(outletContext?.demoMode));
+  const [demoMode, setDemoMode] = useState(false);
   const fileInputRef = useRef(null);
   const detailsRef = useRef(null);
   const configRef = useRef(null);
 
   useEffect(() => {
-    if (outletContext?.demoMode !== undefined) {
-      setDemoMode(Boolean(outletContext.demoMode));
-      return;
-    }
     if (Object.keys(apiModule).includes("authApi")) {
       apiModule.authApi
         .getPublicConfig()
         .then((res) => setDemoMode(Boolean(res?.data?.demo_mode)))
         .catch(() => {});
     }
-  }, [outletContext?.demoMode]);
+  }, []);
 
   // Resume states
   const [resumes, setResumes] = useState([]);
@@ -362,18 +357,6 @@ export default function Resume() {
         className="hidden"
       />
 
-      {demoMode && (
-        <div
-          className="mb-5 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-2"
-          data-testid="resume-fictional-notice"
-        >
-          <Info size={14} className="text-slate-500 flex-shrink-0 mt-0.5" />
-          <span>
-            <strong className="font-semibold text-slate-800">Fictional data restriction:</strong> Upload sample or non-personal resumes only. Do not upload real personal contact details or private documents.
-          </span>
-        </div>
-      )}
-
       {/* Upload Zone (shown prominently if no resumes uploaded yet) */}
       {resumes.length === 0 && (
         <div
@@ -409,6 +392,14 @@ export default function Resume() {
               <UploadCloud size={14} />
               <span>{uploading ? "Analyzing document..." : "Select Resume File"}</span>
             </button>
+            <p
+              className="mt-4 text-[11px] text-slate-500 leading-relaxed"
+              data-testid="resume-privacy-note"
+            >
+              {demoMode
+                ? "Uploaded resumes are processed by AI to extract skills and tailor questions. Please upload sample or non-personal resume details only."
+                : "Uploaded resumes are parsed securely solely to extract skills and personalize your practice questions."}
+            </p>
           </div>
         </div>
       )}
@@ -532,6 +523,15 @@ export default function Resume() {
                 </button>
               </div>
             </div>
+
+            {demoMode && (
+              <p
+                className="mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-500"
+                data-testid="resume-privacy-note"
+              >
+                Resumes are processed by AI for skill extraction and interview tailoring. Use sample or non-personal resume details when uploading replacements.
+              </p>
+            )}
 
             {/* Scanned PDF warning alert if applicable */}
             {currentResume.status === "failed_ocr_required" && (

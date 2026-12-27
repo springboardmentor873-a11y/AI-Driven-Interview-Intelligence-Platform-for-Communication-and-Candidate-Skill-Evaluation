@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useOutletContext, useSearchParams, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   PlayCircle,
   Clock,
@@ -27,7 +27,6 @@ import {
   Radio,
   Eye,
   Loader2,
-  Info,
 } from "lucide-react";
 import { PageHeading, Badge, SectionTitle, Modal } from "../components/UI";
 import * as apiModule from "../lib/api";
@@ -82,22 +81,17 @@ const STANDARD_ROLES = [
 
 export default function Interview() {
   const navigate = useNavigate();
-  const outletContext = useOutletContext() || {};
-  const [demoMode, setDemoMode] = useState(Boolean(outletContext?.demoMode));
+  const [demoMode, setDemoMode] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
-    if (outletContext?.demoMode !== undefined) {
-      setDemoMode(Boolean(outletContext.demoMode));
-      return;
-    }
     if (Object.keys(apiModule).includes("authApi")) {
       apiModule.authApi
         .getPublicConfig()
         .then((res) => setDemoMode(Boolean(res?.data?.demo_mode)))
         .catch(() => {});
     }
-  }, [outletContext?.demoMode]);
+  }, []);
   const existingSessionId = searchParams.get("session_id");
   const initialRoleParam = searchParams.get("role");
   const initialCatParam = searchParams.get("category");
@@ -962,18 +956,6 @@ export default function Interview() {
           description="Configure your practice interview session. Questions are dynamically generated based on your uploaded resume skills, target job role, and technical competencies."
         />
 
-        {demoMode && (
-          <div
-            className="mb-5 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-2"
-            data-testid="interview-setup-fictional-notice"
-          >
-            <Info size={14} className="text-slate-500 flex-shrink-0 mt-0.5" />
-            <span>
-              <strong className="font-semibold text-slate-800">Fictional data restriction:</strong> Use non-personal roles and avoid real personal or confidential employer information.
-            </span>
-          </div>
-        )}
-
         {errorMsg && (
           <div className="mb-6 p-3 bg-red-50 text-red-700 text-xs rounded-lg flex items-center justify-between border border-red-200">
             <div className="flex items-center gap-2">
@@ -1094,6 +1076,14 @@ export default function Interview() {
                 <Sparkles size={16} className={generating ? "animate-spin" : ""} />
                 <span>{generating ? "Synthesizing AI Questions..." : "Start AI Interview"}</span>
               </button>
+              <p
+                className="mt-2.5 text-[11px] text-slate-500 text-center"
+                data-testid="interview-setup-privacy-note"
+              >
+                {demoMode
+                  ? "Questions and feedback use AI processing—avoid entering personal identifiers or confidential company secrets."
+                  : "Session configuration and resume context are used solely to generate personalized practice questions."}
+              </p>
             </div>
           </div>
 
@@ -1474,17 +1464,6 @@ export default function Interview() {
 
           {/* Answer Input Area */}
           <div className="panel p-6 bg-white border border-slate-200">
-            {demoMode && (
-              <div
-                className="mb-3 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center gap-2"
-                data-testid="interview-input-fictional-notice"
-              >
-                <Info size={13} className="text-slate-500 flex-shrink-0" />
-                <span>
-                  <strong className="font-semibold text-slate-700">Fictional data only:</strong> Do not include real personal or confidential details in typed answers or recordings.
-                </span>
-              </div>
-            )}
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Your Response
@@ -1527,6 +1506,14 @@ export default function Interview() {
                 <span>Save Now</span>
               </button>
             </div>
+            <p
+              className="mt-2.5 text-[11px] text-slate-500"
+              data-testid="interview-input-privacy-note"
+            >
+              {demoMode
+                ? "Answers are analyzed by AI solely for assessment feedback. Please avoid sharing real personal identifiers or confidential company details."
+                : "Typed responses are evaluated by AI to generate structured assessment feedback."}
+            </p>
           </div>
 
           {/* Spoken Audio Recording & Separate Transcript Preview */}
@@ -1563,7 +1550,7 @@ export default function Interview() {
                   </Badge>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Saved separately from your typed answer so neither overwrites the other.
+                  Saved separately from your typed answer so neither overwrites the other. Audio recordings are transcribed in memory and discarded after processing{demoMode ? "—avoid personal identifiers" : ""}.
                 </p>
               </div>
 
