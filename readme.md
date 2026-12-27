@@ -159,6 +159,7 @@ SmartHire AI is configured for single-service, zero-cost academic hosting using 
 - **Free-Tier Operational Notes**:
   - Tested strictly under Docker `--memory=512m --memory-swap=512m`: peak RSS/cgroup usage measured at **182.2 MB** across auth, PDF parsing, interview generation, MediaPipe webcam inference, submission, and 2-page PDF export.
   - Render Free instances sleep after ~15 minutes of inactivity; the reminder scheduler recovers overdue due reminders upon wake-up and appends `(delivered after service wake-up)`.
+  - Outbound transactional emails (password reset & scheduled reminder emails) support **Brevo HTTPS API v3** via backend-only Render environment variables: `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, and `BREVO_FROM_NAME=SmartHire AI` (never exposed in frontend envs). Local development continues supporting SMTP or unconfigured fallback.
   - For controlled academic demonstrations on the unpaid Gemini tier, submit fictional, non-personal resumes, answers, and recordings only.
 
 ---

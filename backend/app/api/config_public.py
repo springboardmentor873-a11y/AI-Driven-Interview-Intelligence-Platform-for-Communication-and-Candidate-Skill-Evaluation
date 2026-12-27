@@ -32,6 +32,10 @@ async def get_public_config(
 ) -> PublicConfigResponse:
     google_cid = settings.google_client_id.strip()
     email_sender = getattr(request.app.state, "email_sender", None)
+    if settings.email_provider != "auto" or settings.email_configured:
+        email_configured = settings.email_configured
+    else:
+        email_configured = bool(email_sender and email_sender.is_configured)
     invite_required = settings.requires_demo_invite_code
     registration_open = (not invite_required) or settings.has_demo_invite_code
     return PublicConfigResponse(
@@ -42,5 +46,5 @@ async def get_public_config(
         registration_restricted=bool(settings.demo_allowed_email_list or invite_required),
         invite_code_required=invite_required,
         registration_open=registration_open,
-        email_delivery_configured=bool(email_sender and email_sender.is_configured),
+        email_delivery_configured=email_configured,
     )

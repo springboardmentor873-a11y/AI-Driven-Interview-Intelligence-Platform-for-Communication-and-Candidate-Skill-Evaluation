@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
-from app.auth.email import SmtpEmailSender, UnconfiguredEmailSender
+from app.auth.email import create_email_sender
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.rate_limit import RateLimiter
@@ -86,9 +86,7 @@ def create_app() -> FastAPI:
 
     # Application state
     app.state.rate_limiter = RateLimiter()
-    app.state.email_sender = (
-        SmtpEmailSender(settings) if settings.smtp_configured else UnconfiguredEmailSender()
-    )
+    app.state.email_sender = create_email_sender(settings)
 
     # Register exception handlers
     register_exception_handlers(app)

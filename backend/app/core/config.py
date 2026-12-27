@@ -51,7 +51,12 @@ class Settings(BaseSettings):
     max_video_frame_size_mb: int = Field(2, ge=1, le=10)
     face_landmarker_model_path: str = "app/ai/assets/face_landmarker.task"
 
-    # --- Milestone 4: Outbound Email (SMTP) ---
+    # --- Milestone 4: Outbound Email (Brevo HTTPS / SMTP) ---
+    email_provider: Literal["auto", "brevo", "smtp", "none"] = "auto"
+    brevo_api_key: SecretStr = SecretStr("")
+    brevo_from_email: str = ""
+    brevo_from_name: str = "SmartHire AI"
+    brevo_timeout_seconds: float = Field(15.0, ge=1.0, le=60.0)
     smtp_host: str = ""
     smtp_port: int = Field(587, ge=1, le=65535)
     smtp_username: str = ""
@@ -104,6 +109,13 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must be a random value of at least 32 characters")
         return value
 
+    @field_validator("email_provider", mode="before")
+    @classmethod
+    def _normalize_email_provider(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
     @field_validator("frontend_url")
     @classmethod
     def _require_http_url(cls, value: str) -> str:
@@ -151,9 +163,44 @@ class Settings(BaseSettings):
             "password": self.rate_limit_password,
         }
 
+    @staticmethod
+    def _is_valid_email_addr(value: str) -> bool:
+        cleaned = value.strip()
+        if not cleaned or any(ch.isspace() for ch in cleaned) or cleaned.count("@") != 1:
+            return False
+        local, domain = cleaned.split("@", 1)
+        return bool(
+            local and "." in domain and not domain.startswith(".") and not domain.endswith(".")
+        )
+
+    @property
+    def brevo_configured(self) -> bool:
+        api_key = self.brevo_api_key.get_secret_value().strip()
+        if not api_key or "REPLACE_WITH" in api_key or "your-brevo" in api_key.lower():
+            return False
+        return self._is_valid_email_addr(self.brevo_from_email)
+
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host.strip() and self.smtp_from_email.strip())
+
+    @property
+    def resolved_email_provider(self) -> Literal["brevo", "smtp", "none"]:
+        if self.email_provider == "none":
+            return "none"
+        if self.email_provider == "brevo":
+            return "brevo" if self.brevo_configured else "none"
+        if self.email_provider == "smtp":
+            return "smtp" if self.smtp_configured else "none"
+        if self.smtp_configured:
+            return "smtp"
+        if self.brevo_configured:
+            return "brevo"
+        return "none"
+
+    @property
+    def email_configured(self) -> bool:
+        return self.resolved_email_provider != "none"
 
     @property
     def demo_allowed_email_list(self) -> list[str]:

@@ -7,11 +7,20 @@ import io
 from datetime import timedelta
 from unittest.mock import MagicMock
 
+import httpx
+from pydantic import SecretStr
 from pypdf import PdfReader
 from sqlalchemy import select
 
 from app.ai.gemini import GeminiService
-from app.auth.email import SmtpEmailSender, UnconfiguredEmailSender
+from app.auth.email import (
+    BREVO_API_URL,
+    BrevoEmailSender,
+    SmtpEmailSender,
+    UnconfiguredEmailSender,
+    create_email_sender,
+)
+from app.auth.service import request_password_reset
 from app.candidate import pdf_report_service
 from app.candidate.models import InterviewSession
 from app.core.clock import utcnow
@@ -464,6 +473,255 @@ async def test_email_sender_unconfigured_and_smtp_delivery(monkeypatch):
     assert ok_notif is True
     assert fake_server.starttls.call_count == 2
     assert fake_server.send_message.call_count == 2
+
+
+async def test_brevo_email_sender_delivery_errors_timeouts_and_secret_protection(
+    client, monkeypatch, caplog
+):
+    secret_key = "xkeysib-test-secret-do-not-leak-123456"
+    base_settings = get_settings()
+
+    # 1. Invalid or incomplete Brevo configs resolve safely to UnconfiguredEmailSender
+    for bad_update in (
+        {"email_provider": "brevo", "brevo_api_key": SecretStr(""), "brevo_from_email": "a@b.com"},
+        {
+            "email_provider": "brevo",
+            "brevo_api_key": SecretStr("REPLACE_WITH_KEY"),
+            "brevo_from_email": "a@b.com",
+        },
+        {
+            "email_provider": "brevo",
+            "brevo_api_key": SecretStr(secret_key),
+            "brevo_from_email": "not-an-email",
+        },
+        {
+            "email_provider": "none",
+            "brevo_api_key": SecretStr(secret_key),
+            "brevo_from_email": "sender@example.com",
+        },
+    ):
+        s_bad = base_settings.model_copy(update=bad_update)
+        sender_bad = create_email_sender(s_bad)
+        assert isinstance(sender_bad, UnconfiguredEmailSender)
+        assert sender_bad.is_configured is False
+
+    # 2. Existing SMTP compatibility preserved under auto and explicit smtp providers
+    smtp_settings = base_settings.model_copy(
+        update={
+            "email_provider": "auto",
+            "smtp_host": "smtp.example.org",
+            "smtp_from_email": "noreply@smarthire.ai",
+            "brevo_api_key": SecretStr(secret_key),
+            "brevo_from_email": "brevo@smarthire.ai",
+        }
+    )
+    assert isinstance(create_email_sender(smtp_settings), SmtpEmailSender)
+
+    brevo_explicit = base_settings.model_copy(
+        update={
+            "email_provider": "brevo",
+            "smtp_host": "smtp.example.org",
+            "smtp_from_email": "noreply@smarthire.ai",
+            "brevo_api_key": SecretStr(secret_key),
+            "brevo_from_email": "noreply@smarthire.ai",
+            "brevo_from_name": "SmartHire AI",
+            "brevo_timeout_seconds": 12.0,
+        }
+    )
+    sender = create_email_sender(brevo_explicit)
+    assert isinstance(sender, BrevoEmailSender)
+    assert sender.is_configured is True
+    assert secret_key not in repr(sender)
+    assert secret_key not in repr(brevo_explicit)
+
+    # 3. /api/v1/config/public reflects Brevo configuration accurately without exposing secrets
+    try:
+        monkeypatch.setenv("EMAIL_PROVIDER", "brevo")
+        monkeypatch.setenv("BREVO_API_KEY", secret_key)
+        monkeypatch.setenv("BREVO_FROM_EMAIL", "noreply@smarthire.ai")
+        get_settings.cache_clear()
+        pub_ok = await client.get("/api/v1/config/public")
+        assert pub_ok.status_code == 200
+        assert pub_ok.json()["email_delivery_configured"] is True
+        assert secret_key not in pub_ok.text
+
+        monkeypatch.setenv("BREVO_API_KEY", "")
+        get_settings.cache_clear()
+        pub_bad = await client.get("/api/v1/config/public")
+        assert pub_bad.status_code == 200
+        assert pub_bad.json()["email_delivery_configured"] is False
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+    # 4. Mocked HTTPS delivery: 201 success -> verify endpoint, headers, payload & bounded timeout
+    captured: list[dict] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, text: str = "{}"):
+            self.status_code = status_code
+            self.text = text
+
+    mode = {"behavior": "ok"}
+
+    class FakeAsyncClient:
+        def __init__(self, *, timeout=None, **kwargs):
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, *, headers=None, json=None):
+            captured.append(
+                {"url": url, "headers": headers, "json": json, "timeout": self.timeout}
+            )
+            if mode["behavior"] == "ok":
+                return FakeResp(201, '{"messageId":"<123@brevo>"}')
+            if mode["behavior"] == "http_error":
+                return FakeResp(401, f"Unauthorized key={secret_key}")
+            if mode["behavior"] == "timeout":
+                raise httpx.ReadTimeout("Brevo timed out")
+            raise httpx.ConnectError("DNS lookup failed")
+
+    monkeypatch.setattr("app.auth.email.httpx.AsyncClient", FakeAsyncClient)
+
+    ok = await sender.send_password_reset(
+        "cand@example.com", "https://smarthire-ai-qkor.onrender.com/reset-password?token=RAWTOK999"
+    )
+    assert ok is True
+    assert len(captured) == 1
+    req = captured[0]
+    assert req["url"] == BREVO_API_URL
+    assert req["headers"]["api-key"] == secret_key
+    assert req["json"]["sender"] == {"name": "SmartHire AI", "email": "noreply@smarthire.ai"}
+    assert req["json"]["to"] == [{"email": "cand@example.com"}]
+    assert req["json"]["subject"] == "Reset your SmartHire AI password"
+    assert "RAWTOK999" in req["json"]["htmlContent"]
+    assert "RAWTOK999" in req["json"]["textContent"]
+    assert req["timeout"].read == 12.0
+
+    # 5. Failure / timeout / network errors return False and never log secrets or reset tokens
+    with caplog.at_level("INFO"):
+        for behavior in ("http_error", "timeout", "connect_error"):
+            mode["behavior"] = behavior
+            res_fail = await sender.send_password_reset(
+                "cand@example.com", "https://app/reset-password?token=SENSITIVE_TOK_XYZ"
+            )
+            assert res_fail is False
+
+    assert secret_key not in caplog.text
+    assert "SENSITIVE_TOK_XYZ" not in caplog.text
+
+
+async def test_brevo_password_reset_and_reminder_integration(client, engine, session, monkeypatch):
+    from app.db.session import create_session_factory
+
+    brevo_settings = get_settings().model_copy(
+        update={
+            "email_provider": "brevo",
+            "brevo_api_key": SecretStr("xkeysib-integration-secret-key"),
+            "brevo_from_email": "noreply@smarthire.ai",
+            "brevo_from_name": "SmartHire AI",
+            "frontend_url": "https://smarthire-ai-qkor.onrender.com",
+        }
+    )
+    sender = create_email_sender(brevo_settings)
+    assert isinstance(sender, BrevoEmailSender)
+
+    sent_payloads: list[dict] = []
+    should_fail = {"value": False}
+
+    class FakeResp:
+        def __init__(self, status_code: int):
+            self.status_code = status_code
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, *, headers=None, json=None):
+            if should_fail["value"]:
+                return FakeResp(503)
+            sent_payloads.append(json)
+            return FakeResp(201)
+
+    monkeypatch.setattr("app.auth.email.httpx.AsyncClient", FakeAsyncClient)
+
+    user = await create_user(session, email="brevo_user@example.com", roles=("candidate",))
+    session_factory = create_session_factory(engine)
+
+    # 1. Password reset email delivered via Brevo HTTPS
+    await request_password_reset(
+        session_factory,
+        brevo_settings,
+        sender,
+        user.email,
+    )
+    assert len(sent_payloads) == 1
+    assert sent_payloads[0]["to"] == [{"email": "brevo_user@example.com"}]
+    assert "https://smarthire-ai-qkor.onrender.com/reset-password?token=" in (
+        sent_payloads[0]["textContent"]
+    )
+
+    # 2. Due reminder email delivered via scheduler + email_sent_at persisted
+    rem_ok = InterviewReminder(
+        user_id=user.id,
+        job_role="Backend Engineer",
+        category="Technical",
+        difficulty="Intermediate",
+        scheduled_for=utcnow() - timedelta(minutes=1),
+        timezone_name="UTC",
+        notes="Review system design",
+        status="scheduled",
+    )
+    session.add(rem_ok)
+    await session.commit()
+
+    processed = await scheduler.process_due_reminders_once(
+        session,
+        email_sender=sender,
+        frontend_url=brevo_settings.frontend_url,
+        user_id_filter=str(user.id),
+    )
+    assert processed == 1
+    assert len(sent_payloads) == 2
+    assert "Backend Engineer" in sent_payloads[1]["subject"]
+    await session.refresh(rem_ok)
+    assert rem_ok.email_sent_at is not None
+
+    # 3. Failed Brevo request does NOT falsely mark reminder email_sent_at
+    should_fail["value"] = True
+    rem_fail = InterviewReminder(
+        user_id=user.id,
+        job_role="ML Engineer",
+        category="Mixed",
+        difficulty="Advanced",
+        scheduled_for=utcnow() - timedelta(minutes=1),
+        timezone_name="UTC",
+        status="scheduled",
+    )
+    session.add(rem_fail)
+    await session.commit()
+
+    processed_fail = await scheduler.process_due_reminders_once(
+        session,
+        email_sender=sender,
+        frontend_url=brevo_settings.frontend_url,
+        user_id_filter=str(user.id),
+    )
+    assert processed_fail == 1
+    await session.refresh(rem_fail)
+    assert rem_fail.status == "notified"
+    assert rem_fail.email_sent_at is None
 
 
 async def test_prompt_injection_fencing_and_empty_answer_clamping(monkeypatch):
