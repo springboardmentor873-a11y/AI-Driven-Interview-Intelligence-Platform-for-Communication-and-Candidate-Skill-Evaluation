@@ -11,6 +11,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 class Settings(BaseSettings):
     PROJECT_NAME: str = "SmartHire AI Backend"
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = "development"  # 'development', 'staging', 'production'
+    DEBUG: bool = False
+    LOG_LEVEL: str = "INFO"
+    ENABLE_DOCS: bool = True
 
     # Security & JWT
     SECRET_KEY: str = "smarthire_ai_super_secret_jwt_key_change_in_production_2026"
@@ -40,6 +44,15 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[str] = None
     OPENAI_API_KEY: Optional[str] = None
     AI_MODEL: Optional[str] = None  # e.g., 'gemini-1.5-flash', 'gpt-4o-mini'
+
+    # Speech-to-Text (STT) Configuration
+    STT_PROVIDER: str = "auto"  # 'auto', 'openai_whisper', 'local_whisper'
+    WHISPER_MODEL: str = "whisper-1"  # OpenAI Whisper API model or local model size (tiny/base/small)
+    WHISPER_LANGUAGE: str = "en"
+    AUDIO_UPLOAD_DIR: str = str(BASE_DIR / "uploads" / "audio")
+    MAX_AUDIO_SIZE_MB: int = 25
+    ALLOWED_AUDIO_EXTENSIONS: Union[str, List[str]] = ".webm,.wav,.mp3,.m4a,.ogg,.flac,.mp4,.mpeg,.mpga"
+    STT_TIMEOUT_SECONDS: int = 60
 
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
@@ -73,7 +86,7 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
         return v
 
-    @field_validator("ALLOWED_EXTENSIONS", mode="after")
+    @field_validator("ALLOWED_EXTENSIONS", "ALLOWED_AUDIO_EXTENSIONS", mode="after")
     @classmethod
     def assemble_allowed_extensions(cls, v: Union[str, List[str]]) -> List[str]:
         if isinstance(v, str):
@@ -83,5 +96,6 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# Ensure uploads directory exists on disk
+# Ensure uploads directories exist on disk
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+os.makedirs(settings.AUDIO_UPLOAD_DIR, exist_ok=True)

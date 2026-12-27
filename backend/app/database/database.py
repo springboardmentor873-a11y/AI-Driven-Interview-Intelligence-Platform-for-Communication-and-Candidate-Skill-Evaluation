@@ -260,7 +260,9 @@ def init_db() -> bool:
         # Import all models to ensure they are registered in Base.metadata
         from app.models import (
             User, Resume, UserSession, CandidateProfile, RecruiterProfile,
-            PracticeQuestion, InterviewSession, InterviewAnswer
+            PracticeQuestion, InterviewSession, InterviewAnswer, InterviewTranscription,
+            FillerWordAnalysis, VocalEmotionAnalysis, EyeContactAnalysis, InterviewEvaluation,
+            Notification
         )
         logger.info(f"Connecting to database: {engine.url.render_as_string(hide_password=True)}")
         Base.metadata.create_all(bind=engine)
@@ -320,6 +322,19 @@ def init_db() -> bool:
                         if col_name not in session_cols:
                             conn.execute(text(f"ALTER TABLE interview_sessions ADD COLUMN {col_name} {col_type}"))
                             conn.commit()
+
+                # Migration for interview_answers table (STT Transcription link)
+                answer_cols = []
+                if engine.dialect.name == "sqlite":
+                    cols_info = conn.execute(text("PRAGMA table_info(interview_answers)")).fetchall()
+                    answer_cols = [c[1] for c in cols_info]
+                else:
+                    cols_info = conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='interview_answers'")).fetchall()
+                    answer_cols = [c[0] for c in cols_info]
+
+                if answer_cols and "transcription_id" not in answer_cols:
+                    conn.execute(text("ALTER TABLE interview_answers ADD COLUMN transcription_id VARCHAR(36)"))
+                    conn.commit()
             except Exception as e:
                 logger.debug(f"Column check notice: {e}")
 

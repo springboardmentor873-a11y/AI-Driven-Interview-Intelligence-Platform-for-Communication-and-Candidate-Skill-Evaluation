@@ -1,0 +1,39 @@
+# Render Cloud Blueprint for SmartHire AI
+databases:
+  - name: smarthire-postgres
+    plan: starter
+    databaseName: smarthire_ai
+    user: smarthire_user
+
+services:
+  - type: web
+    name: smarthire-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ENABLE_DOCS
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: smarthire-postgres
+          property: connectionString
+      - key: CORS_ORIGINS
+        value: https://smarthire-ai.onrender.com
+      - key: STT_PROVIDER
+        value: auto
+      - key: WHISPER_MODEL
+        value: whisper-1
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

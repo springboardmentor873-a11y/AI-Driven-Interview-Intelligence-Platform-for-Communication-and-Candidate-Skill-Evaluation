@@ -100,7 +100,7 @@ class ResumeParserService:
                 count = len(reader.pages)
                 if count == 0:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="The uploaded PDF document contains 0 pages."
                     )
 
@@ -151,7 +151,7 @@ class ResumeParserService:
         words = re.findall(r"\b\w+\b", cleaned_text)
         if len(cleaned_text) < 30 or len(words) < 10:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
                     "This document contains no readable digital text. "
                     "It appears to be a scanned image or empty file. "

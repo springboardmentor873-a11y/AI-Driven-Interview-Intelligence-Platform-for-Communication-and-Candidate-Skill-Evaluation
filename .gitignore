@@ -13,6 +13,7 @@ ENV/
 
 # Environment Variables & Secrets
 .env
+.env.production
 backend/.env
 *.env
 
@@ -27,6 +28,8 @@ uploads/resumes/*
 !uploads/resumes/.gitkeep
 backend/uploads/resumes/*
 !backend/uploads/resumes/.gitkeep
+uploads/audio/*
+backend/uploads/audio/*
 
 # IDE & OS files
 .vscode/

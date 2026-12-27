@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>SmartHire AI - Candidate Analytics Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#2563EB",
+            "primary-hover": "#1D4ED8",
+            surface: "#F8FAFC",
+            card: "#FFFFFF",
+            border: "#E2E8F0",
+            text: "#0F172A",
+            muted: "#64748B",
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', "system-ui", "-apple-system", "sans-serif"],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8FAFC !important;
+      color: #0F172A !important;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important;
+    }
+    @media (max-width: 1023px) {
+      aside.fixed.w-60 { transform: translateX(-100%); transition: transform 0.2s ease; }
+      aside.fixed.w-60.sidebar-open { transform: translateX(0); }
+      .pl-60 { padding-left: 0 !important; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-text antialiased min-h-screen">
+
+  <!-- Top Header -->
+  <header class="fixed top-0 left-0 right-0 h-16 bg-card/95 backdrop-blur-md border-b border-border z-40 flex items-center justify-between px-4 sm:px-6">
+    <div class="flex items-center gap-3">
+      <a href="/candidate-dashboard" class="flex items-center gap-2.5 text-text no-underline">
+        <div class="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-white">
+          <span class="material-symbols-outlined text-[20px]">psychology</span>
+        </div>
+        <span class="text-[17px] font-bold tracking-tight">SmartHire <span class="text-primary">AI</span></span>
+      </a>
+      <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-primary border border-blue-100">
+        Candidate Analytics
+      </span>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-full bg-blue-100 text-primary font-bold text-xs flex items-center justify-center border border-blue-200 user-initials">
+          SH
+        </div>
+        <div class="hidden sm:flex flex-col text-left">
+          <span class="text-xs font-bold text-text leading-tight user-name" data-user-name>Candidate</span>
+          <span class="text-[11px] text-muted leading-tight user-role-badge">Candidate</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Left Sidebar -->
+  <aside class="fixed left-0 top-16 bottom-0 w-60 bg-card border-r border-border z-30 flex flex-col justify-between p-4">
+    <div class="flex flex-col gap-1">
+      <div class="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+        Candidate Workspace
+      </div>
+      <nav class="flex flex-col gap-1">
+        <a href="/candidate-dashboard" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
+          <span class="material-symbols-outlined text-[19px] text-slate-400">dashboard</span>
+          <span>Dashboard</span>
+        </a>
+        <a href="/my-resume" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
+          <span class="material-symbols-outlined text-[19px] text-slate-400">description</span>
+          <span>My Resumes</span>
+        </a>
+        <a href="/live-mock-interview" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
+          <span class="material-symbols-outlined text-[19px] text-slate-400">videocam</span>
+          <span>AI Mock Interview</span>
+        </a>
+        <a href="/analytics" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-semibold bg-blue-50 text-primary transition-all">
+          <span class="material-symbols-outlined text-[19px]">monitoring</span>
+          <span>Analytics</span>
+        </a>
+        <a href="/practice-library" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
+          <span class="material-symbols-outlined text-[19px] text-slate-400">menu_book</span>
+          <span>Practice Library</span>
+        </a>
+        <a href="/user-profile" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
+          <span class="material-symbols-outlined text-[19px] text-slate-400">person</span>
+          <span>Profile</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="pt-2 border-t border-border">
+      <a href="javascript:void(0)" class="logout-btn flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-medium text-red-600 hover:bg-red-50 transition-all">
+        <span class="material-symbols-outlined text-[18px]">logout</span>
+        <span>Logout</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="pl-60">
+    <main class="w-full pt-20 pb-12 px-4 sm:px-8 min-h-[calc(100vh-4rem)]">
+      <div class="max-w-6xl mx-auto space-y-6">
+
+        <!-- Title & Date Filters -->
+        <section class="bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-text">Interview Performance Analytics</h1>
+            <p class="text-xs text-muted mt-1" id="analytics-subtitle">Real-time insights aggregated from your completed mock interviews.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" data-range="7" class="range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all">7D</button>
+            <button type="button" data-range="30" class="range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all">30D</button>
+            <button type="button" data-range="90" class="range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all">90D</button>
+            <button type="button" data-range="all" class="range-btn px-3 py-1.5 rounded-lg border border-primary bg-blue-50 text-xs font-bold text-primary transition-all">All Time</button>
+            <input type="date" id="filter-start-date" class="px-2.5 py-1.5 rounded-lg border border-border bg-slate-50 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary/20">
+            <span class="text-xs text-muted">to</span>
+            <input type="date" id="filter-end-date" class="px-2.5 py-1.5 rounded-lg border border-border bg-slate-50 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary/20">
+            <button type="button" id="apply-date-filter-btn" class="px-3.5 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-all">Apply</button>
+          </div>
+        </section>
+
+        <!-- Auth Notice -->
+        <div id="analytics-auth-notice" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="text-xs text-amber-900">
+            <strong class="block text-sm mb-0.5">Sign in to view your personal analytics</strong>
+            Analytics are loaded strictly from your authenticated interview records in the database.
+          </div>
+          <a href="/login" class="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-hover transition-all shrink-0 text-center">Log In</a>
+        </div>
+
+        <!-- KPI Summary Row -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Interviews Completed</span>
+            <div class="flex items-baseline gap-2">
+              <span class="text-3xl font-extrabold text-text" id="kpi-completed">0</span>
+              <span class="text-xs text-muted" id="kpi-total-sessions">of 0 total</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden mt-2">
+              <div id="bar-completion-rate" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Average Interview Score</span>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-3xl font-extrabold text-primary" id="kpi-avg-score">—</span>
+              <span class="text-xs text-muted">/ 100</span>
+            </div>
+            <span class="text-[11px] font-semibold block" id="kpi-score-trend">No trend data yet</span>
+          </div>
+
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Communication Cadence</span>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-3xl font-extrabold text-text" id="kpi-avg-wpm">—</span>
+              <span class="text-xs text-muted">WPM avg</span>
+            </div>
+            <span class="text-[11px] text-primary font-semibold block" id="kpi-avg-clarity">Clarity: —</span>
+          </div>
+
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Filler-Word Statistics</span>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-3xl font-extrabold text-text" id="kpi-total-fillers">0</span>
+              <span class="text-xs text-muted" id="kpi-filler-pct">(0% rate)</span>
+            </div>
+            <span class="text-[11px] text-muted font-medium block" id="kpi-top-filler">Top filler: None</span>
+          </div>
+        </section>
+
+        <!-- Charts Row 1: Score Trend + Category Breakdown -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">Interview Score &amp; Clarity Progress</h2>
+              <span class="text-[11px] text-muted font-medium">Line Chart</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="scoreTrendChart"></canvas>
+              <div id="scoreTrendEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                No completed interviews in this date range yet.
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">Category-Wise Averages</h2>
+              <span class="text-[11px] text-muted font-medium">Bar Chart</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="categoryBarChart"></canvas>
+              <div id="categoryBarEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Complete an evaluated interview to see category scores.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Charts Row 2: Skill Improvement Over Time + Filler Words -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">Skill Improvement Over Time</h2>
+              <span class="text-[11px] text-muted font-medium">Relevance • Skills • Completeness</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="skillTrendChart"></canvas>
+              <div id="skillTrendEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Skill trends appear after evaluated interview sessions.
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">Most Frequent Filler Words</h2>
+              <span class="text-[11px] text-muted font-medium">Bar Chart</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="fillerBarChart"></canvas>
+              <div id="fillerBarEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Zero filler words recorded in this date range.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Previous Interview Performance Table -->
+        <section class="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
+          <div class="p-5 sm:p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-text">Previous Interview Performance</h2>
+              <p class="text-xs text-muted">Click any session to open its full AI assessment report.</p>
+            </div>
+            <a href="/live-mock-interview" class="px-3.5 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-all inline-flex items-center gap-1.5 self-start sm:self-auto">
+              <span class="material-symbols-outlined text-[16px]">add</span>
+              <span>New Mock Interview</span>
+            </a>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-border text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <th class="py-3 px-4">Date</th>
+                  <th class="py-3 px-4">Role</th>
+                  <th class="py-3 px-4">Difficulty</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Score</th>
+                  <th class="py-3 px-4">Cadence</th>
+                  <th class="py-3 px-4">Fillers</th>
+                  <th class="py-3 px-4 text-right">Report</th>
+                </tr>
+              </thead>
+              <tbody id="analytics-sessions-tbody">
+                <tr>
+                  <td colspan="8" class="py-8 text-center text-muted">Loading interview history...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+</body>
+</html>

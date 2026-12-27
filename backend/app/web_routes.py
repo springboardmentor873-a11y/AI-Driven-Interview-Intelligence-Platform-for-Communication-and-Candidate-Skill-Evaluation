@@ -94,6 +94,7 @@ document.addEventListener("DOMContentLoaded", () => {
         { href: "/candidate-dashboard", label: "📊 Dashboard", active: currentPath === "/candidate-dashboard" },
         { href: "/my-resume", label: "📄 My Resumes", active: currentPath === "/my-resume" },
         { href: "/live-mock-interview", label: "🎙️ AI Mock Interview", active: currentPath === "/live-mock-interview" },
+        { href: "/analytics", label: "📈 Analytics", active: currentPath === "/analytics" },
         { href: "/practice-library", label: "📚 Practice Library", active: currentPath === "/practice-library" },
         { href: "/user-profile", label: "👤 Profile", active: currentPath === "/user-profile" },
       ];
@@ -348,6 +349,131 @@ document.addEventListener("DOMContentLoaded", () => {
         aside.classList.remove("sidebar-open");
       }
     });
+  }
+
+  // 7. IN-APP NOTIFICATION BELL & DROPDOWN (Authenticated Users)
+  if (token && header && !document.getElementById("smarthire-notif-wrapper")) {
+    const wrapper = document.createElement("div");
+    wrapper.id = "smarthire-notif-wrapper";
+    wrapper.className = "relative flex items-center mr-2";
+    wrapper.innerHTML = `
+      <button type="button" id="smarthire-notif-btn" class="relative w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors" title="Notifications">
+        <span class="material-symbols-outlined text-[20px]">notifications</span>
+        <span id="smarthire-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">0</span>
+      </button>
+      <div id="smarthire-notif-panel" class="hidden absolute right-0 top-11 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+          <span class="text-xs font-bold text-slate-900">Notifications</span>
+          <button type="button" id="smarthire-notif-mark-all" class="text-[11px] font-semibold text-blue-600 hover:underline">Mark all read</button>
+        </div>
+        <div id="smarthire-notif-list" class="max-h-80 overflow-y-auto divide-y divide-slate-100 text-xs">
+          <div class="p-4 text-center text-slate-400">Loading notifications...</div>
+        </div>
+      </div>
+    `;
+
+    const rightBox = header.lastElementChild;
+    if (rightBox && rightBox.parentNode === header && rightBox.tagName === "DIV") {
+      rightBox.insertBefore(wrapper, rightBox.firstChild);
+    } else {
+      header.appendChild(wrapper);
+    }
+
+    const notifBtn = document.getElementById("smarthire-notif-btn");
+    const notifPanel = document.getElementById("smarthire-notif-panel");
+    const notifBadge = document.getElementById("smarthire-notif-badge");
+    const notifList = document.getElementById("smarthire-notif-list");
+    const markAllBtn = document.getElementById("smarthire-notif-mark-all");
+
+    function notifIcon(type) {
+      if (type === "interview_completed") return "flag";
+      if (type === "assessment_available") return "assessment";
+      if (type === "new_feedback") return "auto_awesome";
+      if (type === "interview_reminder") return "schedule";
+      return "notifications";
+    }
+
+    async function refreshNotifications() {
+      try {
+        const resp = await fetch("/api/v1/notifications?limit=20", {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const unread = Number(data.unread_count || 0);
+        if (notifBadge) {
+          if (unread > 0) {
+            notifBadge.textContent = unread > 99 ? "99+" : String(unread);
+            notifBadge.classList.remove("hidden");
+          } else {
+            notifBadge.classList.add("hidden");
+          }
+        }
+        const items = data.items || [];
+        if (notifList) {
+          if (items.length === 0) {
+            notifList.innerHTML = '<div class="p-5 text-center text-slate-400">No notifications yet.</div>';
+          } else {
+            notifList.innerHTML = items.map(n => `
+              <button type="button" data-nid="${n.id}" data-url="${n.action_url || ''}" class="smarthire-notif-item w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors flex items-start gap-2.5 ${n.is_read ? 'opacity-75' : 'bg-blue-50/40'}">
+                <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${n.is_read ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-600'}">
+                  <span class="material-symbols-outlined text-[16px]">${notifIcon(n.notification_type)}</span>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-bold text-slate-900 truncate">${n.title}</span>
+                    ${n.is_read ? '' : '<span class="w-2 h-2 rounded-full bg-blue-600 shrink-0"></span>'}
+                  </div>
+                  <p class="text-[11px] text-slate-600 mt-0.5 leading-snug">${n.message}</p>
+                </div>
+              </button>
+            `).join("");
+            notifList.querySelectorAll(".smarthire-notif-item").forEach(btn => {
+              btn.onclick = async () => {
+                const nid = btn.dataset.nid;
+                const url = btn.dataset.url;
+                try {
+                  await fetch(`/api/v1/notifications/${nid}/read`, {
+                    method: "PATCH",
+                    headers: { "Authorization": `Bearer ${token}` }
+                  });
+                } catch (e) {}
+                if (url) window.location.href = url;
+                else refreshNotifications();
+              };
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
+    notifBtn.onclick = (e) => {
+      e.stopPropagation();
+      const willOpen = notifPanel.classList.contains("hidden");
+      notifPanel.classList.toggle("hidden");
+      if (willOpen) refreshNotifications();
+    };
+
+    markAllBtn.onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        await fetch("/api/v1/notifications/mark-all-read", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        refreshNotifications();
+      } catch (e) {}
+    };
+
+    document.addEventListener("click", (e) => {
+      if (!wrapper.contains(e.target)) notifPanel.classList.add("hidden");
+    });
+
+    // Sync upcoming interview reminders then load badge count
+    fetch("/api/v1/notifications/reminders/sync", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token}` }
+    }).catch(() => {}).finally(() => refreshNotifications());
   }
 });
 </script>
@@ -1802,9 +1928,48 @@ document.addEventListener("DOMContentLoaded", async () => {
     let totalDurationSeconds = 30 * 60;
     let isTimerPaused = false;
 
-    // Speech Recognition Object
+    // Speech Recognition & Whisper Audio Recording State
     let recognition = null;
-    let isMicActive = true;
+    let isMicActive = false;
+    let mediaRecorder = null;
+    let mediaStream = null;
+    let audioChunks = [];
+    let recordStartTime = 0;
+    let audioContext = null;
+    let analyserNode = null;
+    let noiseMonitorTimer = null;
+    let highNoiseFrames = 0;
+    let speechDetectedFrames = 0;
+    let lastTranscriptionId = null;
+    let isTranscribing = false;
+    let sessionTranscriptions = [];
+    let activeSttProvider = "browser_speech_fallback";
+
+    // Optional Consent-Gated Vocal Characteristics Telemetry State
+    let vocalConsentGranted = false;
+    let vocalRmsSamples = [];
+    let vocalZcrSamples = [];
+    let vocalSilentFrames = 0;
+
+    // Optional Consent-Gated Eye-Contact Tracking State (100% Local — No Raw Video Uploaded)
+    let eyeConsentGranted = false;
+    let eyeStream = null;
+    let eyeVideoEl = null;
+    let faceLandmarker = null;
+    let eyeLoopTimer = null;
+    let eyeSyncTimer = null;
+    let eyeLastTick = 0;
+    let eyeStats = {
+      total_tracked_seconds: 0,
+      looking_at_camera_seconds: 0,
+      looking_away_seconds: 0,
+      face_missing_seconds: 0,
+      looking_away_count: 0,
+      longest_away_seconds: 0,
+      current_away_streak: 0,
+      was_away: false,
+      gaze_direction_counts: { center: 0, left: 0, right: 0, up: 0, down: 0, face_not_detected: 0 },
+    };
 
     // Camera Preview State
     let isCamActive = true;
@@ -2683,49 +2848,491 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     // -------------------------------------------------------------
-    // SPEECH RECOGNITION (Web Speech API) & Microphone Handling
+    // SPEECH-TO-TEXT (Hybrid Web Speech API + Backend Whisper STT)
     // -------------------------------------------------------------
+    function injectSttStatusBar() {
+      const container = document.getElementById("candidate-text-editor-container");
+      if (!container || document.getElementById("stt-inline-toolbar")) return;
+      const bar = document.createElement("div");
+      bar.id = "stt-inline-toolbar";
+      bar.className = "flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-border text-[11px]";
+      bar.innerHTML = `
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="stt-status-dot" class="inline-block w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="stt-status-text" class="font-medium text-slate-600 truncate">Voice ready • Click the mic icon to record &amp; transcribe</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="w-16 h-1.5 rounded-full bg-slate-200 overflow-hidden" title="Microphone input level">
+            <div id="stt-audio-level-bar" class="h-full bg-primary rounded-full transition-all duration-75" style="width: 0%;"></div>
+          </div>
+          <span id="stt-provider-badge" class="px-2 py-0.5 rounded-full bg-blue-50 text-primary border border-blue-100 font-semibold text-[10px]">STT Ready</span>
+        </div>
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 pt-1.5 mt-0.5 border-t border-slate-200/70 text-[10px] text-slate-600">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input type="checkbox" id="vocal-consent-toggle" class="rounded border-slate-300 text-primary focus:ring-primary/30">
+              <span><strong>Voice Tone Coaching</strong> (AI estimate)</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input type="checkbox" id="eye-consent-toggle" class="rounded border-slate-300 text-primary focus:ring-primary/30">
+              <span><strong>Eye-Contact Tracking</strong> (local webcam, metrics only)</span>
+            </label>
+          </div>
+          <span id="eye-live-status" class="text-slate-400 font-medium">Optional analytics off</span>
+        </div>
+      `;
+      const textarea = document.getElementById("candidate-answer-input");
+      if (textarea && textarea.parentNode) {
+        textarea.parentNode.insertBefore(bar, textarea);
+      } else {
+        container.appendChild(bar);
+      }
+
+      const consentToggle = document.getElementById("vocal-consent-toggle");
+      if (consentToggle) {
+        consentToggle.checked = vocalConsentGranted;
+        consentToggle.onchange = async () => {
+          vocalConsentGranted = !!consentToggle.checked;
+          if (sessionId && token) {
+            try {
+              await fetch(`/api/v1/interviews/sessions/${sessionId}/vocal-analysis/consent`, {
+                method: "POST",
+                headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ consent_granted: vocalConsentGranted }),
+              });
+            } catch (e) {}
+          }
+        };
+      }
+
+      const eyeToggle = document.getElementById("eye-consent-toggle");
+      if (eyeToggle) {
+        eyeToggle.checked = eyeConsentGranted;
+        eyeToggle.onchange = async () => {
+          if (eyeToggle.checked) {
+            await startEyeContactTracking();
+          } else {
+            await stopEyeContactTracking(true);
+          }
+        };
+      }
+    }
+
+    function updateEyeIndicatorBadge(pct, direction, active, statusText) {
+      const pip = document.querySelector(".aspect-video.rounded-xl") || document.querySelector("div.w-32.aspect-video");
+      if (pip) {
+        let badge = document.getElementById("eye-pip-indicator");
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.id = "eye-pip-indicator";
+          badge.className = "absolute top-1 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-bold text-white flex items-center gap-1";
+          pip.appendChild(badge);
+        }
+        if (active) {
+          const dotColor = direction === "center" ? "bg-emerald-400" : (direction === "face_not_detected" ? "bg-slate-400" : "bg-amber-400");
+          badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span><span>${Math.round(pct)}%</span>`;
+          badge.style.display = "inline-flex";
+        } else {
+          badge.style.display = "none";
+        }
+      }
+      const statusEl = document.getElementById("eye-live-status");
+      if (statusEl && statusText) {
+        statusEl.textContent = statusText;
+        if (direction === "center" && active) statusEl.className = "text-emerald-700 font-semibold";
+        else if (active && direction !== "center") statusEl.className = "text-amber-700 font-semibold";
+        else if ((statusText || "").toLowerCase().includes("denied") || (statusText || "").toLowerCase().includes("error")) statusEl.className = "text-red-600 font-semibold";
+        else statusEl.className = "text-slate-400 font-medium";
+      }
+    }
+
+    async function loadMediaPipeFaceLandmarker() {
+      if (faceLandmarker) return faceLandmarker;
+      try {
+        const visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const { FilesetResolver, FaceLandmarker } = visionMod;
+        const fileset = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          },
+          runningMode: "VIDEO",
+          numFaces: 1,
+        });
+        return faceLandmarker;
+      } catch (err) {
+        console.warn("MediaPipe Face Landmarker unavailable:", err);
+        return null;
+      }
+    }
+
+    function estimateGazeDirection(landmarks) {
+      if (!landmarks || landmarks.length < 474) return "face_not_detected";
+      const nose = landmarks[1];
+      const leftCheek = landmarks[234];
+      const rightCheek = landmarks[454];
+      if (!nose || !leftCheek || !rightCheek) return "face_not_detected";
+
+      // Head yaw check from nose relative to cheek span
+      const faceWidth = Math.max(0.001, rightCheek.x - leftCheek.x);
+      const yawRatio = (nose.x - leftCheek.x) / faceWidth;
+      if (yawRatio < 0.30) return "left";
+      if (yawRatio > 0.70) return "right";
+
+      // Iris position inside eye corners (MediaPipe indices 468 right iris, 473 left iris)
+      const leftOuter = landmarks[33], leftInner = landmarks[133], leftIris = landmarks[468];
+      const rightInner = landmarks[362], rightOuter = landmarks[263], rightIris = landmarks[473];
+      if (leftOuter && leftInner && leftIris && rightInner && rightOuter && rightIris) {
+        const lRatio = (leftIris.x - leftOuter.x) / Math.max(0.001, leftInner.x - leftOuter.x);
+        const rRatio = (rightIris.x - rightInner.x) / Math.max(0.001, rightOuter.x - rightInner.x);
+        const avgHoriz = (lRatio + rRatio) / 2;
+        if (avgHoriz < 0.33) return "left";
+        if (avgHoriz > 0.67) return "right";
+
+        const leftTop = landmarks[159], leftBot = landmarks[145];
+        if (leftTop && leftBot) {
+          const vRatio = (leftIris.y - leftTop.y) / Math.max(0.001, leftBot.y - leftTop.y);
+          if (vRatio < 0.25) return "up";
+          if (vRatio > 0.75) return "down";
+        }
+      }
+      return "center";
+    }
+
+    async function syncEyeContactMetrics() {
+      if (!eyeConsentGranted || !sessionId || !token || eyeStats.total_tracked_seconds < 0.5) return;
+      try {
+        await fetch(`/api/v1/interviews/sessions/${sessionId}/eye-contact`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            consent_granted: true,
+            tracker_engine: faceLandmarker ? "mediapipe_face_landmarker" : "webcam_presence_fallback",
+            total_tracked_seconds: Number(eyeStats.total_tracked_seconds.toFixed(2)),
+            looking_at_camera_seconds: Number(eyeStats.looking_at_camera_seconds.toFixed(2)),
+            looking_away_seconds: Number(eyeStats.looking_away_seconds.toFixed(2)),
+            face_missing_seconds: Number(eyeStats.face_missing_seconds.toFixed(2)),
+            looking_away_count: eyeStats.looking_away_count,
+            longest_away_seconds: Number(eyeStats.longest_away_seconds.toFixed(2)),
+            gaze_direction_counts: eyeStats.gaze_direction_counts,
+          }),
+        });
+      } catch (e) {}
+    }
+
+    async function startEyeContactTracking() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        updateEyeIndicatorBadge(0, "face_not_detected", false, "Webcam API not supported in this browser");
+        const t = document.getElementById("eye-consent-toggle");
+        if (t) t.checked = false;
+        return;
+      }
+
+      updateEyeIndicatorBadge(0, "center", false, "Requesting webcam permission...");
+      try {
+        eyeStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: "user" }, audio: false });
+      } catch (err) {
+        eyeConsentGranted = false;
+        const t = document.getElementById("eye-consent-toggle");
+        if (t) t.checked = false;
+        const msg = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")
+          ? "Webcam permission denied • Allow camera to track eye contact"
+          : (err && err.name === "NotFoundError" ? "No webcam detected" : "Camera error • Unable to start tracking");
+        updateEyeIndicatorBadge(0, "face_not_detected", false, msg);
+        return;
+      }
+
+      eyeConsentGranted = true;
+      const pip = document.querySelector(".aspect-video.rounded-xl") || document.querySelector("div.w-32.aspect-video");
+      if (pip) {
+        eyeVideoEl = document.getElementById("eye-live-video");
+        if (!eyeVideoEl) {
+          eyeVideoEl = document.createElement("video");
+          eyeVideoEl.id = "eye-live-video";
+          eyeVideoEl.autoplay = true;
+          eyeVideoEl.muted = true;
+          eyeVideoEl.playsInline = true;
+          eyeVideoEl.className = "w-full h-full object-cover absolute inset-0 scale-x-[-1]";
+          pip.appendChild(eyeVideoEl);
+        }
+        eyeVideoEl.srcObject = eyeStream;
+        try { await eyeVideoEl.play(); } catch (e) {}
+      }
+
+      updateEyeIndicatorBadge(100, "center", true, "Loading MediaPipe eye tracker...");
+      await loadMediaPipeFaceLandmarker();
+
+      eyeLastTick = Date.now();
+      if (eyeLoopTimer) clearInterval(eyeLoopTimer);
+      eyeLoopTimer = setInterval(() => {
+        if (!eyeConsentGranted || !eyeVideoEl || eyeVideoEl.readyState < 2) return;
+        const now = Date.now();
+        const dt = Math.min(1.5, (now - eyeLastTick) / 1000);
+        eyeLastTick = now;
+
+        let direction = "center";
+        if (faceLandmarker) {
+          try {
+            const res = faceLandmarker.detectForVideo(eyeVideoEl, now);
+            const lm = res && res.faceLandmarks && res.faceLandmarks[0];
+            direction = lm ? estimateGazeDirection(lm) : "face_not_detected";
+          } catch (e) {
+            direction = "center";
+          }
+        }
+
+        eyeStats.total_tracked_seconds += dt;
+        eyeStats.gaze_direction_counts[direction] = (eyeStats.gaze_direction_counts[direction] || 0) + 1;
+
+        if (direction === "center") {
+          eyeStats.looking_at_camera_seconds += dt;
+          eyeStats.current_away_streak = 0;
+          eyeStats.was_away = false;
+        } else if (direction === "face_not_detected") {
+          eyeStats.face_missing_seconds += dt;
+        } else {
+          eyeStats.looking_away_seconds += dt;
+          eyeStats.current_away_streak += dt;
+          if (!eyeStats.was_away) {
+            eyeStats.looking_away_count += 1;
+            eyeStats.was_away = true;
+          }
+          if (eyeStats.current_away_streak > eyeStats.longest_away_seconds) {
+            eyeStats.longest_away_seconds = eyeStats.current_away_streak;
+          }
+        }
+
+        const denom = Math.max(0.001, eyeStats.looking_at_camera_seconds + eyeStats.looking_away_seconds);
+        const pct = (eyeStats.looking_at_camera_seconds / denom) * 100;
+        const label = direction === "center"
+          ? `Eye contact: ${Math.round(pct)}% (Looking at camera)`
+          : (direction === "face_not_detected"
+            ? `Eye contact: ${Math.round(pct)}% (Face not visible)`
+            : `Eye contact: ${Math.round(pct)}% (Looking ${direction})`);
+        updateEyeIndicatorBadge(pct, direction, true, label);
+      }, 450);
+
+      if (eyeSyncTimer) clearInterval(eyeSyncTimer);
+      eyeSyncTimer = setInterval(syncEyeContactMetrics, 15000);
+    }
+
+    async function stopEyeContactTracking(syncFirst = false) {
+      if (syncFirst) {
+        await syncEyeContactMetrics();
+      }
+      eyeConsentGranted = false;
+      if (eyeLoopTimer) { clearInterval(eyeLoopTimer); eyeLoopTimer = null; }
+      if (eyeSyncTimer) { clearInterval(eyeSyncTimer); eyeSyncTimer = null; }
+      if (eyeStream) {
+        try { eyeStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        eyeStream = null;
+      }
+      const v = document.getElementById("eye-live-video");
+      if (v) v.remove();
+      eyeVideoEl = null;
+      updateEyeIndicatorBadge(0, "center", false, "Eye-contact tracking stopped");
+    }
+
+    function setSttStatus(text, tone = "idle") {
+      const dot = document.getElementById("stt-status-dot");
+      const label = document.getElementById("stt-status-text");
+      if (label) label.textContent = text;
+      if (dot) {
+        if (tone === "recording") dot.className = "inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0";
+        else if (tone === "processing") dot.className = "inline-block w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0";
+        else if (tone === "success") dot.className = "inline-block w-2 h-2 rounded-full bg-emerald-500 shrink-0";
+        else if (tone === "warning") dot.className = "inline-block w-2 h-2 rounded-full bg-amber-500 shrink-0";
+        else if (tone === "error") dot.className = "inline-block w-2 h-2 rounded-full bg-red-600 shrink-0";
+        else dot.className = "inline-block w-2 h-2 rounded-full bg-slate-400 shrink-0";
+      }
+      if (label) {
+        if (tone === "error") label.className = "font-semibold text-red-600";
+        else if (tone === "warning") label.className = "font-semibold text-amber-700";
+        else if (tone === "recording") label.className = "font-semibold text-primary";
+        else if (tone === "success") label.className = "font-semibold text-emerald-700";
+        else if (tone === "processing") label.className = "font-semibold text-amber-700";
+        else label.className = "font-medium text-slate-600";
+      }
+      if (micStatusLabel) {
+        if (tone === "recording") {
+          micStatusLabel.className = "hidden md:inline text-xs font-semibold text-primary ml-2 flex items-center gap-1.5";
+          micStatusLabel.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span> ${text}`;
+        } else if (tone === "error") {
+          micStatusLabel.className = "hidden md:inline text-xs font-semibold text-red-600 ml-2";
+          micStatusLabel.innerText = text;
+        } else if (tone === "processing") {
+          micStatusLabel.className = "hidden md:inline text-xs font-semibold text-amber-700 ml-2";
+          micStatusLabel.innerText = text;
+        } else if (tone === "success") {
+          micStatusLabel.className = "hidden md:inline text-xs font-semibold text-emerald-700 ml-2";
+          micStatusLabel.innerText = text;
+        } else {
+          micStatusLabel.className = "hidden md:inline text-xs font-medium text-muted ml-2";
+          micStatusLabel.innerText = text;
+        }
+      }
+    }
+
+    function updateProviderBadge(provider) {
+      const badge = document.getElementById("stt-provider-badge");
+      if (!badge) return;
+      if (provider === "openai_whisper") {
+        badge.textContent = "Whisper AI";
+        badge.className = "px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[10px]";
+      } else if (provider === "local_whisper" || provider === "faster_whisper" || provider === "openai_whisper_local") {
+        badge.textContent = "Local Whisper";
+        badge.className = "px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold text-[10px]";
+      } else {
+        badge.textContent = "Browser STT";
+        badge.className = "px-2 py-0.5 rounded-full bg-blue-50 text-primary border border-blue-100 font-semibold text-[10px]";
+      }
+    }
+
+    async function loadSttStatus() {
+      injectSttStatusBar();
+      try {
+        const resp = await fetch("/api/v1/interviews/stt/status");
+        if (resp.ok) {
+          const info = await resp.json();
+          activeSttProvider = info.active_provider || "browser_speech_fallback";
+          updateProviderBadge(activeSttProvider);
+        }
+      } catch (e) {
+        console.debug("STT status check skipped:", e);
+      }
+    }
+
     function updateMicUI(active) {
       if (!micBtn) return;
       const icon = micBtn.querySelector(".material-symbols-outlined");
       if (active) {
         micBtn.classList.remove("bg-slate-200", "text-slate-600", "border-slate-300");
-        micBtn.classList.add("bg-primary", "text-white");
+        micBtn.classList.add("bg-primary", "text-white", "ring-2", "ring-red-300");
         if (icon) icon.innerText = "mic";
-        micBtn.title = "Microphone Active (Click to Pause)";
-        if (micStatusLabel) {
-          micStatusLabel.className = "hidden md:inline text-xs font-semibold text-primary ml-2 flex items-center gap-1.5";
-          micStatusLabel.innerHTML = '<span class="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse"></span> Microphone recording • Voice will transcribe into your response';
-        }
+        micBtn.title = "Recording Active (Click to Stop & Transcribe)";
       } else {
-        micBtn.classList.remove("bg-primary", "text-white");
+        micBtn.classList.remove("bg-primary", "text-white", "ring-2", "ring-red-300");
         micBtn.classList.add("bg-slate-200", "text-slate-600", "border-slate-300");
         if (icon) icon.innerText = "mic_off";
         micBtn.title = "Microphone Paused (Click to Start Recording)";
-        if (micStatusLabel) {
-          micStatusLabel.className = "hidden md:inline text-xs font-medium text-muted ml-2";
-          micStatusLabel.innerText = "Microphone paused • Click mic icon to record voice or type below";
-        }
       }
     }
 
-    function initializeSpeechRecognition(startListening = true) {
+    function stopAudioMonitoring() {
+      if (noiseMonitorTimer) {
+        clearInterval(noiseMonitorTimer);
+        noiseMonitorTimer = null;
+      }
+      const levelBar = document.getElementById("stt-audio-level-bar");
+      if (levelBar) levelBar.style.width = "0%";
+      if (audioContext) {
+        try { audioContext.close(); } catch (e) {}
+        audioContext = null;
+        analyserNode = null;
+      }
+      if (mediaStream) {
+        try { mediaStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        mediaStream = null;
+      }
+    }
+
+    function startAudioMonitoring(stream) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        audioContext = new AudioCtx();
+        const source = audioContext.createMediaStreamSource(stream);
+        analyserNode = audioContext.createAnalyser();
+        analyserNode.fftSize = 256;
+        source.connect(analyserNode);
+
+        const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
+        highNoiseFrames = 0;
+        speechDetectedFrames = 0;
+        vocalRmsSamples = [];
+        vocalZcrSamples = [];
+        vocalSilentFrames = 0;
+
+        noiseMonitorTimer = setInterval(() => {
+          if (!analyserNode || !isMicActive) return;
+          analyserNode.getByteTimeDomainData(dataArray);
+          let sumSq = 0;
+          let crossings = 0;
+          let prevNorm = (dataArray[0] - 128) / 128;
+          for (let i = 0; i < dataArray.length; i++) {
+            const norm = (dataArray[i] - 128) / 128;
+            sumSq += norm * norm;
+            if (i > 0 && ((norm >= 0 && prevNorm < 0) || (norm < 0 && prevNorm >= 0))) crossings++;
+            prevNorm = norm;
+          }
+          const rms = Math.sqrt(sumSq / dataArray.length);
+          const zcr = crossings / Math.max(1, dataArray.length - 1);
+          vocalRmsSamples.push(rms);
+          vocalZcrSamples.push(zcr);
+          if (rms < 0.015) vocalSilentFrames++;
+          const pct = Math.min(100, Math.round(rms * 350));
+          const levelBar = document.getElementById("stt-audio-level-bar");
+          if (levelBar) {
+            levelBar.style.width = `${pct}%`;
+            if (rms > 0.35) levelBar.className = "h-full bg-amber-500 rounded-full transition-all duration-75";
+            else levelBar.className = "h-full bg-primary rounded-full transition-all duration-75";
+          }
+
+          if (rms > 0.025) speechDetectedFrames++;
+          if (rms > 0.35) {
+            highNoiseFrames++;
+            if (highNoiseFrames >= 12) {
+              setSttStatus("High background noise detected • Move to a quieter spot for best accuracy", "warning");
+            }
+          } else if (highNoiseFrames > 0) {
+            highNoiseFrames = Math.max(0, highNoiseFrames - 1);
+          }
+        }, 150);
+      } catch (err) {
+        console.debug("Audio monitoring unavailable:", err);
+      }
+    }
+
+    function pickSupportedAudioMimeType() {
+      const candidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+      for (const mime of candidates) {
+        try {
+          if (MediaRecorder.isTypeSupported(mime)) return mime;
+        } catch (e) {}
+      }
+      return "";
+    }
+
+    function initializeSpeechRecognition(startListening = false) {
+      injectSttStatusBar();
+      loadSttStatus();
+
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
-        if (micStatusLabel) {
-          micStatusLabel.className = "hidden md:inline text-xs font-medium text-amber-600 ml-2";
-          micStatusLabel.innerText = "Voice recognition not supported in this browser • Type answer directly";
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setSttStatus("Voice recording not supported in this browser • Type answer directly", "warning");
+          if (micBtn) {
+            micBtn.title = "Voice recording is not supported in this browser. Please type your answers.";
+            micBtn.classList.add("opacity-60");
+          }
+        } else {
+          setSttStatus("Ready to record audio for Whisper transcription", "idle");
         }
-        if (micBtn) {
-          micBtn.title = "Speech recognition is not supported in this browser. Please type your answers.";
-          micBtn.classList.add("opacity-60");
-        }
+        updateMicUI(false);
         return;
       }
 
       try {
         if (recognition) {
-          try { recognition.stop(); } catch(e){}
+          try { recognition.stop(); } catch (e) {}
         }
 
         recognition = new SpeechRecognition();
@@ -2760,79 +3367,278 @@ document.addEventListener("DOMContentLoaded", async () => {
           if (e.error === "not-allowed" || e.error === "permission-denied") {
             isMicActive = false;
             updateMicUI(false);
-            if (micStatusLabel) {
-              micStatusLabel.className = "hidden md:inline text-xs font-semibold text-red-600 ml-2";
-              micStatusLabel.innerText = "Microphone access blocked • Allow mic in browser permissions or type answer";
-            }
+            stopAudioMonitoring();
+            setSttStatus("Microphone access blocked • Allow mic permission or type your answer", "error");
           } else if (e.error === "audio-capture") {
             isMicActive = false;
             updateMicUI(false);
-            if (micStatusLabel) {
-              micStatusLabel.className = "hidden md:inline text-xs font-semibold text-red-600 ml-2";
-              micStatusLabel.innerText = "No microphone hardware detected • Type answer directly";
-            }
+            stopAudioMonitoring();
+            setSttStatus("No microphone hardware detected • Type your answer directly", "error");
+          } else if (e.error === "no-speech") {
+            // Keep recording gracefully, just warn softly
+            if (isMicActive) setSttStatus("Listening... no speech detected yet", "warning");
           }
         };
 
         recognition.onend = () => {
-          if (isMicActive) {
+          if (isMicActive && recognition) {
             setTimeout(() => {
               try {
                 if (isMicActive && recognition) recognition.start();
-              } catch(err) {}
+              } catch (err) {}
             }, 300);
           }
         };
 
-        if (startListening && isMicActive) {
-          try {
-            recognition.start();
-            updateMicUI(true);
-          } catch(e){
-            console.warn("Mic start notice:", e);
-          }
-        } else {
-          updateMicUI(false);
+        updateMicUI(isMicActive);
+        if (startListening && !isMicActive) {
+          // Do not force-open mic unexpectedly without user action on page load
+          setSttStatus("Voice ready • Click the mic icon when you are ready to speak", "idle");
         }
-      } catch(err) {
+      } catch (err) {
         console.warn("Mic initialization notice:", err);
       }
     }
 
-    if (micBtn) {
-      micBtn.onclick = () => {
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
-          alert("Speech recognition is not supported in this browser. You can type your answer in the text box directly.");
-          return;
+    async function uploadAudioForTranscription(blob, durationSecs) {
+      if (!sessionId || !questions || !questions.length) {
+        setSttStatus("Start an interview session to transcribe and save voice answers", "warning");
+        return null;
+      }
+
+      if (!blob || blob.size < 400) {
+        setSttStatus("Recording was empty • Please speak clearly and try again", "warning");
+        return null;
+      }
+
+      if (!token) {
+        showAuthPromptModal(() => uploadAudioForTranscription(blob, durationSecs));
+        return null;
+      }
+
+      const activeIdx = reviewingQuestionIdx !== null ? reviewingQuestionIdx : currentQuestionIdx;
+      const q = questions[activeIdx];
+      if (!q) return null;
+
+      isTranscribing = true;
+      setSttStatus("Transcribing your voice answer...", "processing");
+
+      const mimeType = (blob.type || "audio/webm").split(";")[0];
+      const ext = mimeType.includes("mp4") ? ".m4a" : mimeType.includes("ogg") ? ".ogg" : mimeType.includes("wav") ? ".wav" : ".webm";
+      const formData = new FormData();
+      formData.append("audio_file", blob, `q${activeIdx + 1}_${Date.now()}${ext}`);
+      formData.append("question_id", q.id || `q-${activeIdx}`);
+      formData.append("question_text", q.question_text || "");
+      formData.append("question_index", String(activeIdx));
+      formData.append("duration_seconds", String(Math.max(0.5, Number(durationSecs.toFixed(2)))));
+      formData.append("language", "en");
+      if (currentTranscript && currentTranscript.trim()) {
+        formData.append("client_transcript", currentTranscript.trim());
+      }
+
+      try {
+        const resp = await fetch(`/api/v1/interviews/sessions/${sessionId}/transcribe`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}` },
+          body: formData,
+        });
+
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          const msg = data.detail || `Transcription failed (HTTP ${resp.status})`;
+          setSttStatus(msg, "error");
+          isTranscribing = false;
+          return null;
         }
 
-        isMicActive = !isMicActive;
-        updateMicUI(isMicActive);
+        isTranscribing = false;
+        updateProviderBadge(data.stt_provider || activeSttProvider);
 
-        if (isMicActive) {
-          try {
-            if (!recognition) initializeSpeechRecognition(true);
-            else recognition.start();
-          } catch(e) {
-            console.warn("Mic start notice:", e);
-          }
+        if (data.status === "empty" || !(data.transcript_text || "").trim()) {
+          setSttStatus(data.message || "No clear speech detected • Please retry or type your answer", "warning");
+          return data;
+        }
+
+        lastTranscriptionId = data.id;
+        sessionTranscriptions.push(data);
+        currentTranscript = data.transcript_text;
+
+        const textInput = document.getElementById("candidate-answer-input");
+        if (textInput && reviewingQuestionIdx === null) {
+          textInput.value = data.transcript_text;
+          updateWordCountDisplay(data.transcript_text);
+        }
+        updateTranscriptDisplay(data.transcript_text, data.stt_provider);
+        const providerLabel = data.stt_provider === "openai_whisper" ? "Whisper AI" : (data.stt_provider === "local_whisper" ? "Local Whisper" : "Browser STT");
+        setSttStatus(`Transcribed & saved (${data.word_count} words • ${providerLabel})`, "success");
+        return data;
+      } catch (err) {
+        isTranscribing = false;
+        setSttStatus("Network error while transcribing audio • You can retry or edit your answer", "error");
+        return null;
+      }
+    }
+
+    async function startVoiceRecording() {
+      if (isTranscribing) {
+        setSttStatus("Please wait for the current transcription to finish...", "processing");
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        // Fallback to Web Speech API only if available
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          setSttStatus("Voice recording is not supported in this browser • Type your answer directly", "error");
+          return;
+        }
+        isMicActive = true;
+        updateMicUI(true);
+        try {
+          if (!recognition) initializeSpeechRecognition(false);
+          recognition && recognition.start();
+          setSttStatus("Listening via browser speech recognition...", "recording");
+        } catch (e) {}
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        mediaStream = stream;
+        audioChunks = [];
+        recordStartTime = Date.now();
+        isMicActive = true;
+        updateMicUI(true);
+        startAudioMonitoring(stream);
+
+        const mimeType = pickSupportedAudioMimeType();
+        mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+        };
+        mediaRecorder.start(1000);
+
+        // Start Web Speech API in parallel for instant live streaming preview
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition && recognition) {
+          try { recognition.start(); } catch (e) {}
+        }
+
+        setSttStatus("Recording • Speak clearly (click mic to stop & save transcript)", "recording");
+      } catch (err) {
+        isMicActive = false;
+        updateMicUI(false);
+        stopAudioMonitoring();
+        if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+          setSttStatus("Microphone permission denied • Enable mic in browser settings or type your answer", "error");
+        } else if (err && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError")) {
+          setSttStatus("No microphone found • Connect a microphone or type your answer", "error");
+        } else if (err && (err.name === "NotReadableError" || err.name === "TrackStartError")) {
+          setSttStatus("Microphone is busy in another app • Close other apps or type your answer", "error");
         } else {
+          setSttStatus("Could not start microphone • You can type your answer directly", "error");
+        }
+      }
+    }
+
+    async function stopVoiceRecordingAndTranscribe() {
+      isMicActive = false;
+      updateMicUI(false);
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+
+      const durationSecs = recordStartTime ? Math.max(0.5, (Date.now() - recordStartTime) / 1000) : 0;
+      const hadSpeechEnergy = speechDetectedFrames > 0;
+      const rmsCopy = vocalRmsSamples.slice();
+      const zcrCopy = vocalZcrSamples.slice();
+      const silentCopy = vocalSilentFrames;
+
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        await new Promise((resolve) => {
+          mediaRecorder.onstop = () => resolve();
           try {
-            recognition && recognition.stop();
-          } catch(e) {
-            console.warn("Mic stop notice:", e);
+            mediaRecorder.stop();
+          } catch (e) {
+            resolve();
           }
+        });
+      }
+      stopAudioMonitoring();
+
+      // Upload optional consent-gated acoustic telemetry for vocal coaching estimates
+      if (vocalConsentGranted && sessionId && token && rmsCopy.length >= 3) {
+        const avgRms = rmsCopy.reduce((a, b) => a + b, 0) / rmsCopy.length;
+        const peakRms = Math.max(...rmsCopy);
+        const rmsStd = Math.sqrt(rmsCopy.reduce((a, b) => a + Math.pow(b - avgRms, 2), 0) / rmsCopy.length);
+        const zcrMean = zcrCopy.reduce((a, b) => a + b, 0) / Math.max(1, zcrCopy.length);
+        const zcrStd = Math.sqrt(zcrCopy.reduce((a, b) => a + Math.pow(b - zcrMean, 2), 0) / Math.max(1, zcrCopy.length));
+        const silenceRatio = silentCopy / rmsCopy.length;
+        const qIdx = reviewingQuestionIdx !== null ? reviewingQuestionIdx : currentQuestionIdx;
+        fetch(`/api/v1/interviews/sessions/${sessionId}/vocal-analysis`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question_index: qIdx,
+            consent_granted: true,
+            telemetry: {
+              avg_rms: Number(Math.min(1, avgRms).toFixed(5)),
+              peak_rms: Number(Math.min(1, peakRms).toFixed(5)),
+              rms_std: Number(Math.min(1, rmsStd).toFixed(5)),
+              zcr_mean: Number(Math.min(1, zcrMean).toFixed(5)),
+              zcr_std: Number(Math.min(1, zcrStd).toFixed(5)),
+              silence_ratio: Number(Math.min(1, silenceRatio).toFixed(4)),
+              duration_seconds: Number(Math.max(0.5, durationSecs).toFixed(2)),
+            }
+          })
+        }).catch(() => {});
+      }
+
+      const blobMime = (mediaRecorder && mediaRecorder.mimeType) || "audio/webm";
+      const audioBlob = audioChunks.length > 0 ? new Blob(audioChunks, { type: blobMime }) : null;
+      mediaRecorder = null;
+      audioChunks = [];
+
+      if (!audioBlob || audioBlob.size < 400 || (!hadSpeechEnergy && !currentTranscript.trim())) {
+        setSttStatus("No speech detected • Speak closer to your mic or type your answer", "warning");
+        return null;
+      }
+
+      return await uploadAudioForTranscription(audioBlob, durationSecs);
+    }
+
+    if (micBtn) {
+      micBtn.onclick = async () => {
+        if (isMicActive) {
+          await stopVoiceRecordingAndTranscribe();
+        } else {
+          await startVoiceRecording();
         }
       };
     }
 
-    function updateTranscriptDisplay(text) {
-      const candidateBubble = document.querySelector("#transcript-feed div.rounded-2xl.rounded-tr-sm") ||
-        document.querySelector("#transcript-feed > div:last-child .p-3.5");
-      if (candidateBubble) {
-        candidateBubble.innerText = text.trim() || "Listening actively to your voice input...";
+    function updateTranscriptDisplay(text, provider = null) {
+      const feed = document.getElementById("transcript-feed");
+      if (!feed) return;
+      let candidateBubble = feed.querySelector("#live-candidate-transcript-bubble");
+      if (!candidateBubble) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex gap-2.5 max-w-[90%] ml-auto justify-end";
+        wrapper.innerHTML = `
+          <div class="p-3 rounded-2xl rounded-tr-sm bg-blue-50 border border-blue-100 text-xs text-text leading-relaxed" id="live-candidate-transcript-bubble"></div>
+          <div class="w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">You</div>
+        `;
+        feed.appendChild(wrapper);
+        candidateBubble = wrapper.querySelector("#live-candidate-transcript-bubble");
       }
+      const label = provider === "openai_whisper" ? " [Whisper AI]" : (provider === "local_whisper" ? " [Local Whisper]" : "");
+      candidateBubble.innerText = (text.trim() || "Listening actively to your voice input...") + label;
+      feed.scrollTop = feed.scrollHeight;
     }
 
     // -------------------------------------------------------------
@@ -3026,8 +3832,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         `;
       }
 
-      if (recognition && isMicActive) {
-        try { recognition.stop(); } catch(e){}
+      if (isMicActive) {
+        await stopVoiceRecordingAndTranscribe();
       }
 
       const durationSecs = Math.min(600, Math.max(5, Math.round((Date.now() - speechStartTime) / 1000)));
@@ -3042,6 +3848,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             category: q.category || "Technical",
             transcript: textToSubmit,
             duration_seconds: durationSecs,
+            transcription_id: lastTranscriptionId || null,
           }),
         });
 
@@ -3065,6 +3872,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         currentTranscript = "";
+        lastTranscriptionId = null;
+        audioChunks = [];
         currentQuestionIdx++;
         reviewingQuestionIdx = null;
 
@@ -3094,6 +3903,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         try { recognition.stop(); } catch(e){}
       }
       isMicActive = false;
+      stopAudioMonitoring();
+      if (eyeConsentGranted) {
+        await stopEyeContactTracking(true);
+      }
       updateMicUI(false);
 
       modalOverlay.style.display = "flex";
@@ -3250,15 +4063,210 @@ ASSESSMENT_REPORT_SCRIPT = """
 document.addEventListener("DOMContentLoaded", async () => {
   const token = localStorage.getItem("smarthire_token");
   const params = new URLSearchParams(window.location.search);
-  const sessionId = params.get("session_id");
+  let sessionId = params.get("session_id");
 
-  // Wire Print / Download button safely
+  // Wire real server-side PDF Download button (fallback to print if no session)
   Array.from(document.querySelectorAll("button")).filter(btn => {
     const t = (btn.textContent || "").trim();
     return t.includes("Download Report") || t.includes("Export PDF") || t.includes("Print");
   }).forEach(btn => {
-    btn.onclick = () => window.print();
+    btn.onclick = async () => {
+      if (!sessionId || !token) {
+        window.print();
+        return;
+      }
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">refresh</span><span>Generating PDF...</span>';
+      try {
+        const pdfResp = await fetch(`/api/v1/interviews/sessions/${sessionId}/report/pdf`, {
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        if (!pdfResp.ok) throw new Error(`HTTP ${pdfResp.status}`);
+        const blob = await pdfResp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `SmartHire_Report_${sessionId.substring(0, 8)}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        window.print();
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    };
   });
+
+  function severityStyle(level) {
+    if (level === "excellent") return { label: "Excellent Fluency", badge: "bg-emerald-50 text-emerald-700 border-emerald-200", bar: "bg-emerald-500" };
+    if (level === "good") return { label: "Good Fluency", badge: "bg-blue-50 text-primary border-blue-200", bar: "bg-primary" };
+    if (level === "moderate") return { label: "Moderate Fillers", badge: "bg-amber-50 text-amber-700 border-amber-200", bar: "bg-amber-500" };
+    return { label: "High Filler Usage", badge: "bg-red-50 text-red-700 border-red-200", bar: "bg-red-500" };
+  }
+
+  function renderFillerAnalysisCard(analysis, activeSessionId) {
+    const containerRoot = document.querySelector("main .max-w-6xl") || document.querySelector("main");
+    if (!containerRoot) return;
+
+    let card = document.getElementById("filler-word-analysis-section");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "filler-word-analysis-section";
+      card.className = "bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5";
+      const grid = containerRoot.querySelector(".grid.grid-cols-1.lg\\:grid-cols-12");
+      if (grid && grid.parentNode) {
+        grid.parentNode.insertBefore(card, grid);
+      } else {
+        containerRoot.appendChild(card);
+      }
+    }
+
+    const totalWords = analysis.total_words || 0;
+    const totalFillers = analysis.total_filler_words || 0;
+    const pct = Number(analysis.filler_percentage || 0).toFixed(2);
+    const fpm = Number(analysis.fillers_per_minute || 0).toFixed(1);
+    const sev = severityStyle(analysis.severity_level || "excellent");
+    const topFillers = Array.isArray(analysis.most_frequent_fillers) ? analysis.most_frequent_fillers : [];
+    const freqMap = analysis.filler_frequency || {};
+    const suggestions = Array.isArray(analysis.suggestions) ? analysis.suggestions : [];
+    const maxCount = topFillers.length > 0 ? Math.max(...topFillers.map(f => f.count || 0), 1) : 1;
+
+    const topHtml = topFillers.length > 0
+      ? topFillers.map((item, idx) => {
+          const widthPct = Math.max(8, Math.round(((item.count || 0) / maxCount) * 100));
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-text flex items-center gap-1.5">
+                  <span class="w-4 h-4 rounded-full bg-blue-50 text-primary text-[10px] font-bold flex items-center justify-center">${idx + 1}</span>
+                  <span class="capitalize">${item.word}</span>
+                </span>
+                <span class="text-muted font-medium">
+                  <strong class="text-text">${item.count}x</strong> (${item.percentage_of_fillers}% of fillers)
+                </span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div class="${sev.bar} h-full rounded-full transition-all duration-300" style="width: ${widthPct}%;"></div>
+              </div>
+            </div>
+          `;
+        }).join("")
+      : `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 font-medium">No filler words detected across ${totalWords} spoken words. Great job!</div>`;
+
+    const freqEntries = Object.entries(freqMap);
+    const freqHtml = freqEntries.length > 0
+      ? freqEntries.map(([word, count]) => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-border text-xs font-medium text-text">
+            <span class="capitalize">${word}</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-blue-50 text-primary text-[10px] font-bold">${count}</span>
+          </span>
+        `).join("")
+      : `<span class="text-xs text-muted">Zero filler words recorded.</span>`;
+
+    const tipsHtml = suggestions.length > 0
+      ? suggestions.map(tip => `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[15px] text-primary mt-0.5 shrink-0">tips_and_updates</span><span>${tip}</span></li>`).join("")
+      : `<li class="text-muted">Keep maintaining steady pacing and tactical pauses.</li>`;
+
+    card.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-blue-50 text-primary flex items-center justify-center border border-blue-100">
+            <span class="material-symbols-outlined text-[20px]">record_voice_over</span>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-text">AI Filler Word Detection &amp; Fluency Analysis</h2>
+            <p class="text-xs text-muted">${analysis.ai_summary || "Automated analysis of transcribed interview answers."}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${sev.badge}">${sev.label}</span>
+          ${activeSessionId ? `<button type="button" id="reanalyze-fillers-btn" class="px-3 py-1.5 rounded-lg border border-border bg-white hover:bg-slate-50 text-xs font-semibold text-text flex items-center gap-1 transition-all"><span class="material-symbols-outlined text-[15px] text-primary">refresh</span><span>Re-analyze</span></button>` : ""}
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="p-4 rounded-xl bg-slate-50 border border-border">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted block">Total Filler Words</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span class="text-2xl font-extrabold text-text">${totalFillers}</span>
+            <span class="text-xs text-muted">in ${totalWords} words</span>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-border">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted block">Filler-Word Percentage</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span class="text-2xl font-extrabold text-primary">${pct}%</span>
+            <span class="text-xs text-muted">target &lt; 2.0%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-2">
+            <div class="${sev.bar} h-full rounded-full" style="width: ${Math.min(100, Math.round(Number(pct) * 10))}%;"></div>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-border">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted block">Filler Frequency</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span class="text-2xl font-extrabold text-text">${fpm}</span>
+            <span class="text-xs text-muted">fillers / min</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-6 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted">Most Frequently Used Filler Words</h3>
+          <div class="space-y-2.5">${topHtml}</div>
+          <div class="pt-2">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-muted mb-2">All Detected Fillers</h4>
+            <div class="flex flex-wrap gap-1.5">${freqHtml}</div>
+          </div>
+        </div>
+        <div class="lg:col-span-6 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted">Improvement Suggestions</h3>
+          <ul class="space-y-2 text-xs text-text leading-relaxed bg-blue-50/50 border border-blue-100 rounded-xl p-4">
+            ${tipsHtml}
+          </ul>
+        </div>
+      </div>
+    `;
+
+    const reBtn = document.getElementById("reanalyze-fillers-btn");
+    if (reBtn && activeSessionId && token) {
+      reBtn.onclick = async () => {
+        reBtn.disabled = true;
+        reBtn.innerHTML = '<span class="material-symbols-outlined text-[15px] animate-spin">refresh</span><span>Analyzing...</span>';
+        try {
+          const r = await fetch(`/api/v1/interviews/sessions/${activeSessionId}/filler-analysis`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (r.ok) {
+            const refreshed = await r.json();
+            renderFillerAnalysisCard(refreshed, activeSessionId);
+          }
+        } catch (e) {
+          reBtn.disabled = false;
+        }
+      };
+    }
+  }
+
+  // Auto-resolve latest session if none passed in URL
+  if (!sessionId && token) {
+    try {
+      const listResp = await fetch("/api/v1/interviews/sessions", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (listResp.ok) {
+        const sessions = await listResp.json();
+        const completed = sessions.find(s => s.status === "completed") || sessions[0];
+        if (completed) sessionId = completed.session_id;
+      }
+    } catch (e) {}
+  }
 
   if (sessionId && token) {
     try {
@@ -3290,8 +4298,424 @@ document.addEventListener("DOMContentLoaded", async () => {
         ).forEach(el => {
           el.innerText = `${Math.round(report.metrics?.cadence_wpm || 135)} WPM • ${report.metrics?.filler_words_count || 0} fillers`;
         });
+
+        // Render Comprehensive AI Evaluation & Category Scoring Card
+        if (report.metrics && report.metrics.evaluation) {
+          renderEvaluationBreakdownCard(report.metrics.evaluation, sessionId);
+        } else {
+          const evResp = await fetch(`/api/v1/interviews/sessions/${sessionId}/evaluation`, {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (evResp.ok) {
+            renderEvaluationBreakdownCard(await evResp.json(), sessionId);
+          }
+        }
+
+        // Render Filler Word Analysis section from report payload or dedicated endpoint
+        if (report.metrics && report.metrics.filler_analysis) {
+          renderFillerAnalysisCard(report.metrics.filler_analysis, sessionId);
+        } else {
+          const fwResp = await fetch(`/api/v1/interviews/sessions/${sessionId}/filler-analysis`, {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (fwResp.ok) {
+            renderFillerAnalysisCard(await fwResp.json(), sessionId);
+          }
+        }
+
+        // Render Optional Consent-Gated Vocal Characteristics Card
+        if (report.metrics && report.metrics.vocal_analysis) {
+          renderVocalAnalysisCard(report.metrics.vocal_analysis, sessionId);
+        } else {
+          const vResp = await fetch(`/api/v1/interviews/sessions/${sessionId}/vocal-analysis`, {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (vResp.ok) {
+            const vData = await vResp.json();
+            if (vData.consent_granted) {
+              renderVocalAnalysisCard(vData, sessionId);
+            }
+          }
+        }
+
+        // Render Optional Numerical Eye-Contact Card
+        if (report.metrics && report.metrics.eye_contact_analysis) {
+          renderEyeContactCard(report.metrics.eye_contact_analysis, sessionId);
+        } else {
+          const eResp = await fetch(`/api/v1/interviews/sessions/${sessionId}/eye-contact`, {
+            headers: { "Authorization": `Bearer ${token}` }
+          });
+          if (eResp.ok) {
+            const eData = await eResp.json();
+            if (eData.consent_granted) {
+              renderEyeContactCard(eData, sessionId);
+            }
+          }
+        }
       }
     } catch(e){}
+  }
+
+  function renderEyeContactCard(eye, activeSessionId) {
+    const containerRoot = document.querySelector("main .max-w-6xl") || document.querySelector("main");
+    if (!containerRoot) return;
+
+    let card = document.getElementById("eye-contact-analysis-section");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "eye-contact-analysis-section";
+      card.className = "bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5";
+      const anchor = document.getElementById("vocal-emotion-analysis-section") || document.getElementById("filler-word-analysis-section");
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(card, anchor.nextSibling);
+      } else {
+        containerRoot.appendChild(card);
+      }
+    }
+
+    const total = Math.max(0.01, Number(eye.total_tracked_seconds || 0));
+    const atCam = Number(eye.looking_at_camera_seconds || 0);
+    const away = Number(eye.looking_away_seconds || 0);
+    const missing = Number(eye.face_missing_seconds || 0);
+    const pct = Number(eye.eye_contact_percentage || 0).toFixed(1);
+    const camBar = Math.round((atCam / total) * 100);
+    const awayBar = Math.round((away / total) * 100);
+    const missBar = Math.max(0, 100 - camBar - awayBar);
+
+    const badgeMap = {
+      strong: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      good: "bg-blue-50 text-primary border-blue-200",
+      moderate: "bg-amber-50 text-amber-700 border-amber-200",
+      needs_focus: "bg-red-50 text-red-700 border-red-200",
+    };
+    const badgeCls = badgeMap[eye.engagement_level] || badgeMap.good;
+
+    const tipsHtml = (eye.suggestions || []).map(tip =>
+      `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[15px] text-primary mt-0.5 shrink-0">visibility</span><span>${tip}</span></li>`
+    ).join("");
+
+    card.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100">
+            <span class="material-symbols-outlined text-[20px]">visibility</span>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-text">Eye-Contact &amp; Camera Engagement</h2>
+            <p class="text-xs text-muted">${eye.summary || "Numerical gaze engagement summary."}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-bold border capitalize ${badgeCls}">${(eye.engagement_level || "good").replace("_", " ")}</span>
+          <button type="button" id="delete-eye-data-btn" class="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 flex items-center gap-1 transition-all">
+            <span class="material-symbols-outlined text-[15px]">delete</span>
+            <span>Delete Data</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="p-4 rounded-xl bg-slate-50 border border-border">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted block">Eye-Contact Percentage</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span class="text-2xl font-extrabold text-primary">${pct}%</span>
+            <span class="text-xs text-muted">toward camera</span>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-border">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted block">Looking at Camera</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span class="text-2xl font-extrabold text-emerald-700">${atCam.toFixed(1)}s</span>
+            <span class="text-xs text-muted">of ${total.toFixed(1)}s</span>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-border">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-muted block">Looking Away</span>
+          <div class="flex items-baseline gap-1.5 mt-1">
+            <span class="text-2xl font-extrabold text-amber-700">${away.toFixed(1)}s</span>
+            <span class="text-xs text-muted">${eye.looking_away_count || 0} glance(s)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between text-[11px] font-semibold text-muted">
+          <span>Visual Engagement Timeline Share</span>
+          <span>Camera ${camBar}% • Away ${awayBar}% • Out of frame ${missBar}%</span>
+        </div>
+        <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex">
+          <div class="bg-emerald-500 h-full" style="width: ${camBar}%;"></div>
+          <div class="bg-amber-400 h-full" style="width: ${awayBar}%;"></div>
+          <div class="bg-slate-300 h-full" style="width: ${missBar}%;"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-7 space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted">Camera Engagement Suggestions</h3>
+          <ul class="space-y-2 text-xs text-text leading-relaxed bg-blue-50/50 border border-blue-100 rounded-xl p-4">${tipsHtml}</ul>
+        </div>
+        <div class="lg:col-span-5 p-4 rounded-xl bg-slate-50 border border-border text-[11px] text-muted leading-relaxed">
+          <strong class="text-text block mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-600">shield</span>Privacy First</strong>
+          ${eye.privacy_note || "Processed locally in your browser using MediaPipe Face Landmarker. No raw webcam video or images are uploaded or stored—only numerical metrics."}
+        </div>
+      </div>
+    `;
+
+    const delBtn = document.getElementById("delete-eye-data-btn");
+    if (delBtn && activeSessionId && token) {
+      delBtn.onclick = async () => {
+        if (!confirm("Delete your numerical eye-contact metrics for this session?")) return;
+        const r = await fetch(`/api/v1/interviews/sessions/${activeSessionId}/eye-contact`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+        if (r.ok) card.remove();
+      };
+    }
+  }
+
+  function renderEvaluationBreakdownCard(ev, activeSessionId) {
+    const containerRoot = document.querySelector("main .max-w-6xl") || document.querySelector("main");
+    if (!containerRoot) return;
+
+    let card = document.getElementById("comprehensive-evaluation-section");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "comprehensive-evaluation-section";
+      card.className = "bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5";
+      const anchor = document.getElementById("filler-word-analysis-section") || containerRoot.querySelector(".grid.grid-cols-1.lg\\:grid-cols-12");
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(card, anchor);
+      } else {
+        containerRoot.appendChild(card);
+      }
+    }
+
+    const overall = Number(ev.overall_score || 0).toFixed(1);
+    const tier = ev.performance_tier || "Proficient";
+    const cats = ev.category_scores || {};
+    const weights = ev.scoring_weights || {};
+
+    const catMeta = [
+      { key: "answer_relevance", label: "Answer Relevance", icon: "target" },
+      { key: "keyword_skill_match", label: "Keyword & Skill Match", icon: "psychology" },
+      { key: "answer_completeness", label: "Answer Completeness", icon: "fact_check" },
+      { key: "communication_clarity", label: "Communication Clarity", icon: "forum" },
+      { key: "speech_pace", label: "Speech Pace (WPM)", icon: "speed" },
+      { key: "filler_word_control", label: "Filler-Word Control", icon: "record_voice_over" },
+    ];
+
+    const catHtml = catMeta.map(m => {
+      const score = Number(cats[m.key] || 0);
+      const wPct = Math.round(Number(weights[m.key] || 0) * 100);
+      const barColor = score >= 80 ? "bg-emerald-500" : (score >= 60 ? "bg-primary" : "bg-amber-500");
+      return `
+        <div class="p-4 rounded-xl bg-slate-50 border border-border space-y-2">
+          <div class="flex items-center justify-between text-xs gap-2">
+            <span class="font-bold text-text flex items-center gap-1.5 min-w-0">
+              <span class="material-symbols-outlined text-[16px] text-primary shrink-0">${m.icon}</span>
+              <span class="truncate">${m.label}</span>
+            </span>
+            <span class="text-[10px] font-semibold text-muted shrink-0">${wPct}% wt</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-xl font-extrabold text-text">${score.toFixed(1)}</span>
+            <span class="text-[10px] text-muted">/ 100</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+            <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${Math.min(100, Math.round(score))}%;"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const strengthsHtml = (ev.strengths || []).map(s => `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[15px] text-emerald-600 mt-0.5 shrink-0">check_circle</span><span>${s}</span></li>`).join("");
+    const weaknessHtml = (ev.weaknesses || []).map(w => `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[15px] text-amber-600 mt-0.5 shrink-0">warning</span><span>${w}</span></li>`).join("");
+    const recHtml = (ev.recommendations || []).map(r => `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[15px] text-primary mt-0.5 shrink-0">arrow_right_alt</span><span>${r}</span></li>`).join("");
+    const contextNotesHtml = (ev.optional_context_notes || []).length > 0
+      ? `<div class="p-3 rounded-xl bg-slate-50 border border-border text-[11px] text-muted space-y-1"><strong class="text-text block">Optional Non-Scoring Context (0% Score Weight)</strong>${ev.optional_context_notes.map(n => `<div>• ${n}</div>`).join("")}</div>`
+      : "";
+
+    card.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-primary text-white flex items-center justify-center font-extrabold text-sm shadow-xs">
+            ${Math.round(Number(overall))}
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-base font-bold text-text">Comprehensive AI Evaluation &amp; Scoring</h2>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-primary border border-blue-200">${tier}</span>
+            </div>
+            <p class="text-xs text-muted mt-0.5">${ev.ai_feedback || "Weighted evaluation based on real interview answers and analysis data."}</p>
+          </div>
+        </div>
+        ${activeSessionId ? `<button type="button" id="reevaluate-session-btn" class="px-3.5 py-2 rounded-xl border border-border bg-white hover:bg-slate-50 text-xs font-semibold text-text flex items-center gap-1.5 transition-all shrink-0"><span class="material-symbols-outlined text-[16px] text-primary">refresh</span><span>Re-evaluate</span></button>` : ""}
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        ${catHtml}
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-800">Key Strengths</h3>
+          <ul class="space-y-1.5 text-xs text-emerald-900 leading-relaxed">${strengthsHtml}</ul>
+        </div>
+        <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-800">Areas Requiring Improvement</h3>
+          <ul class="space-y-1.5 text-xs text-amber-900 leading-relaxed">${weaknessHtml}</ul>
+        </div>
+      </div>
+
+      <div class="p-4 rounded-xl bg-blue-50/60 border border-blue-100 space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-primary">Actionable Recommendations</h3>
+        <ul class="space-y-1.5 text-xs text-text leading-relaxed">${recHtml}</ul>
+      </div>
+
+      ${contextNotesHtml}
+
+      <div class="text-[10px] text-muted flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[14px] text-slate-400">verified_user</span>
+        <span>Transparent weighted scoring computed strictly from real interview responses. Eye-contact and vocal tone indicators carry 0% weight and never independently determine candidate performance.</span>
+      </div>
+    `;
+
+    const reBtn = document.getElementById("reevaluate-session-btn");
+    if (reBtn && activeSessionId && token) {
+      reBtn.onclick = async () => {
+        reBtn.disabled = true;
+        reBtn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">refresh</span><span>Evaluating...</span>';
+        try {
+          const r = await fetch(`/api/v1/interviews/sessions/${activeSessionId}/evaluate`, {
+            method: "POST",
+            headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          if (r.ok) {
+            renderEvaluationBreakdownCard(await r.json(), activeSessionId);
+          }
+        } catch (e) {
+          reBtn.disabled = false;
+        }
+      };
+    }
+  }
+
+  function renderVocalAnalysisCard(vocal, activeSessionId) {
+    const containerRoot = document.querySelector("main .max-w-6xl") || document.querySelector("main");
+    if (!containerRoot) return;
+
+    let card = document.getElementById("vocal-emotion-analysis-section");
+    if (!card) {
+      card = document.createElement("section");
+      card.id = "vocal-emotion-analysis-section";
+      card.className = "bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5";
+      const fillerSec = document.getElementById("filler-word-analysis-section");
+      if (fillerSec && fillerSec.parentNode) {
+        fillerSec.parentNode.insertBefore(card, fillerSec.nextSibling);
+      } else {
+        containerRoot.appendChild(card);
+      }
+    }
+
+    const metrics = [
+      { label: "Speaking Confidence Indicator", val: vocal.speaking_confidence_indicator || 0, color: "bg-primary", icon: "verified" },
+      { label: "Vocal Energy", val: vocal.vocal_energy_score || 0, color: "bg-emerald-500", icon: "graphic_eq" },
+      { label: "Speech Variation", val: vocal.speech_variation_score || 0, color: "bg-indigo-500", icon: "waves" },
+      { label: "Speaking Consistency", val: vocal.speaking_consistency_score || 0, color: "bg-sky-500", icon: "equalizer" },
+    ];
+
+    const metricCards = metrics.map(m => `
+      <div class="p-4 rounded-xl bg-slate-50 border border-border space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-text flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-primary">${m.icon}</span>
+            <span>${m.label}</span>
+          </span>
+          <span class="font-extrabold text-primary">${Math.round(m.val)}/100</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+          <div class="${m.color} h-full rounded-full transition-all duration-300" style="width: ${Math.min(100, Math.max(0, Math.round(m.val)))}%;"></div>
+        </div>
+      </div>
+    `).join("");
+
+    const tones = vocal.estimated_tone_indicators || {};
+    const toneHtml = Object.entries(tones).map(([name, prob]) => {
+      const pct = Math.round(Number(prob || 0) * 100);
+      return `
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="font-semibold text-text capitalize">${name}</span>
+            <span class="text-muted font-medium">${pct}% est.</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div class="bg-blue-500 h-full rounded-full" style="width: ${pct}%;"></div>
+          </div>
+        </div>
+      `;
+    }).join("") || `<span class="text-xs text-muted">Not enough audio data for tone estimates.</span>`;
+
+    const tipsHtml = (vocal.feedback || []).map(tip =>
+      `<li class="flex items-start gap-2"><span class="material-symbols-outlined text-[15px] text-primary mt-0.5 shrink-0">hearing</span><span>${tip}</span></li>`
+    ).join("");
+
+    card.innerHTML = `
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+            <span class="material-symbols-outlined text-[20px]">graphic_eq</span>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-text">Vocal Characteristics &amp; Tone Indicators</h2>
+            <p class="text-xs text-muted">${vocal.summary || "Opt-in acoustic coaching estimate."}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Opt-In Consent Active</span>
+          <button type="button" id="delete-vocal-data-btn" class="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 flex items-center gap-1 transition-all" title="Delete vocal analysis data for privacy">
+            <span class="material-symbols-outlined text-[15px]">delete</span>
+            <span>Delete Data</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2">
+        <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0 mt-0.5">info</span>
+        <span><strong>AI Estimate Notice:</strong> ${vocal.disclaimer || "These indicators are uncertain AI estimates for self-coaching only, not factual judgments of your emotions, and are never used as standalone hiring decisions."}</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        ${metricCards}
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-6 space-y-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted">Estimated Vocal Tone Distribution (Uncertainty: ${vocal.uncertainty_level || "moderate"})</h3>
+          <div class="space-y-2.5 bg-slate-50 border border-border rounded-xl p-4">${toneHtml}</div>
+        </div>
+        <div class="lg:col-span-6 space-y-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-muted">Vocal Delivery Feedback</h3>
+          <ul class="space-y-2 text-xs text-text leading-relaxed bg-blue-50/50 border border-blue-100 rounded-xl p-4">${tipsHtml}</ul>
+        </div>
+      </div>
+    `;
+
+    const delBtn = document.getElementById("delete-vocal-data-btn");
+    if (delBtn && activeSessionId && token) {
+      delBtn.onclick = async () => {
+        if (!confirm("Permanently delete your vocal characteristics data for this interview session?")) return;
+        const r = await fetch(`/api/v1/interviews/sessions/${activeSessionId}/vocal-analysis`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+        if (r.ok) {
+          card.remove();
+        }
+      };
+    }
   }
 });
 </script>
@@ -3964,6 +5388,265 @@ def serve_live_interview():
 @router.get("/candidate-assessment-report", response_class=HTMLResponse, summary="Assessment Report")
 def serve_assessment_report():
     return HTMLResponse(load_stitch_page("smarthire_ai_candidate_assessment_report", extra_script=DASHBOARD_SCRIPT + ASSESSMENT_REPORT_SCRIPT))
+
+
+CANDIDATE_ANALYTICS_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  let charts = { score: null, category: null, skill: null, filler: null };
+  let activeRange = "all";
+
+  function destroyChart(key) {
+    if (charts[key]) {
+      charts[key].destroy();
+      charts[key] = null;
+    }
+  }
+
+  function setEmptyState(id, isEmpty) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("hidden", !isEmpty);
+  }
+
+  function renderDashboard(data) {
+    const sum = data.summary || {};
+    const comm = data.communication || {};
+    const fw = data.filler_stats || {};
+    const cats = data.category_averages || {};
+
+    document.getElementById("kpi-completed").textContent = sum.total_completed ?? 0;
+    document.getElementById("kpi-total-sessions").textContent = `of ${sum.total_sessions ?? 0} total (${sum.completion_rate ?? 0}%)`;
+    document.getElementById("bar-completion-rate").style.width = `${Math.min(100, Math.round(sum.completion_rate || 0))}%`;
+
+    document.getElementById("kpi-avg-score").textContent = (sum.total_completed > 0) ? Number(sum.average_score).toFixed(1) : "—";
+    const trendEl = document.getElementById("kpi-score-trend");
+    if (sum.total_completed >= 2) {
+      const delta = Number(sum.score_improvement || 0);
+      trendEl.textContent = `${delta >= 0 ? "+" : ""}${delta.toFixed(1)} pts trend • Best: ${sum.best_score}`;
+      trendEl.className = `text-[11px] font-semibold block ${delta >= 0 ? "text-emerald-700" : "text-amber-700"}`;
+    } else if (sum.total_completed === 1) {
+      trendEl.textContent = `Best score: ${sum.best_score}/100`;
+      trendEl.className = "text-[11px] font-semibold block text-primary";
+    } else {
+      trendEl.textContent = "Complete an interview to track trend";
+      trendEl.className = "text-[11px] font-semibold block text-muted";
+    }
+
+    document.getElementById("kpi-avg-wpm").textContent = (comm.average_wpm > 0) ? Math.round(comm.average_wpm) : "—";
+    document.getElementById("kpi-avg-clarity").textContent = (comm.average_clarity > 0)
+      ? `Clarity: ${Number(comm.average_clarity).toFixed(1)}% • Target: 115–160 WPM`
+      : "Target: 115–160 WPM";
+
+    document.getElementById("kpi-total-fillers").textContent = fw.total_filler_words ?? 0;
+    document.getElementById("kpi-filler-pct").textContent = `(${Number(fw.average_filler_percentage || 0).toFixed(2)}% rate)`;
+    const topWords = fw.top_filler_words || [];
+    document.getElementById("kpi-top-filler").textContent = topWords.length > 0
+      ? `Top filler: "${topWords[0].word}" (${topWords[0].count}x)`
+      : "Top filler: None";
+
+    // 1. Score Trend Line Chart
+    destroyChart("score");
+    const sTrend = data.score_trend || [];
+    setEmptyState("scoreTrendEmpty", sTrend.length === 0);
+    if (sTrend.length > 0 && typeof Chart !== "undefined") {
+      charts.score = new Chart(document.getElementById("scoreTrendChart"), {
+        type: "line",
+        data: {
+          labels: sTrend.map((p, i) => p.date || `S${i + 1}`),
+          datasets: [
+            {
+              label: "Overall Score",
+              data: sTrend.map(p => p.overall_score),
+              borderColor: "#2563EB",
+              backgroundColor: "rgba(37, 99, 235, 0.1)",
+              fill: true,
+              tension: 0.35,
+              pointRadius: 4,
+            },
+            {
+              label: "Clarity Score",
+              data: sTrend.map(p => p.clarity_score),
+              borderColor: "#10B981",
+              backgroundColor: "transparent",
+              borderDash: [4, 4],
+              tension: 0.35,
+              pointRadius: 3,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 100 } },
+        },
+      });
+    }
+
+    // 2. Category Bar Chart
+    destroyChart("category");
+    const catLabels = ["Relevance", "Skill Match", "Completeness", "Clarity", "Speech Pace", "Filler Control"];
+    const catVals = [
+      cats.answer_relevance || 0,
+      cats.keyword_skill_match || 0,
+      cats.answer_completeness || 0,
+      cats.communication_clarity || 0,
+      cats.speech_pace || 0,
+      cats.filler_word_control || 0,
+    ];
+    const hasCats = catVals.some(v => v > 0);
+    setEmptyState("categoryBarEmpty", !hasCats);
+    if (hasCats && typeof Chart !== "undefined") {
+      charts.category = new Chart(document.getElementById("categoryBarChart"), {
+        type: "bar",
+        data: {
+          labels: catLabels,
+          datasets: [{
+            label: "Average Score",
+            data: catVals,
+            backgroundColor: ["#2563EB", "#4F46E5", "#0EA5E9", "#10B981", "#6366F1", "#14B8A6"],
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, max: 100 } },
+        },
+      });
+    }
+
+    // 3. Skill Improvement Over Time
+    destroyChart("skill");
+    const skTrend = data.skill_trend || [];
+    setEmptyState("skillTrendEmpty", skTrend.length === 0);
+    if (skTrend.length > 0 && typeof Chart !== "undefined") {
+      charts.skill = new Chart(document.getElementById("skillTrendChart"), {
+        type: "line",
+        data: {
+          labels: skTrend.map((p, i) => p.date || `S${i + 1}`),
+          datasets: [
+            { label: "Relevance", data: skTrend.map(p => p.answer_relevance), borderColor: "#2563EB", tension: 0.3 },
+            { label: "Skill Match", data: skTrend.map(p => p.keyword_skill_match), borderColor: "#7C3AED", tension: 0.3 },
+            { label: "Completeness", data: skTrend.map(p => p.answer_completeness), borderColor: "#10B981", tension: 0.3 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 100 } },
+        },
+      });
+    }
+
+    // 4. Filler Words Bar Chart
+    destroyChart("filler");
+    setEmptyState("fillerBarEmpty", topWords.length === 0);
+    if (topWords.length > 0 && typeof Chart !== "undefined") {
+      charts.filler = new Chart(document.getElementById("fillerBarChart"), {
+        type: "bar",
+        data: {
+          labels: topWords.map(w => w.word),
+          datasets: [{
+            label: "Occurrences",
+            data: topWords.map(w => w.count),
+            backgroundColor: "#F59E0B",
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        },
+      });
+    }
+
+    // 5. Previous Interviews Table
+    const tbody = document.getElementById("analytics-sessions-tbody");
+    const sessions = data.sessions || [];
+    if (sessions.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-muted">No interview sessions found in the selected date range. <a href="/live-mock-interview" class="text-primary font-semibold hover:underline">Start a mock interview</a>.</td></tr>`;
+    } else {
+      tbody.innerHTML = sessions.map(s => {
+        const badge = s.status === "completed"
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : (s.status === "in_progress" ? "bg-blue-50 text-primary border-blue-200" : "bg-slate-100 text-slate-600 border-slate-200");
+        return `
+          <tr class="border-b border-border hover:bg-slate-50/80 transition-colors">
+            <td class="py-3 px-4 font-medium text-muted">${s.date || "—"}</td>
+            <td class="py-3 px-4 font-semibold text-text">${s.role_title}</td>
+            <td class="py-3 px-4 text-muted">${s.difficulty}</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border capitalize ${badge}">${(s.status || "").replace("_", " ")}</span></td>
+            <td class="py-3 px-4 font-bold text-primary">${s.status === "completed" ? Number(s.overall_score).toFixed(1) + "/100" : "—"}</td>
+            <td class="py-3 px-4 text-muted">${s.cadence_wpm > 0 ? Math.round(s.cadence_wpm) + " WPM" : "—"}</td>
+            <td class="py-3 px-4 text-muted">${s.filler_words_count ?? 0}</td>
+            <td class="py-3 px-4 text-right">
+              <a href="/candidate-assessment-report?session_id=${s.session_id}" class="text-primary font-semibold hover:underline">View Report</a>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+  }
+
+  async function loadAnalytics(queryStr = "") {
+    if (!token) {
+      document.getElementById("analytics-auth-notice").classList.remove("hidden");
+      document.getElementById("analytics-sessions-tbody").innerHTML = `<tr><td colspan="8" class="py-8 text-center text-muted">Please log in to view your real interview analytics.</td></tr>`;
+      return;
+    }
+    try {
+      const resp = await fetch(`/api/v1/interviews/analytics/candidate${queryStr}`, {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      document.getElementById("analytics-subtitle").textContent =
+        `Showing real interview performance for ${data.candidate_name}` +
+        (data.filter_start_date ? ` from ${data.filter_start_date}` : "") +
+        (data.filter_end_date ? ` to ${data.filter_end_date}` : " (all time)");
+      renderDashboard(data);
+    } catch (err) {
+      document.getElementById("analytics-sessions-tbody").innerHTML =
+        `<tr><td colspan="8" class="py-8 text-center text-red-600 font-semibold">Failed to load analytics (${err.message}).</td></tr>`;
+    }
+  }
+
+  document.querySelectorAll(".range-btn").forEach(btn => {
+    btn.onclick = () => {
+      activeRange = btn.dataset.range;
+      document.querySelectorAll(".range-btn").forEach(b => {
+        b.className = "range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all";
+      });
+      btn.className = "range-btn px-3 py-1.5 rounded-lg border border-primary bg-blue-50 text-xs font-bold text-primary transition-all";
+      document.getElementById("filter-start-date").value = "";
+      document.getElementById("filter-end-date").value = "";
+      loadAnalytics(activeRange === "all" ? "" : `?range_days=${activeRange}`);
+    };
+  });
+
+  document.getElementById("apply-date-filter-btn").onclick = () => {
+    const start = document.getElementById("filter-start-date").value;
+    const end = document.getElementById("filter-end-date").value;
+    const params = new URLSearchParams();
+    if (start) params.set("start_date", start);
+    if (end) params.set("end_date", end);
+    const qs = params.toString();
+    loadAnalytics(qs ? `?${qs}` : "");
+  };
+
+  loadAnalytics();
+});
+</script>
+"""
+
+
+@router.get("/analytics", response_class=HTMLResponse, summary="Candidate Analytics Dashboard")
+def serve_candidate_analytics():
+    return HTMLResponse(load_stitch_page("smarthire_ai_candidate_analytics", extra_script=DASHBOARD_SCRIPT + CANDIDATE_ANALYTICS_SCRIPT))
 
 
 @router.get("/recruiter-candidate-management", response_class=HTMLResponse, summary="Recruiter Candidate Management")
