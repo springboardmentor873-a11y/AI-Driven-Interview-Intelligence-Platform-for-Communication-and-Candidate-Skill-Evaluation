@@ -31,6 +31,7 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from app.auth.service import clear_google_cert_cache  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.db.session import create_engine, create_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -55,8 +56,10 @@ def _migrated_schema(alembic_cfg):
 @pytest.fixture(autouse=True)
 async def _fresh_settings():
     get_settings.cache_clear()
+    clear_google_cert_cache()
     yield
     get_settings.cache_clear()
+    clear_google_cert_cache()
 
 
 @pytest.fixture

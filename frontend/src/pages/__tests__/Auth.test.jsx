@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import Auth from "../Auth";
 import { authApi } from "../../lib/api";
@@ -220,5 +220,58 @@ describe("Auth — Registration Modes, Error Clearing & Compact Demo Guardrails"
     expect(
       screen.queryByText("Password must be at least 10 characters long.")
     ).not.toBeInTheDocument();
+  });
+
+  it("initializes Google Identity Services from runtime config and surfaces Google-specific error messages", async () => {
+    let capturedCallback = null;
+    const mockInit = vi.fn(({ callback }) => {
+      capturedCallback = callback;
+    });
+    const mockRender = vi.fn();
+    window.google = {
+      accounts: {
+        id: {
+          initialize: mockInit,
+          renderButton: mockRender,
+        },
+      },
+    };
+
+    authApi.getPublicConfig.mockResolvedValue({
+      data: {
+        app_name: "SmartHire AI",
+        google_auth_enabled: true,
+        google_client_id: "7968-runtime.apps.googleusercontent.com",
+        demo_mode: true,
+        registration_mode: "open",
+        registration_restricted: false,
+        invite_code_required: false,
+        registration_open: true,
+      },
+    });
+    mockLoginWithGoogle.mockRejectedValueOnce(
+      new Error("Google Sign-In could not be verified. Please try again or use your email and password.")
+    );
+
+    render(
+      <MemoryRouter>
+        <Auth mode="login" />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(mockInit).toHaveBeenCalledWith(
+        expect.objectContaining({ client_id: "7968-runtime.apps.googleusercontent.com" })
+      );
+      expect(mockRender).toHaveBeenCalled();
+    });
+
+    await act(async () => {
+      await capturedCallback({ credential: "fake-google-id-token" });
+    });
+
+    await screen.findByText(/Google Sign-In could not be verified/i);
+    expect(mockLoginWithGoogle).toHaveBeenCalledWith("fake-google-id-token", "");
+    delete window.google;
   });
 });

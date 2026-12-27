@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     # --- Google OAuth ---
     google_client_id: str = ""
+    google_certs_url: str = "https://www.googleapis.com/oauth2/v3/certs"
+    google_auth_timeout_seconds: float = Field(10.0, ge=2.0, le=30.0)
 
     # --- Google Gemini AI ---
     gemini_api_key: SecretStr = SecretStr("")
@@ -108,6 +110,16 @@ class Settings(BaseSettings):
         secret = value.get_secret_value()
         if len(secret) < 32 or "REPLACE_WITH" in secret:
             raise ValueError("JWT_SECRET_KEY must be a random value of at least 32 characters")
+        return value
+
+    @field_validator("google_client_id", mode="before")
+    @classmethod
+    def _normalize_google_client_id(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {"'", '"'}:
+                cleaned = cleaned[1:-1].strip()
+            return cleaned
         return value
 
     @field_validator("email_provider", mode="before")

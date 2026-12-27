@@ -32,6 +32,32 @@ class InvalidCredentialsError(AppException):
     default_message = "Invalid email or password."
 
 
+class GoogleAuthFailedError(AppException):
+    status_code = 401
+    code = "google_auth_failed"
+    default_message = (
+        "Google Sign-In could not be verified. Please try again or use your email and password."
+    )
+
+
+class GoogleAuthUnavailableError(AppException):
+    status_code = 503
+    code = "google_auth_unavailable"
+    default_message = (
+        "Google Sign-In is temporarily unavailable. "
+        "Please try again shortly or sign in with your email and password."
+    )
+
+
+class AccountConflictError(AppException):
+    status_code = 409
+    code = "account_conflict"
+    default_message = (
+        "An account with this email already exists. "
+        "Please sign in with your email and password."
+    )
+
+
 class UserAlreadyExistsError(AppException):
     status_code = 409
     code = "user_already_exists"

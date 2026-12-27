@@ -15,7 +15,12 @@ from app.candidate import storage_service
 from app.candidate.storage_service import StorageError, SupabaseResumeStorage
 from app.core.config import Settings
 from app.db.session import prepare_asyncpg_engine_config
-from tests.auth.helpers import bearer, user_with_token
+from tests.auth.helpers import (
+    bearer,
+    mock_google_jwks_client,
+    sign_google_id_token,
+    user_with_token,
+)
 
 
 def _sample_pdf(text: str) -> bytes:
@@ -362,6 +367,8 @@ async def test_spa_static_routing_and_api_404_isolation(tmp_path):
 
             api_miss = await c.get("/api/v1/nonexistent-endpoint")
             assert api_miss.status_code == 404
+            assert root_res.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
+            assert deep_res.headers.get("cross-origin-opener-policy") == "same-origin-allow-popups"
     finally:
         if prev is None:
             os.environ.pop("STATIC_DIST_DIR", None)
@@ -394,40 +401,21 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         )
         assert local_reg.status_code == 201
 
-        # Also create an existing Google user before production DEMO_MODE is active
+        # Create an existing Google user (already linked by sub) before production DEMO_MODE
         existing_google = await register_user(
             session,
             email="existing.google@example.com",
             password="StrongPassword123!",
             full_name="Existing Google",
         )
+        existing_google.google_id = "google-sub-existing-1"
+        existing_google.auth_provider = "google+local"
+        await session.commit()
         assert existing_google.email == "existing.google@example.com"
 
-        def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str):
-            class MockResp:
-                status_code = 200
-
-                def json(self):
-                    return {
-                        "iss": "https://accounts.google.com",
-                        "sub": sub,
-                        "aud": get_settings().google_client_id,
-                        "email": email,
-                        "email_verified": "true",
-                        "name": name,
-                    }
-
-            class MockClient:
-                async def __aenter__(self):
-                    return self
-
-                async def __aexit__(self, *args):
-                    pass
-
-                async def get(self, url, params=None):
-                    return MockResp()
-
-            monkeypatch_obj.setattr("httpx.AsyncClient", lambda **kwargs: MockClient())
+        def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str) -> str:
+            mock_google_jwks_client(monkeypatch_obj)
+            return sign_google_id_token(email=email, sub=sub, name=name)
 
         # 2. Production DEMO_MODE without DEMO_INVITE_CODE keeps registration closed
         monkeypatch.setenv("ENVIRONMENT", "production")
@@ -454,7 +442,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         )
         assert closed_reg.status_code == 403
 
-        _mock_google(
+        g_tok_closed = _mock_google(
             monkeypatch,
             email="new.google@example.com",
             sub="google-sub-closed-1",
@@ -462,7 +450,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         )
         closed_google = await client.post(
             "/api/v1/auth/google",
-            json={"credential": "mock-google-credential-1234567890", "invite_code": "ANY"},
+            json={"credential": g_tok_closed, "invite_code": "ANY"},
         )
         assert closed_google.status_code == 403
 
@@ -473,7 +461,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         )
         assert ok_existing_login.status_code == 200
 
-        _mock_google(
+        g_tok_existing = _mock_google(
             monkeypatch,
             email="existing.google@example.com",
             sub="google-sub-existing-1",
@@ -481,7 +469,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         )
         ok_existing_google = await client.post(
             "/api/v1/auth/google",
-            json={"credential": "mock-google-credential-1234567890"},
+            json={"credential": g_tok_existing},
         )
         assert ok_existing_google.status_code == 200
 
@@ -522,7 +510,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         assert good_reg.status_code == 201
 
         # First-time Google signup fails without valid invite code, succeeds with valid code
-        _mock_google(
+        g_tok_first = _mock_google(
             monkeypatch,
             email="first.google@example.com",
             sub="google-sub-first-1",
@@ -530,7 +518,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         )
         bad_google = await client.post(
             "/api/v1/auth/google",
-            json={"credential": "mock-google-credential-1234567890"},
+            json={"credential": g_tok_first},
         )
         assert bad_google.status_code == 403
         assert secret_code not in bad_google.text
@@ -538,7 +526,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         good_google = await client.post(
             "/api/v1/auth/google",
             json={
-                "credential": "mock-google-credential-1234567890",
+                "credential": g_tok_first,
                 "invite_code": secret_code,
             },
         )
@@ -547,7 +535,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         # Returning Google login succeeds without invite code
         returning_google = await client.post(
             "/api/v1/auth/google",
-            json={"credential": "mock-google-credential-1234567890"},
+            json={"credential": g_tok_first},
         )
         assert returning_google.status_code == 200
 
@@ -565,40 +553,27 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
     from app.auth.service import register_user
     from app.core.config import get_settings
 
-    def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str):
-        class MockResp:
-            status_code = 200
-
-            def json(self):
-                return {
-                    "iss": "https://accounts.google.com",
-                    "sub": sub,
-                    "aud": get_settings().google_client_id,
-                    "email": email,
-                    "email_verified": "true",
-                    "name": name,
-                }
-
-        class MockClient:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *args):
-                return None
-
-            async def get(self, url, params=None):
-                return MockResp()
-
-        monkeypatch_obj.setattr("httpx.AsyncClient", lambda **kwargs: MockClient())
+    def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str) -> str:
+        mock_google_jwks_client(monkeypatch_obj)
+        return sign_google_id_token(email=email, sub=sub, name=name)
 
     try:
-        # Seed returning account
+        # Seed returning password account and returning Google account
         await register_user(
             session,
             email="returning@example.com",
             password="StrongPassword123!",
             full_name="Returning User",
         )
+        ret_google = await register_user(
+            session,
+            email="returning.google@example.com",
+            password="StrongPassword123!",
+            full_name="Returning Google",
+        )
+        ret_google.google_id = "sub-returning-google"
+        ret_google.auth_provider = "google+local"
+        await session.commit()
 
         # 1. REGISTRATION_MODE=open in production DEMO_MODE=true needs NO invite code
         monkeypatch.setenv("ENVIRONMENT", "production")
@@ -627,7 +602,7 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
         )
         assert r_open.status_code == 201
 
-        _mock_google(
+        g_tok_open = _mock_google(
             monkeypatch,
             email="open.google@example.com",
             sub="sub-open-google",
@@ -635,7 +610,7 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
         )
         g_open = await client.post(
             "/api/v1/auth/google",
-            json={"credential": "mock-google-open-credential-123456"},
+            json={"credential": g_tok_open},
         )
         assert g_open.status_code == 200
         assert g_open.json()["user"]["roles"] == ["candidate"]
@@ -693,7 +668,7 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
             )
         ).status_code == 201
 
-        _mock_google(
+        g_tok_inv = _mock_google(
             monkeypatch,
             email="inv.google@example.com",
             sub="sub-inv-google",
@@ -702,13 +677,13 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
         assert (
             await client.post(
                 "/api/v1/auth/google",
-                json={"credential": "mock-google-inv-credential-123456"},
+                json={"credential": g_tok_inv},
             )
         ).status_code == 403
         assert (
             await client.post(
                 "/api/v1/auth/google",
-                json={"credential": "mock-google-inv-credential-123456", "invite_code": "INV-2026"},
+                json={"credential": g_tok_inv, "invite_code": "INV-2026"},
             )
         ).status_code == 200
 
@@ -731,7 +706,7 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
             )
         ).status_code == 403
 
-        _mock_google(
+        g_tok_cls = _mock_google(
             monkeypatch,
             email="closed.new.google@example.com",
             sub="sub-closed-new",
@@ -740,7 +715,7 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
         assert (
             await client.post(
                 "/api/v1/auth/google",
-                json={"credential": "mock-google-closed-123456", "invite_code": "INV-2026"},
+                json={"credential": g_tok_cls, "invite_code": "INV-2026"},
             )
         ).status_code == 403
 
@@ -759,18 +734,31 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
         assert bad_login.status_code == 401
         assert bad_login.json()["error"]["message"] == "Invalid email or password."
 
-        _mock_google(
+        g_tok_ret = _mock_google(
+            monkeypatch,
+            email="returning.google@example.com",
+            sub="sub-returning-google",
+            name="Returning Google",
+        )
+        assert (
+            await client.post(
+                "/api/v1/auth/google",
+                json={"credential": g_tok_ret},
+            )
+        ).status_code == 200
+        # Password-only returning account cannot be auto-linked via Google email match
+        g_tok_no_autolink = _mock_google(
             monkeypatch,
             email="returning@example.com",
-            sub="sub-returning-google",
+            sub="sub-unlinked-attempt",
             name="Returning User",
         )
         assert (
             await client.post(
                 "/api/v1/auth/google",
-                json={"credential": "mock-google-ret-123456"},
+                json={"credential": g_tok_no_autolink},
             )
-        ).status_code == 200
+        ).status_code == 409
 
         # 4. Verify registration rate limiting returns 429 when limit exceeded
         monkeypatch.setenv("REGISTRATION_MODE", "open")

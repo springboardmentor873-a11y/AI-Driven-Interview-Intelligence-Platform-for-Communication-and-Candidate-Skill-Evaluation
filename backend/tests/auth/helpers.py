@@ -1,10 +1,13 @@
+import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import delete, select, update
 
 from app.auth.models import RefreshSession
+from app.auth.service import clear_google_cert_cache
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.users.models import Role, User, user_roles
@@ -220,3 +223,87 @@ async def take_role(session, user_id, role: str) -> None:
 async def set_status_sql(session, user_id, status: str) -> None:
     await session.execute(update(User).where(User.id == user_id).values(status=status))
     await session.commit()
+
+
+_TEST_RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_TEST_GOOGLE_KID = "test-google-kid-1"
+
+
+def make_google_jwks(kid: str = _TEST_GOOGLE_KID) -> dict:
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(_TEST_RSA_KEY.public_key()))
+    jwk["kid"] = kid
+    jwk["use"] = "sig"
+    jwk["alg"] = "RS256"
+    return {"keys": [jwk]}
+
+
+def sign_google_id_token(
+    *,
+    email: str = "candidate@example.com",
+    sub: str = "google-sub-123456",
+    aud: str | None = None,
+    iss: str = "https://accounts.google.com",
+    email_verified: object = True,
+    name: str | None = "Jane Candidate",
+    picture: str | None = "https://example.com/avatar.jpg",
+    expires_delta: timedelta = timedelta(minutes=10),
+    kid: str = _TEST_GOOGLE_KID,
+    drop: tuple[str, ...] = (),
+    private_key=None,
+) -> str:
+    now_dt = now()
+    claims: dict = {
+        "iss": iss,
+        "sub": sub,
+        "aud": aud if aud is not None else (get_settings().google_client_id or "test_client_id"),
+        "email": email,
+        "email_verified": email_verified,
+        "iat": int((now_dt - timedelta(minutes=1)).timestamp()),
+        "exp": int((now_dt + expires_delta).timestamp()),
+    }
+    if name is not None:
+        claims["name"] = name
+    if picture is not None:
+        claims["picture"] = picture
+    for key in drop:
+        claims.pop(key, None)
+    return jwt.encode(
+        claims,
+        private_key or _TEST_RSA_KEY,
+        algorithm="RS256",
+        headers={"kid": kid},
+    )
+
+
+def mock_google_jwks_client(
+    monkeypatch_obj,
+    *,
+    jwks: dict | None = None,
+    counter: dict | None = None,
+):
+    clear_google_cert_cache()
+    payload = jwks or make_google_jwks()
+
+    class MockResponse:
+        status_code = 200
+        headers = {"cache-control": "public, max-age=600"}
+
+        def json(self):
+            return payload
+
+    class MockClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url, params=None):
+            if counter is not None:
+                counter["calls"] = counter.get("calls", 0) + 1
+            return MockResponse()
+
+    monkeypatch_obj.setattr("app.auth.service.httpx.AsyncClient", MockClient)

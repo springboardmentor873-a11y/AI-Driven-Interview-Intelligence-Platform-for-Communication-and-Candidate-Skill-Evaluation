@@ -71,8 +71,14 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
   const [publicConfig, setPublicConfig] = useState(null);
   const googleTargetRef = useRef(null);
   const inviteCodeRef = useRef("");
-  const googleClientId =
-    import.meta.env.VITE_GOOGLE_CLIENT_ID || publicConfig?.google_client_id || "";
+  const isRegisterRef = useRef(isRegister);
+  const isRecruiterWorkspaceRef = useRef(isRecruiterWorkspace);
+  isRegisterRef.current = isRegister;
+  isRecruiterWorkspaceRef.current = isRecruiterWorkspace;
+
+  const googleClientId = (
+    (publicConfig ? publicConfig.google_client_id : import.meta.env.VITE_GOOGLE_CLIENT_ID) || ""
+  ).trim();
   const isDemoMode = Boolean(publicConfig?.demo_mode);
   const registrationMode =
     publicConfig?.registration_mode ||
@@ -112,7 +118,7 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
     }
 
     // Candidate role
-    if (isRecruiterWorkspace && isRegister) {
+    if (isRecruiterWorkspaceRef.current && isRegisterRef.current) {
       navigate("/recruiter/pending-approval?new=1");
       return;
     }
@@ -120,17 +126,28 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
     navigate("/app");
   };
 
-  // Google Identity Services button mount
+  // Google Identity Services button mount (waits safely for async gsi/client script load)
   useEffect(() => {
-    if (!googleClientId || typeof window === "undefined" || !window.google?.accounts?.id) {
+    if (!googleClientId || typeof window === "undefined" || (isRegister && registrationClosed)) {
       return;
     }
 
-    try {
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response) => {
-          if (response?.credential) {
+    let cancelled = false;
+    let pollTimer = null;
+
+    const renderGoogleButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleTargetRef.current) {
+        return false;
+      }
+
+      try {
+        window.google.accounts.id.initialize({
+          client_id: googleClientId,
+          callback: async (response) => {
+            if (!response?.credential) {
+              setError("Google Sign-In did not return a valid credential. Please try again.");
+              return;
+            }
             setSubmitting(true);
             setError("");
             try {
@@ -140,15 +157,16 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
               );
               handlePostAuth(profile);
             } catch (err) {
-              setError(err.message || "Google authentication failed.");
+              setError(
+                err.message ||
+                  "Google Sign-In could not be completed. Please try again or use your email and password."
+              );
             } finally {
               setSubmitting(false);
             }
-          }
-        },
-      });
+          },
+        });
 
-      if (googleTargetRef.current) {
         googleTargetRef.current.innerHTML = "";
         const targetWidth = Math.min(
           320,
@@ -162,11 +180,31 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
           shape: "rectangular",
           logo_alignment: "left",
         });
+        return true;
+      } catch (err) {
+        console.warn("Google Identity Services setup:", err);
+        return true;
       }
-    } catch (err) {
-      console.warn("Google Identity Services setup:", err);
+    };
+
+    if (!renderGoogleButton()) {
+      let attempts = 0;
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        if (renderGoogleButton() || attempts >= 60) {
+          window.clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }, 150);
     }
-  }, [googleClientId, isRegister, isRecruiterWorkspace]);
+
+    return () => {
+      cancelled = true;
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+      }
+    };
+  }, [googleClientId, isRegister, isRecruiterWorkspace, registrationClosed]);
 
   if (user) {
     return <Navigate to={defaultDashboardPath} replace />;

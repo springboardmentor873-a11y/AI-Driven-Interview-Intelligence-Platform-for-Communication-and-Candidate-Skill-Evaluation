@@ -11,6 +11,7 @@ from app.auth.schemas import (
     AccessTokenResponse,
     ForgotPasswordRequest,
     GoogleAuthRequest,
+    GoogleLinkRequest,
     LoginRequest,
     LoginResponse,
     MessageResponse,
@@ -97,6 +98,25 @@ async def login_with_google(
         expires_in=result.expires_in,
         user=UserRead.from_user(result.user),
     )
+
+
+@router.post(
+    "/google/link",
+    response_model=UserRead,
+    dependencies=[Depends(rate_limit("password"))],
+    summary="Explicitly link a Google identity after verifying existing account ownership",
+)
+async def link_google(
+    body: GoogleLinkRequest, ctx: Auth, db: DB, settings: AppSettings
+) -> UserRead:
+    user = await service.link_google_account(
+        db,
+        settings,
+        ctx,
+        credential=body.credential,
+        current_password=body.current_password,
+    )
+    return UserRead.from_user(user)
 
 
 @router.post(

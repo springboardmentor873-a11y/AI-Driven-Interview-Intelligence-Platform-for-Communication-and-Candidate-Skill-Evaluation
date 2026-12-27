@@ -81,6 +81,7 @@ api.interceptors.response.use(
       }
     }
 
+    const isGoogleAuthRequest = originalRequest?.url?.includes("/auth/google");
     const isTimeout =
       error?.code === "ECONNABORTED" ||
       (typeof error?.message === "string" && error.message.toLowerCase().includes("timeout"));
@@ -92,14 +93,18 @@ api.interceptors.response.use(
       (error?.response?.status === 404
         ? "The requested information could not be found."
         : error?.response?.status === 401
-          ? "Invalid email or password."
-          : error?.response?.status === 403
-            ? "You do not have permission to access this resource."
-            : isTimeout
-              ? "The request timed out while waiting for assessment processing. Your saved progress is safe—please retry or check Interview History."
-              : !error?.response
-                ? "Unable to connect to the service. Please check your network connection and try again."
-                : error.message || "Request failed. Please try again.");
+          ? isGoogleAuthRequest
+            ? "Google Sign-In could not be verified. Please try again or use your email and password."
+            : "Invalid email or password."
+          : error?.response?.status === 503 && isGoogleAuthRequest
+            ? "Google Sign-In is temporarily unavailable. Please try again shortly or sign in with your email and password."
+            : error?.response?.status === 403
+              ? "You do not have permission to access this resource."
+              : isTimeout
+                ? "The request timed out while waiting for assessment processing. Your saved progress is safe—please retry or check Interview History."
+                : !error?.response
+                  ? "Unable to connect to the service. Please check your network connection and try again."
+                  : error.message || "Request failed. Please try again.");
 
     return Promise.reject(
       new Error(typeof message === "string" ? message : "Request failed.")

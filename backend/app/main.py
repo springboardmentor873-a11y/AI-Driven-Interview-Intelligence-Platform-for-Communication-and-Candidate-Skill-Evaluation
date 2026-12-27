@@ -1,9 +1,10 @@
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -70,10 +71,25 @@ def _mount_frontend_spa(app: FastAPI, settings: Settings) -> None:
         return FileResponse(index_html)
 
 
+def _configure_app_logging(settings: Settings) -> None:
+    """Ensure sanitized app.* diagnostics appear in container logs without breaking pytest."""
+    if settings.environment == "test":
+        return
+    app_logger = logging.getLogger("app")
+    if not app_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s [%(name)s] %(message)s")
+        )
+        app_logger.addHandler(handler)
+    app_logger.setLevel(logging.INFO)
+
+
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
 
     settings = get_settings()
+    _configure_app_logging(settings)
 
     app = FastAPI(
         title=settings.app_name,
@@ -100,6 +116,18 @@ def create_app() -> FastAPI:
             allow_methods=["GET", "POST", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
         )
+
+    # Allow Google Identity Services popups/postMessage on served document pages
+    @app.middleware("http")
+    async def add_coop_header(request: Request, call_next):
+        response = await call_next(request)
+        if not request.url.path.startswith("/api/"):
+            content_type = response.headers.get("content-type", "")
+            if content_type.startswith("text/html") or not content_type:
+                response.headers.setdefault(
+                    "Cross-Origin-Opener-Policy", "same-origin-allow-popups"
+                )
+        return response
 
     # Register API routes before SPA fallback
     app.include_router(api_router, prefix="/api/v1")

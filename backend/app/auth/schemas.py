@@ -45,8 +45,8 @@ class LoginRequest(_Strict):
 
 class GoogleAuthRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    credential: str | None = Field(default=None, max_length=4096)
-    id_token: str | None = Field(default=None, max_length=4096)
+    credential: str | None = Field(default=None, max_length=8192)
+    id_token: str | None = Field(default=None, max_length=8192)
     invite_code: str | None = Field(default=None, max_length=128)
 
     @model_validator(mode="after")
@@ -56,6 +56,10 @@ class GoogleAuthRequest(BaseModel):
             raise ValueError("A valid Google credential or id_token is required.")
         self.credential = token
         return self
+
+
+class GoogleLinkRequest(GoogleAuthRequest):
+    current_password: str | None = Field(default=None, max_length=128)
 
 
 class PasswordChangeRequest(_Strict):
