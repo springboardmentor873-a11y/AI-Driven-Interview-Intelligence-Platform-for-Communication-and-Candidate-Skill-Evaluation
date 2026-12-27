@@ -141,7 +141,7 @@ SmartHire AI is configured for single-service, zero-cost academic hosting using 
   - Service name: `smarthire-ai` (`plan: free`, `branch: deva-harshini`, `runtime: docker`)
   - Dockerfile / context: `./Dockerfile` from repository root (`.`)
   - Health check: `/api/v1/health/ready`
-  - Security & Academic Controls: Same-origin `COOKIE_SECURE=true`, `COOKIE_SAMESITE=lax`, runtime public config (`GET /api/v1/config/public`) hiding Google Sign-In when `GOOGLE_CLIENT_ID` is unset, `DEMO_MODE=true`, server-side `DEMO_INVITE_CODE` gating for new email and first-time Google registrations (registration stays closed if unset), and optional `DEMO_ALLOWED_EMAILS` allowlist.
+  - Security & Academic Controls: Same-origin `COOKIE_SECURE=true`, `COOKIE_SAMESITE=lax`, runtime public config (`GET /api/v1/config/public`) hiding Google Sign-In when `GOOGLE_CLIENT_ID` is unset, `DEMO_MODE=true`, independent `REGISTRATION_MODE` (`open`, `invite_only`, `closed`, or unset/`auto` for backward compatibility — gating new email and first-time Google registrations with `DEMO_INVITE_CODE` only in `invite_only` mode), and optional `DEMO_ALLOWED_EMAILS` allowlist.
 - **Database Initialization & Admin Bootstrap (Run from Your Mac)**:
   Because Render Free has no interactive shell or pre-deploy command, initialize your fresh Supabase PostgreSQL database directly from `backend/` on your machine using your Supabase Session pooler connection string (port `5432`, `sslmode=require`):
   ```bash

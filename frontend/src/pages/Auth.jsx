@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Info,
   KeyRound,
   Lock,
   Mail,
@@ -66,16 +67,30 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
   const [forgotStatus, setForgotStatus] = useState("");
   const [forgotBusy, setForgotBusy] = useState(false);
 
-  // Public runtime config (hides Google auth when unconfigured; enforces demo guardrails)
+  // Public runtime config (hides Google auth when unconfigured; reflects REGISTRATION_MODE)
   const [publicConfig, setPublicConfig] = useState(null);
   const googleTargetRef = useRef(null);
   const inviteCodeRef = useRef("");
   const googleClientId =
     import.meta.env.VITE_GOOGLE_CLIENT_ID || publicConfig?.google_client_id || "";
   const isDemoMode = Boolean(publicConfig?.demo_mode);
-  const inviteCodeRequired = Boolean(publicConfig?.invite_code_required);
+  const registrationMode =
+    publicConfig?.registration_mode ||
+    (publicConfig?.invite_code_required
+      ? "invite_only"
+      : publicConfig?.registration_open === false
+        ? "closed"
+        : "open");
+  const inviteCodeRequired = registrationMode === "invite_only";
   const registrationOpen = publicConfig?.registration_open !== false;
-  const registrationClosed = inviteCodeRequired && !registrationOpen;
+  const registrationClosed =
+    registrationMode === "closed" || (inviteCodeRequired && !registrationOpen);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+    setForgotStatus("");
+  };
 
   useEffect(() => {
     authApi
@@ -160,28 +175,56 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (isRegister) {
+      if (registrationClosed) {
+        setError("New account registration is currently closed. Existing accounts can still sign in.");
+        return;
+      }
+      if (!name.trim()) {
+        setError("Please enter your full name.");
+        return;
+      }
+      if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setError("Please enter a valid email address.");
+        return;
+      }
+      if (password.length < 10) {
+        setError("Password must be at least 10 characters long.");
+        return;
+      }
+      if (inviteCodeRequired && !inviteCode.trim()) {
+        setError("Please enter a valid invitation code to create an account.");
+        return;
+      }
+    } else if (!trimmedEmail || !password) {
+      setError("Please enter your email and password.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       let profile;
       if (isRegister) {
-        if (registrationClosed) {
-          setError("New account registration is currently closed on this demonstration instance.");
-          return;
-        }
         profile = await register(
           name.trim(),
-          email.trim(),
+          trimmedEmail,
           password,
           isRecruiterWorkspace,
           inviteCodeRequired ? inviteCode.trim() : undefined
         );
       } else {
-        profile = await login(email.trim(), password);
+        profile = await login(trimmedEmail, password);
       }
       handlePostAuth(profile);
     } catch (err) {
-      setError(err.message || "Authentication failed. Please check your credentials.");
+      setError(
+        isRegister
+          ? err.message || "Registration failed. Please verify your details and try again."
+          : err.message || "Invalid email or password."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -238,7 +281,10 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
             <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
               <button
                 type="button"
-                onClick={() => setWorkspace("candidate")}
+                onClick={() => {
+                  setWorkspace("candidate");
+                  setError("");
+                }}
                 className={`py-2 px-3 text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-all ${!isRecruiterWorkspace
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -249,7 +295,10 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
               </button>
               <button
                 type="button"
-                onClick={() => setWorkspace("recruiter")}
+                onClick={() => {
+                  setWorkspace("recruiter");
+                  setError("");
+                }}
                 className={`py-2 px-3 text-xs font-semibold rounded-md flex items-center justify-center gap-1.5 transition-all ${isRecruiterWorkspace
                   ? "bg-white text-slate-900 shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
@@ -267,24 +316,31 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
           </div>
         )}
 
-        {/* Academic Demo Guardrail */}
-        {isDemoMode && (
-          <div className="mb-5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-            <strong className="block font-semibold mb-0.5">Academic Demonstration Instance</strong>
-            <span>
-              Only fictional, non-personal input data may be used. Do not submit real personal resumes, confidential information, or identifiable recordings.
-            </span>
-            {inviteCodeRequired && (
-              <span className="block mt-1 font-medium">
-                {registrationClosed
-                  ? "New account registration is currently closed. Existing accounts may still sign in."
-                  : "A valid invitation code is required to create a new account (including first-time Google sign-ups)."}
-              </span>
-            )}
+        {/* Compact Demo Notice & Registration Mode Status */}
+        {(isDemoMode || (isRegister && (registrationClosed || inviteCodeRequired))) && (
+          <div className="mb-4 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+            <Info size={14} className="text-slate-500 flex-shrink-0 mt-0.5" />
+            <div className="space-y-0.5 leading-snug">
+              {isDemoMode && (
+                <p>
+                  <span className="font-medium text-slate-800">Demo workspace:</span> Use fictional, non-personal data only.
+                </p>
+              )}
+              {isRegister && registrationClosed && (
+                <p className="text-slate-700 font-medium">
+                  New account registration is currently closed. Existing accounts can sign in normally.
+                </p>
+              )}
+              {isRegister && !registrationClosed && inviteCodeRequired && (
+                <p>
+                  Invitation code required for new email or first-time Google sign-ups.
+                </p>
+              )}
+            </div>
           </div>
         )}
 
-        {/* Invitation Code for First-Time Google or Email Signups */}
+        {/* Invitation Code for Invite-Only Registrations */}
         {isRegister && inviteCodeRequired && !registrationClosed && (
           <div className="mb-5">
             <label htmlFor="invite-code" className="field-label">
@@ -340,7 +396,7 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
         )}
 
         {/* Credentials Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {isRegister && (
             <div>
               <label className="field-label">Full Name</label>
@@ -437,10 +493,7 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
               Already have an account?{" "}
               <button
                 type="button"
-                onClick={() => {
-                  setMode("login");
-                  setError("");
-                }}
+                onClick={() => switchMode("login")}
                 className="font-semibold text-slate-900 hover:underline"
               >
                 Sign in
@@ -451,10 +504,7 @@ export default function Auth({ mode: initialMode, workspace: initialWorkspace })
               Don't have an account?{" "}
               <button
                 type="button"
-                onClick={() => {
-                  setMode("register");
-                  setError("");
-                }}
+                onClick={() => switchMode("register")}
                 className="font-semibold text-slate-900 hover:underline"
               >
                 Create one

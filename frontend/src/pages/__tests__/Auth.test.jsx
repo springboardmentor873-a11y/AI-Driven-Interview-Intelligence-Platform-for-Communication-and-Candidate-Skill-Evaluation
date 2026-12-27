@@ -25,18 +25,65 @@ vi.mock("../../lib/api", () => ({
   },
 }));
 
-describe("Auth — Production Demo Invite Code & Fictional Data Guardrails", () => {
+describe("Auth — Registration Modes, Error Clearing & Compact Demo Guardrails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("requires invitation code during registration and shows fictional-data notice when demo_mode is active", async () => {
+  it("allows open registration without invitation code even when demo_mode is active", async () => {
     authApi.getPublicConfig.mockResolvedValue({
       data: {
         app_name: "SmartHire AI",
         google_auth_enabled: false,
         google_client_id: null,
         demo_mode: true,
+        registration_mode: "open",
+        registration_restricted: false,
+        invite_code_required: false,
+        registration_open: true,
+      },
+    });
+    mockRegister.mockResolvedValue({ roles: ["candidate"] });
+
+    render(
+      <MemoryRouter>
+        <Auth mode="register" />
+      </MemoryRouter>
+    );
+
+    await screen.findByText(/Use fictional, non-personal data only/i);
+    expect(screen.queryByLabelText("Invitation Code")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("e.g. Jane Doe"), {
+      target: { value: "Open User" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("name@example.com"), {
+      target: { value: "openuser@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Minimum 10 characters"), {
+      target: { value: "OpenPassword123!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Create Account/i }));
+
+    await waitFor(() => {
+      expect(mockRegister).toHaveBeenCalledWith(
+        "Open User",
+        "openuser@example.com",
+        "OpenPassword123!",
+        false,
+        undefined
+      );
+    });
+  });
+
+  it("requires invitation code in invite_only mode", async () => {
+    authApi.getPublicConfig.mockResolvedValue({
+      data: {
+        app_name: "SmartHire AI",
+        google_auth_enabled: false,
+        google_client_id: null,
+        demo_mode: true,
+        registration_mode: "invite_only",
         registration_restricted: true,
         invite_code_required: true,
         registration_open: true,
@@ -50,7 +97,7 @@ describe("Auth — Production Demo Invite Code & Fictional Data Guardrails", () 
       </MemoryRouter>
     );
 
-    await screen.findByText(/Only fictional, non-personal input data may be used/i);
+    await screen.findByText(/Use fictional, non-personal data only/i);
     const inviteInput = screen.getByLabelText("Invitation Code");
     expect(inviteInput).toBeRequired();
 
@@ -78,15 +125,16 @@ describe("Auth — Production Demo Invite Code & Fictional Data Guardrails", () 
     });
   });
 
-  it("keeps registration closed when DEMO_INVITE_CODE is not configured while preserving login", async () => {
+  it("keeps registration closed in closed mode while preserving existing login", async () => {
     authApi.getPublicConfig.mockResolvedValue({
       data: {
         app_name: "SmartHire AI",
         google_auth_enabled: false,
         google_client_id: null,
         demo_mode: true,
+        registration_mode: "closed",
         registration_restricted: true,
-        invite_code_required: true,
+        invite_code_required: false,
         registration_open: false,
       },
     });
@@ -98,7 +146,7 @@ describe("Auth — Production Demo Invite Code & Fictional Data Guardrails", () 
       </MemoryRouter>
     );
 
-    await screen.findByText(/Only fictional, non-personal input data may be used/i);
+    await screen.findByText(/New account registration is currently closed/i);
     expect(screen.getByRole("button", { name: /Registration Closed/i })).toBeDisabled();
     expect(screen.queryByLabelText("Invitation Code")).not.toBeInTheDocument();
 
@@ -117,48 +165,60 @@ describe("Auth — Production Demo Invite Code & Fictional Data Guardrails", () 
     });
   });
 
-  it("preserves normal registration without invitation code in local development mode", async () => {
+  it("clears stale errors when switching modes and shows user-friendly registration validation", async () => {
     authApi.getPublicConfig.mockResolvedValue({
       data: {
         app_name: "SmartHire AI",
         google_auth_enabled: false,
         google_client_id: null,
         demo_mode: false,
+        registration_mode: "open",
         registration_restricted: false,
         invite_code_required: false,
         registration_open: true,
       },
     });
-    mockRegister.mockResolvedValue({ roles: ["candidate"] });
+    mockLogin.mockRejectedValueOnce(new Error("Invalid email or password."));
 
     render(
       <MemoryRouter>
-        <Auth mode="register" />
+        <Auth mode="login" />
       </MemoryRouter>
     );
 
-    await screen.findByRole("button", { name: /Create Account/i });
-    expect(screen.queryByLabelText("Invitation Code")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("name@example.com"), {
+      target: { value: "nobody@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Enter your password"), {
+      target: { value: "WrongPassword123!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Sign In/i }));
 
+    await screen.findByText("Invalid email or password.");
+
+    // Switching to register clears login error immediately
+    fireEvent.click(screen.getByRole("button", { name: /Create one/i }));
+    expect(screen.queryByText("Invalid email or password.")).not.toBeInTheDocument();
+
+    // Short password on register produces friendly error without backend call
     fireEvent.change(screen.getByPlaceholderText("e.g. Jane Doe"), {
-      target: { value: "Local Dev" },
+      target: { value: "New User" },
     });
     fireEvent.change(screen.getByPlaceholderText("name@example.com"), {
-      target: { value: "dev@example.com" },
+      target: { value: "new@example.com" },
     });
     fireEvent.change(screen.getByPlaceholderText("Minimum 10 characters"), {
-      target: { value: "LocalPassword123!" },
+      target: { value: "short" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Create Account/i }));
 
-    await waitFor(() => {
-      expect(mockRegister).toHaveBeenCalledWith(
-        "Local Dev",
-        "dev@example.com",
-        "LocalPassword123!",
-        false,
-        undefined
-      );
-    });
+    await screen.findByText("Password must be at least 10 characters long.");
+    expect(mockRegister).not.toHaveBeenCalled();
+
+    // Switching back to login clears the registration error
+    fireEvent.click(screen.getByRole("button", { name: /Sign in/i }));
+    expect(
+      screen.queryByText("Password must be at least 10 characters long.")
+    ).not.toBeInTheDocument();
   });
 });

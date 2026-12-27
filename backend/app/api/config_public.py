@@ -1,6 +1,6 @@
 """Public runtime configuration endpoint (never exposes secrets)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
@@ -15,6 +15,7 @@ class PublicConfigResponse(BaseModel):
     google_auth_enabled: bool
     google_client_id: str | None = None
     demo_mode: bool = False
+    registration_mode: Literal["open", "invite_only", "closed"] = "open"
     registration_restricted: bool = False
     invite_code_required: bool = False
     registration_open: bool = True
@@ -36,14 +37,18 @@ async def get_public_config(
         email_configured = settings.email_configured
     else:
         email_configured = bool(email_sender and email_sender.is_configured)
-    invite_required = settings.requires_demo_invite_code
-    registration_open = (not invite_required) or settings.has_demo_invite_code
+    reg_mode = settings.resolved_registration_mode
+    invite_required = reg_mode == "invite_only"
+    registration_open = reg_mode == "open" or (
+        reg_mode == "invite_only" and settings.has_demo_invite_code
+    )
     return PublicConfigResponse(
         app_name=settings.app_name,
         google_auth_enabled=bool(google_cid),
         google_client_id=google_cid or None,
         demo_mode=settings.demo_mode,
-        registration_restricted=bool(settings.demo_allowed_email_list or invite_required),
+        registration_mode=reg_mode,
+        registration_restricted=bool(settings.demo_allowed_email_list or reg_mode != "open"),
         invite_code_required=invite_required,
         registration_open=registration_open,
         email_delivery_configured=email_configured,

@@ -69,17 +69,24 @@ def _enforce_demo_signup_access(
 ) -> None:
     if settings is None:
         return
-    if not settings.is_email_allowed_for_demo(email):
-        raise RegistrationRestrictedError
-    if settings.requires_demo_invite_code:
+    mode = settings.resolved_registration_mode
+    if mode == "closed":
+        raise RegistrationRestrictedError(
+            "New account registration is currently closed. Existing accounts can still sign in."
+        )
+    if mode == "invite_only":
         if not settings.has_demo_invite_code:
             raise RegistrationRestrictedError(
-                "New account registration is currently closed on this demonstration instance."
+                "New account registration is closed until an invitation code is configured."
             )
         if not settings.is_valid_demo_invite_code(invite_code):
             raise RegistrationRestrictedError(
-                "A valid registration invitation code is required to create an account."
+                "Please enter a valid invitation code to create an account."
             )
+    if not settings.is_email_allowed_for_demo(email):
+        raise RegistrationRestrictedError(
+            "Registration is currently restricted to approved email addresses."
+        )
 
 
 async def register_user(

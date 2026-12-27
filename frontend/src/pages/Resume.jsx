@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import {
   FileText,
   UploadCloud,
@@ -28,8 +28,10 @@ import {
   Send,
 } from "lucide-react";
 import { PageHeading, SectionTitle, Badge, EmptyState } from "../components/UI";
-import { candidateApi } from "../lib/api";
+import * as apiModule from "../lib/api";
 import { formatStatus } from "../lib/status";
+
+const { candidateApi } = apiModule;
 
 const JOB_ROLES = [
   "Python Developer",
@@ -59,9 +61,24 @@ const QUESTION_COUNTS = [3, 5, 10];
 
 export default function Resume() {
   const navigate = useNavigate();
+  const outletContext = useOutletContext() || {};
+  const [demoMode, setDemoMode] = useState(Boolean(outletContext?.demoMode));
   const fileInputRef = useRef(null);
   const detailsRef = useRef(null);
   const configRef = useRef(null);
+
+  useEffect(() => {
+    if (outletContext?.demoMode !== undefined) {
+      setDemoMode(Boolean(outletContext.demoMode));
+      return;
+    }
+    if (Object.keys(apiModule).includes("authApi")) {
+      apiModule.authApi
+        .getPublicConfig()
+        .then((res) => setDemoMode(Boolean(res?.data?.demo_mode)))
+        .catch(() => {});
+    }
+  }, [outletContext?.demoMode]);
 
   // Resume states
   const [resumes, setResumes] = useState([]);
@@ -344,6 +361,18 @@ export default function Resume() {
         onChange={(e) => handleFile(e.target.files?.[0])}
         className="hidden"
       />
+
+      {demoMode && (
+        <div
+          className="mb-5 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-2"
+          data-testid="resume-fictional-notice"
+        >
+          <Info size={14} className="text-slate-500 flex-shrink-0 mt-0.5" />
+          <span>
+            <strong className="font-semibold text-slate-800">Fictional data restriction:</strong> Upload sample or non-personal resumes only. Do not upload real personal contact details or private documents.
+          </span>
+        </div>
+      )}
 
       {/* Upload Zone (shown prominently if no resumes uploaded yet) */}
       {resumes.length === 0 && (

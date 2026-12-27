@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useNavigate, useOutletContext, useSearchParams, Link } from "react-router-dom";
 import {
   PlayCircle,
   Clock,
@@ -27,10 +27,13 @@ import {
   Radio,
   Eye,
   Loader2,
+  Info,
 } from "lucide-react";
 import { PageHeading, Badge, SectionTitle, Modal } from "../components/UI";
-import { candidateApi } from "../lib/api";
+import * as apiModule from "../lib/api";
 import { formatStatus } from "../lib/status";
+
+const { candidateApi } = apiModule;
 
 const MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB backend limit
 const MAX_AUDIO_DURATION_SECONDS = 300; // 5 min backend limit
@@ -78,8 +81,23 @@ const STANDARD_ROLES = [
 ];
 
 export default function Interview() {
-  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const outletContext = useOutletContext() || {};
+  const [demoMode, setDemoMode] = useState(Boolean(outletContext?.demoMode));
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (outletContext?.demoMode !== undefined) {
+      setDemoMode(Boolean(outletContext.demoMode));
+      return;
+    }
+    if (Object.keys(apiModule).includes("authApi")) {
+      apiModule.authApi
+        .getPublicConfig()
+        .then((res) => setDemoMode(Boolean(res?.data?.demo_mode)))
+        .catch(() => {});
+    }
+  }, [outletContext?.demoMode]);
   const existingSessionId = searchParams.get("session_id");
   const initialRoleParam = searchParams.get("role");
   const initialCatParam = searchParams.get("category");
@@ -944,6 +962,18 @@ export default function Interview() {
           description="Configure your practice interview session. Questions are dynamically generated based on your uploaded resume skills, target job role, and technical competencies."
         />
 
+        {demoMode && (
+          <div
+            className="mb-5 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-2"
+            data-testid="interview-setup-fictional-notice"
+          >
+            <Info size={14} className="text-slate-500 flex-shrink-0 mt-0.5" />
+            <span>
+              <strong className="font-semibold text-slate-800">Fictional data restriction:</strong> Use non-personal roles and avoid real personal or confidential employer information.
+            </span>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="mb-6 p-3 bg-red-50 text-red-700 text-xs rounded-lg flex items-center justify-between border border-red-200">
             <div className="flex items-center gap-2">
@@ -1444,6 +1474,17 @@ export default function Interview() {
 
           {/* Answer Input Area */}
           <div className="panel p-6 bg-white border border-slate-200">
+            {demoMode && (
+              <div
+                className="mb-3 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center gap-2"
+                data-testid="interview-input-fictional-notice"
+              >
+                <Info size={13} className="text-slate-500 flex-shrink-0" />
+                <span>
+                  <strong className="font-semibold text-slate-700">Fictional data only:</strong> Do not include real personal or confidential details in typed answers or recordings.
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                 Your Response

@@ -18,6 +18,7 @@ import {
   Briefcase,
   PlayCircle,
   ExternalLink,
+  Info,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { authApi } from "../lib/api";
@@ -267,11 +268,14 @@ export default function Layout() {
         {/* Page Content */}
         <main className="app-content">
           {demoMode && (
-            <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-              <strong>Academic Demonstration Mode:</strong> Only fictional, non-personal input data may be used. Do not submit real personal resumes, confidential information, or identifiable recordings.
+            <div className="mb-3 px-3 py-1.5 rounded-md bg-slate-100/80 border border-slate-200/80 text-[11px] text-slate-600 flex items-center gap-2">
+              <Info size={13} className="text-slate-500 flex-shrink-0" />
+              <span>
+                <strong className="font-semibold text-slate-700">Demo environment:</strong> Fictional, non-personal inputs only.
+              </span>
             </div>
           )}
-          <Outlet />
+          <Outlet context={{ demoMode }} />
         </main>
       </div>
     </div>

@@ -440,7 +440,7 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         assert pub_closed.status_code == 200
         pub_closed_json = pub_closed.json()
         assert pub_closed_json["demo_mode"] is True
-        assert pub_closed_json["invite_code_required"] is True
+        assert pub_closed_json["registration_mode"] == "closed"
         assert pub_closed_json["registration_open"] is False
 
         closed_reg = await client.post(
@@ -554,6 +554,237 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         # Confirm invite code was never logged or exposed via repr(settings)
         assert secret_code not in repr(get_settings())
         assert secret_code not in caplog.text
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limit(
+    client, session, monkeypatch
+):
+    from app.auth.service import register_user
+    from app.core.config import get_settings
+
+    def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str):
+        class MockResp:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "iss": "https://accounts.google.com",
+                    "sub": sub,
+                    "aud": get_settings().google_client_id,
+                    "email": email,
+                    "email_verified": "true",
+                    "name": name,
+                }
+
+        class MockClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return None
+
+            async def get(self, url, params=None):
+                return MockResp()
+
+        monkeypatch_obj.setattr("httpx.AsyncClient", lambda **kwargs: MockClient())
+
+    try:
+        # Seed returning account
+        await register_user(
+            session,
+            email="returning@example.com",
+            password="StrongPassword123!",
+            full_name="Returning User",
+        )
+
+        # 1. REGISTRATION_MODE=open in production DEMO_MODE=true needs NO invite code
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.setenv("COOKIE_SECURE", "true")
+        monkeypatch.setenv("DEMO_MODE", "true")
+        monkeypatch.setenv("REGISTRATION_MODE", "open")
+        monkeypatch.setenv("DEMO_INVITE_CODE", "")
+        monkeypatch.setenv("DEMO_ALLOWED_EMAILS", "")
+        monkeypatch.setenv("RATE_LIMIT_REGISTER", "10")
+        get_settings.cache_clear()
+
+        pub_open = await client.get("/api/v1/config/public")
+        assert pub_open.status_code == 200
+        assert pub_open.json()["registration_mode"] == "open"
+        assert pub_open.json()["invite_code_required"] is False
+        assert pub_open.json()["registration_open"] is True
+        assert pub_open.json()["demo_mode"] is True
+
+        r_open = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "open.email@example.com",
+                "password": "StrongPassword123!",
+                "full_name": "Open Email",
+            },
+        )
+        assert r_open.status_code == 201
+
+        _mock_google(
+            monkeypatch,
+            email="open.google@example.com",
+            sub="sub-open-google",
+            name="Open Google",
+        )
+        g_open = await client.post(
+            "/api/v1/auth/google",
+            json={"credential": "mock-google-open-credential-123456"},
+        )
+        assert g_open.status_code == 200
+        assert g_open.json()["user"]["roles"] == ["candidate"]
+        # RBAC boundary preserved for newly registered user
+        admin_check = await client.get(
+            "/api/v1/admin/analytics",
+            headers=bearer(g_open.json()["access_token"]),
+        )
+        assert admin_check.status_code == 403
+
+        # Allowlist still enforced when explicitly configured in open mode
+        monkeypatch.setenv("DEMO_ALLOWED_EMAILS", "@approved.example.com")
+        get_settings.cache_clear()
+        r_denied = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "blocked@gmail.com",
+                "password": "StrongPassword123!",
+                "full_name": "Blocked Domain",
+            },
+        )
+        assert r_denied.status_code == 403
+        monkeypatch.setenv("DEMO_ALLOWED_EMAILS", "")
+
+        # 2. REGISTRATION_MODE=invite_only requires code for email & first-time Google
+        monkeypatch.setenv("REGISTRATION_MODE", "invite_only")
+        monkeypatch.setenv("DEMO_INVITE_CODE", "INV-2026")
+        get_settings.cache_clear()
+
+        pub_inv = await client.get("/api/v1/config/public")
+        assert pub_inv.json()["registration_mode"] == "invite_only"
+        assert pub_inv.json()["invite_code_required"] is True
+        assert pub_inv.json()["registration_open"] is True
+
+        assert (
+            await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": "inv.fail@example.com",
+                    "password": "StrongPassword123!",
+                    "full_name": "Fail Invite",
+                },
+            )
+        ).status_code == 403
+
+        assert (
+            await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": "inv.ok@example.com",
+                    "password": "StrongPassword123!",
+                    "full_name": "Ok Invite",
+                    "invite_code": "INV-2026",
+                },
+            )
+        ).status_code == 201
+
+        _mock_google(
+            monkeypatch,
+            email="inv.google@example.com",
+            sub="sub-inv-google",
+            name="Invite Google",
+        )
+        assert (
+            await client.post(
+                "/api/v1/auth/google",
+                json={"credential": "mock-google-inv-credential-123456"},
+            )
+        ).status_code == 403
+        assert (
+            await client.post(
+                "/api/v1/auth/google",
+                json={"credential": "mock-google-inv-credential-123456", "invite_code": "INV-2026"},
+            )
+        ).status_code == 200
+
+        # 3. REGISTRATION_MODE=closed blocks all new signups, preserves existing logins
+        monkeypatch.setenv("REGISTRATION_MODE", "closed")
+        get_settings.cache_clear()
+        pub_cls = await client.get("/api/v1/config/public")
+        assert pub_cls.json()["registration_mode"] == "closed"
+        assert pub_cls.json()["registration_open"] is False
+
+        assert (
+            await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": "closed.new@example.com",
+                    "password": "StrongPassword123!",
+                    "full_name": "Closed New",
+                    "invite_code": "INV-2026",
+                },
+            )
+        ).status_code == 403
+
+        _mock_google(
+            monkeypatch,
+            email="closed.new.google@example.com",
+            sub="sub-closed-new",
+            name="Closed Google",
+        )
+        assert (
+            await client.post(
+                "/api/v1/auth/google",
+                json={"credential": "mock-google-closed-123456", "invite_code": "INV-2026"},
+            )
+        ).status_code == 403
+
+        # Returning email login & returning Google login succeed in closed mode
+        assert (
+            await client.post(
+                "/api/v1/auth/login",
+                json={"email": "returning@example.com", "password": "StrongPassword123!"},
+            )
+        ).status_code == 200
+        # Generic error on wrong password (prevents enumeration)
+        bad_login = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "unknown.person@example.com", "password": "WrongPassword123!"},
+        )
+        assert bad_login.status_code == 401
+        assert bad_login.json()["error"]["message"] == "Invalid email or password."
+
+        _mock_google(
+            monkeypatch,
+            email="returning@example.com",
+            sub="sub-returning-google",
+            name="Returning User",
+        )
+        assert (
+            await client.post(
+                "/api/v1/auth/google",
+                json={"credential": "mock-google-ret-123456"},
+            )
+        ).status_code == 200
+
+        # 4. Verify registration rate limiting returns 429 when limit exceeded
+        monkeypatch.setenv("REGISTRATION_MODE", "open")
+        monkeypatch.setenv("RATE_LIMIT_REGISTER", "1")
+        get_settings.cache_clear()
+        rl_resp = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "ratelimit@example.com",
+                "password": "StrongPassword123!",
+                "full_name": "Rate Limited",
+            },
+        )
+        assert rl_resp.status_code == 429
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()

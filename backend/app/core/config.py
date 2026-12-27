@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     static_dist_dir: str = ""
     demo_mode: bool = False
+    registration_mode: Literal["auto", "open", "invite_only", "closed"] = "auto"
     demo_allowed_emails: str = ""
     demo_invite_code: SecretStr = SecretStr("")
 
@@ -113,7 +114,14 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_email_provider(cls, value: object) -> object:
         if isinstance(value, str):
-            return value.strip().lower()
+            return value.strip().lower() or "auto"
+        return value
+
+    @field_validator("registration_mode", mode="before")
+    @classmethod
+    def _normalize_registration_mode(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower() or "auto"
         return value
 
     @field_validator("frontend_url")
@@ -222,8 +230,20 @@ class Settings(BaseSettings):
         return False
 
     @property
+    def resolved_registration_mode(self) -> Literal["open", "invite_only", "closed"]:
+        if self.registration_mode == "open":
+            return "open"
+        if self.registration_mode == "closed":
+            return "closed"
+        if self.registration_mode == "invite_only":
+            return "invite_only"
+        if self.is_production and self.demo_mode:
+            return "invite_only" if self.has_demo_invite_code else "closed"
+        return "open"
+
+    @property
     def requires_demo_invite_code(self) -> bool:
-        return self.is_production and self.demo_mode
+        return self.resolved_registration_mode == "invite_only"
 
     @property
     def has_demo_invite_code(self) -> bool:
