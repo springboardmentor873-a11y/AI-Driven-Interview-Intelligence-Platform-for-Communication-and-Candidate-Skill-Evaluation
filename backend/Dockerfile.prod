@@ -17,6 +17,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY --chown=app:app . .
+RUN chmod 755 /app/docker/entrypoint.sh
 
 # Gather the admin's CSS and JavaScript. The values below are throw-away and only used for this one command.
 RUN DJANGO_SECRET_KEY="build-only-$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
