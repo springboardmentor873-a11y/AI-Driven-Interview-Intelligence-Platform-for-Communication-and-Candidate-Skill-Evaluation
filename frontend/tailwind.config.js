@@ -4,15 +4,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#0a0a10",
-        surface: "#14141c",
-        brand: { 400: "#a855f7", 500: "#8b3df0", 600: "#7c3aed" },
+        ink: "#0d0b24",
+        surface: "#1b1845",
+        brand: { 400: "#c084fc", 500: "#9d4edd", 600: "#7b2ff7" },
         glow: { violet: "#4c2a8a", magenta: "#7a2a7a" },
       },
       backgroundImage: {
-        "hero-glow": "radial-gradient(ellipse at top, #4c2a8a 0%, #2a1550 40%, #0a0a10 80%)",
-        "btn-brand": "linear-gradient(90deg, #7c3aed, #a855f7)",
-        "text-accent": "linear-gradient(90deg, #8b5cf6, #ec4899, #f59e0b)",
+        "hero-glow": "linear-gradient(135deg, #5b21b6 0%, #9d174d 55%, #0e7490 100%)",
+        "btn-brand": "linear-gradient(90deg, #7b2ff7, #e0338a)",
+        "text-accent": "linear-gradient(90deg, #22d3ee, #c084fc, #fb7185, #fbbf24)",
       },
       boxShadow: {
         glow: "0 10px 30px -5px rgba(139,61,240,0.5)",

@@ -3,11 +3,12 @@
 @tailwind utilities;
 
 html {
+  background: #0d0b24;
   scroll-behavior: smooth;
 }
 
 body {
-  @apply bg-ink text-white font-sans antialiased;
+  @apply text-white font-sans antialiased;
   margin: 0;
 }
 
@@ -38,3 +39,21 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Colour wash with a voice waveform along the bottom, behind every page */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='160' fill='none' stroke-width='5' stroke-linecap='round'%3E%3Cpath stroke='%2322d3ee' d='M10 70v20M30 50v60M50 30v100M70 60v40'/%3E%3Cpath stroke='%23c084fc' d='M90 45v70M110 20v120M130 55v50M150 72v16'/%3E%3Cpath stroke='%23fb7185' d='M170 40v80M190 62v36M210 25v110M230 58v44'/%3E%3C/svg%3E") bottom left / 240px 160px repeat-x,
+    radial-gradient(60rem 40rem at 0% 0%, rgba(123, 47, 247, 0.45), transparent 65%),
+    radial-gradient(50rem 36rem at 100% 10%, rgba(224, 51, 138, 0.32), transparent 65%),
+    radial-gradient(60rem 40rem at 75% 100%, rgba(6, 182, 212, 0.3), transparent 65%),
+    #0d0b24;
+}
+
+body { background-color: transparent; }
+.min-h-screen.bg-ink { background-color: transparent; }

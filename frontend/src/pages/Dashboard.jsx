@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../components/layout/Navbar";
-import ActionCard from "../components/dashboard/ActionCard";
 import Panel from "../components/dashboard/Panel";
 import StatCard from "../components/dashboard/StatCard";
 import Button from "../components/ui/Button";
@@ -175,12 +174,6 @@ function CandidateView({ data, loading }) {
         <StatCard icon="clock" label="Waiting to finish" value={count(sessions, (s) => s.status === "scheduled" || s.status === "in_progress")} tone="amber" delay={280} loading={loading} />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ActionCard icon="document" title="My resumes" note="Upload a resume and see the skills we find" to="/resumes" delay={120} />
-        <ActionCard icon="video" title="Start a mock interview" note="Practice with your camera and microphone" to="/interview" delay={180} />
-        <ActionCard icon="chart" title="Performance analytics" note="Scores and progress over time" to="/analytics" delay={240} />
-      </div>
-
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <Panel title="Recent interviews" linkTo="/history" linkLabel="See all" className="lg:col-span-3" delay={160}>
           {loading ? (
@@ -238,12 +231,6 @@ function RecruiterView({ data, loading }) {
         <StatCard icon="users" label="Interviews taken" value={sum(templates, (t) => t.session_count)} tone="pink" delay={280} loading={loading} />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ActionCard icon="template" title="Interview templates" note="Create and manage interviews" to="/templates" delay={120} />
-        <ActionCard icon="users" title="Candidate reports" note="Scores and progress per candidate" to="/recruiter/analytics?tab=candidates" delay={180} />
-        <ActionCard icon="chart" title="Compare candidates" note="Side-by-side comparison" to="/recruiter/analytics?tab=compare" delay={240} />
-      </div>
-
       <Panel title="Your templates" linkTo="/templates" linkLabel="Manage" delay={160}>
         {loading ? (
           <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-2xl bg-white/5" />)}</div>
@@ -289,12 +276,6 @@ function AdminView({ data, loading }) {
         {roles.map((r, i) => (
           <StatCard key={r.key} icon={r.key === "admin" ? "shield" : "users"} label={r.label} value={count(users, (u) => u.role === r.key)} tone={["green", "pink", "amber"][i]} delay={160 + i * 60} loading={loading} />
         ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <ActionCard icon="users" title="Manage users" note="See everyone on the platform" to="/admin/users" delay={120} />
-        <ActionCard icon="shield" title="Platform settings" note="AI settings and usage" to="/admin/analytics?tab=ai" delay={180} />
-        <ActionCard icon="chart" title="Platform-wide analytics" note="Usage across all interviews" to="/admin/analytics" delay={240} />
       </div>
 
       <Panel title="Users by role" linkTo="/admin/users" linkLabel="Manage users" delay={160}>

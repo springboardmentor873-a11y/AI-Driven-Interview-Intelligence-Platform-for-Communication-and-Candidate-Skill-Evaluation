@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import NotificationBell from "../notifications/NotificationBell";
 import Button from "../ui/Button";
+import SidePanel from "./SidePanel";
 
 function Logo() {
   return (
@@ -44,15 +46,15 @@ const LINKS = {
 export default function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
     navigate("/login");
   };
 
-  const initial = (user?.first_name || user?.email || "?").charAt(0).toUpperCase();
-
-  return (
+    return (
+    <>
     <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/75 backdrop-blur-xl">
       <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6 sm:py-3.5">
         <Logo />
@@ -73,15 +75,15 @@ export default function Navbar() {
 
             <div className="order-2 flex items-center gap-2 sm:order-3">
               <NotificationBell />
-              <span className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 py-1 pl-1 pr-3 sm:flex">
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-btn-brand text-xs font-bold">
-                  {initial}
-                </span>
-                <span className="text-xs font-semibold capitalize text-brand-400">{user.role}</span>
-              </span>
-              <Button variant="solid" className="!px-4 !py-2 text-sm" onClick={handleLogout}>
-                Logout
-              </Button>
+              <button
+                type="button"
+                aria-label="Open side panel"
+                aria-expanded={open}
+                onClick={() => setOpen(true)}
+                className="grid h-9 w-9 place-items-center rounded-full bg-btn-brand text-sm font-bold"
+              >
+                ☰
+              </button>
             </div>
           </>
         ) : (
@@ -96,5 +98,7 @@ export default function Navbar() {
         )}
       </nav>
     </header>
+    {open && user && <SidePanel user={user} onClose={() => setOpen(false)} onLogout={handleLogout} />}
+    </>
   );
 }
