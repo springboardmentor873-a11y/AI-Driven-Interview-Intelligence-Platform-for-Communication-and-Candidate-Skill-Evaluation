@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 html {
-  background: #0d0b24;
+  background: #170714;
   scroll-behavior: smooth;
 }
 
@@ -13,7 +13,7 @@ body {
 }
 
 ::selection {
-  background: rgba(139, 61, 240, 0.45);
+  background: rgba(196, 30, 122, 0.45);
 }
 
 /* Dark, slim scrollbars to match the theme */
@@ -24,7 +24,7 @@ body {
 
 /* A clear ring for keyboard users on links and buttons (form fields already have their own) */
 :where(a, button):focus-visible {
-  outline: 2px solid #a855f7;
+  outline: 2px solid #f062b0;
   outline-offset: 2px;
 }
 
@@ -40,19 +40,29 @@ body {
   }
 }
 
-/* Colour wash with a voice waveform along the bottom, behind every page */
-body::before {
+/* Red glow with a honeycomb that fades towards the bottom, behind every page */
+body::before,
+body::after {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
+}
+
+body::before {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='160' fill='none' stroke-width='5' stroke-linecap='round'%3E%3Cpath stroke='%2322d3ee' d='M10 70v20M30 50v60M50 30v100M70 60v40'/%3E%3Cpath stroke='%23c084fc' d='M90 45v70M110 20v120M130 55v50M150 72v16'/%3E%3Cpath stroke='%23fb7185' d='M170 40v80M190 62v36M210 25v110M230 58v44'/%3E%3C/svg%3E") bottom left / 240px 160px repeat-x,
-    radial-gradient(60rem 40rem at 0% 0%, rgba(123, 47, 247, 0.45), transparent 65%),
-    radial-gradient(50rem 36rem at 100% 10%, rgba(224, 51, 138, 0.32), transparent 65%),
-    radial-gradient(60rem 40rem at 75% 100%, rgba(6, 182, 212, 0.3), transparent 65%),
-    #0d0b24;
+    radial-gradient(60rem 40rem at 0% 0%, rgba(196, 30, 122, 0.45), transparent 65%),
+    radial-gradient(50rem 36rem at 100% 15%, rgba(147, 51, 234, 0.3), transparent 65%),
+    radial-gradient(60rem 40rem at 50% 110%, rgba(157, 23, 102, 0.5), transparent 65%),
+    #170714;
+}
+
+body::after {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' fill='none' stroke='%23f062b0' stroke-width='1.5'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34M0 84l28-16 28 16'/%3E%3C/svg%3E");
+  opacity: 0.22;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 10%, #000);
+  mask-image: linear-gradient(to bottom, transparent 10%, #000);
 }
 
 body { background-color: transparent; }

@@ -15,7 +15,7 @@ const STATUS = {
   scheduled: { label: "Not started", style: "bg-white/10 text-white/70" },
   in_progress: { label: "In progress", style: "bg-amber-500/15 text-amber-300" },
   completed: { label: "Completed", style: "bg-emerald-500/15 text-emerald-300" },
-  cancelled: { label: "Cancelled", style: "bg-red-500/10 text-red-300" },
+  cancelled: { label: "Cancelled", style: "bg-fuchsia-500/10 text-red-300" },
 };
 const SUBTITLES = {
   recruiter: "Create interview templates and see how candidates are using them.",
@@ -264,7 +264,7 @@ function RecruiterView({ data, loading }) {
 function AdminView({ data, loading }) {
   const { users } = data;
   const roles = [
-    { key: "candidate", label: "Candidates", bar: "bg-violet-500" },
+    { key: "candidate", label: "Candidates", bar: "bg-fuchsia-500" },
     { key: "recruiter", label: "Recruiters", bar: "bg-pink-500" },
     { key: "admin", label: "Admins", bar: "bg-amber-400" },
   ];

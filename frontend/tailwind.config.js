@@ -4,18 +4,18 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#0d0b24",
-        surface: "#1b1845",
-        brand: { 400: "#c084fc", 500: "#9d4edd", 600: "#7b2ff7" },
-        glow: { violet: "#4c2a8a", magenta: "#7a2a7a" },
+        ink: "#170714",
+        surface: "#2b0f28",
+        brand: { 400: "#f062b0", 500: "#c41e7a", 600: "#9d1766" },
+        glow: { violet: "#6b1455", magenta: "#8a1259" },
       },
       backgroundImage: {
-        "hero-glow": "linear-gradient(135deg, #5b21b6 0%, #9d174d 55%, #0e7490 100%)",
-        "btn-brand": "linear-gradient(90deg, #7b2ff7, #e0338a)",
-        "text-accent": "linear-gradient(90deg, #22d3ee, #c084fc, #fb7185, #fbbf24)",
+        "hero-glow": "linear-gradient(135deg, #3b0a45 0%, #9d1766 55%, #e11d48 100%)",
+        "btn-brand": "linear-gradient(90deg, #9d1766, #e0306f)",
+        "text-accent": "linear-gradient(90deg, #e9a8ff, #ff6fb5, #ff8a8a)",
       },
       boxShadow: {
-        glow: "0 10px 30px -5px rgba(139,61,240,0.5)",
+        glow: "0 10px 30px -5px rgba(196, 30, 122,0.5)",
         card: "0 1px 0 0 rgba(255,255,255,0.05) inset, 0 24px 48px -28px rgba(0,0,0,0.8)",
       },
       keyframes: {

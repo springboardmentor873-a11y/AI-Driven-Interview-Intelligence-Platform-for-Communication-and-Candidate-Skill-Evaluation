@@ -1,7 +1,7 @@
 import Icon from "../ui/Icon";
 
 const TONES = {
-  violet: "from-violet-500/30 to-violet-500/5 text-violet-300",
+  violet: "from-pink-600/30 to-pink-600/5 text-pink-300",
   pink: "from-pink-500/30 to-pink-500/5 text-pink-300",
   amber: "from-amber-500/30 to-amber-500/5 text-amber-300",
   green: "from-emerald-500/30 to-emerald-500/5 text-emerald-300",

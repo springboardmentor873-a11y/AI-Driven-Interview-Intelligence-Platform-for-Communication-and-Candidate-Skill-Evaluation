@@ -9,7 +9,7 @@ import { useApi } from "../../hooks/useApi";
 import { STATUSES, TYPE_LABELS, formatDuration, formatScore, scoreTone, shortDate, weekLabel } from "../../utils/analytics";
 
 const ROLE_ROWS = [
-  { key: "candidate", label: "Candidates", dot: "bg-violet-400" },
+  { key: "candidate", label: "Candidates", dot: "bg-fuchsia-400" },
   { key: "recruiter", label: "Recruiters", dot: "bg-pink-400" },
   { key: "admin", label: "Admins", dot: "bg-amber-400" },
 ];
@@ -114,7 +114,7 @@ export default function PlatformTab({ onOpenTab, attempt, onRetry }) {
 
           <Panel title="AI service" linkLabel="AI settings and usage" onLinkClick={() => onOpenTab("ai")} delay={260}>
             <p className="flex items-center gap-2 text-sm">
-              <span className={`h-2.5 w-2.5 rounded-full ${ai.enabled ? "bg-emerald-400" : "bg-red-400"}`} />
+              <span className={`h-2.5 w-2.5 rounded-full ${ai.enabled ? "bg-emerald-400" : "bg-fuchsia-400"}`} />
               {ai.enabled ? "On" : "Switched off by an admin"}
             </p>
             <p className="mt-2 text-sm text-white/60">
