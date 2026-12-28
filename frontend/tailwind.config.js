@@ -5,18 +5,18 @@ export default {
     extend: {
       colors: {
         ink: "#170714",
-        surface: "#2b0f28",
+        surface: "#14040f",
         brand: { 400: "#f062b0", 500: "#c41e7a", 600: "#9d1766" },
         glow: { violet: "#6b1455", magenta: "#8a1259" },
       },
       backgroundImage: {
-        "hero-glow": "linear-gradient(135deg, #3b0a45 0%, #9d1766 55%, #e11d48 100%)",
+        "hero-glow": "linear-gradient(135deg, #12030f 0%, #2a0726 55%, #4a0a2c 100%)",
         "btn-brand": "linear-gradient(90deg, #9d1766, #e0306f)",
         "text-accent": "linear-gradient(90deg, #e9a8ff, #ff6fb5, #ff8a8a)",
       },
       boxShadow: {
         glow: "0 10px 30px -5px rgba(196, 30, 122,0.5)",
-        card: "0 1px 0 0 rgba(255,255,255,0.05) inset, 0 24px 48px -28px rgba(0,0,0,0.8)",
+        card: "0 1px 0 0 rgba(255,255,255,0.08) inset, 0 22px 40px -14px rgba(0,0,0,0.75)",
       },
       keyframes: {
         "fade-up": {

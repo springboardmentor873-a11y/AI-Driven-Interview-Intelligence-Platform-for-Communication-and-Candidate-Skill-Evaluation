@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 html {
-  background: #170714;
+  background: #340a4f;
   scroll-behavior: smooth;
 }
 
@@ -13,7 +13,7 @@ body {
 }
 
 ::selection {
-  background: rgba(196, 30, 122, 0.45);
+  background: rgba(126, 34, 206, 0.45);
 }
 
 /* Dark, slim scrollbars to match the theme */
@@ -52,18 +52,27 @@ body::after {
 
 body::before {
   background:
-    radial-gradient(60rem 40rem at 0% 0%, rgba(196, 30, 122, 0.45), transparent 65%),
-    radial-gradient(50rem 36rem at 100% 15%, rgba(147, 51, 234, 0.3), transparent 65%),
-    radial-gradient(60rem 40rem at 50% 110%, rgba(157, 23, 102, 0.5), transparent 65%),
-    #170714;
+    radial-gradient(60rem 40rem at 0% 0%, rgba(126, 34, 206, 0.45), transparent 65%),
+    radial-gradient(50rem 36rem at 100% 15%, rgba(190, 18, 60, 0.4), transparent 65%),
+    radial-gradient(60rem 40rem at 50% 110%, rgba(159, 18, 57, 0.5), transparent 65%),
+    linear-gradient(160deg, #3f1062, #6b0f35 55%, #340a4f);
 }
 
 body::after {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' fill='none' stroke='%23f062b0' stroke-width='1.5'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34M0 84l28-16 28 16'/%3E%3C/svg%3E");
-  opacity: 0.22;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' fill='none' stroke='%23d9467a' stroke-width='1.5'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66v34M0 84l28-16 28 16'/%3E%3C/svg%3E");
+  opacity: 0.3;
   -webkit-mask-image: linear-gradient(to bottom, transparent 10%, #000);
   mask-image: linear-gradient(to bottom, transparent 10%, #000);
 }
 
 body { background-color: transparent; }
 .min-h-screen.bg-ink { background-color: transparent; }
+
+/* Solid dark panels with a bright edge, so they stand out from the page */
+.bg-surface,
+.bg-surface\/80 {
+  background-color: #14040f;
+  border-color: rgba(240, 98, 176, 0.4);
+}
+
+header.sticky { background-color: rgba(20, 4, 15, 0.94); }
