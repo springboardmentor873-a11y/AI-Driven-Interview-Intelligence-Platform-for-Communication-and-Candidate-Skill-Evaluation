@@ -60,7 +60,7 @@ jobs:
           DJANGO_SECRET_KEY: ci-only-this-key-is-not-used-anywhere-else-0123456789abcdefghij
           DJANGO_ALLOWED_HOSTS: smarthire.example.com
       - name: Tests (with coverage)
-        run: pytest -q --cov=apps --cov=config --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=__COVERAGE_FLOOR__
+        run: pytest -q --cov=apps --cov=config --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=95
       - name: Keep the coverage report
         if: always()
         uses: actions/upload-artifact@v4

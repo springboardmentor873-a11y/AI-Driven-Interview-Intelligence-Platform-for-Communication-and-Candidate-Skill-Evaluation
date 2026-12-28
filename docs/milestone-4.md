@@ -390,3 +390,28 @@ timed reminders and all emails wait. The admin Email tab shows "Waiting to send"
   message for the time box, and an unfinished refactor left an impure call during rendering.
 - **Not checked:** a real Gmail account (this needs your App Password, which stays with you), and the layout in a real
   browser.
+
+## Day 7: production setup and CI
+
+- `docker-compose.prod.yml`: PostgreSQL, gunicorn, scheduler and nginx.
+- Production settings with security checks, health endpoints and optional Sentry.
+- GitHub Actions: tests with a 95% coverage floor, deploy check, lint, build and image builds.
+- `backend/scripts/perf_check.py`: response time under concurrent requests. It tests the API, not live interviews.
+
+## Day 8: deployment and demo
+
+Follow [deployment.md](deployment.md). Tick each item on the live site.
+
+- [ ] Register, sign in, Google sign-in
+- [ ] Upload a resume and check the extracted skills
+- [ ] Full interview with camera and microphone, then score and feedback
+- [ ] History, analytics and PDF downloads
+- [ ] Recruiter: template, candidate report, comparison, CSV
+- [ ] Admin: change a role, deactivate and reactivate, AI test, test email
+- [ ] Reminder notification and email arrive
+- [ ] Performance check passes and CI is green
+
+## Known differences from the SRS
+
+Browser speech recognition is used instead of Whisper, facial expression instead of emotion recognition, and server
+disk instead of S3. Pronunciation is not measured separately and there is no Redis.

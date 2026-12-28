@@ -1,0 +1,15 @@
+# Adds automatic https (needed for camera and microphone). Used together with docker-compose.prod.yml.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "${DOMAIN}", "--to", "web:80"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - web
+volumes:
+  caddy_data:

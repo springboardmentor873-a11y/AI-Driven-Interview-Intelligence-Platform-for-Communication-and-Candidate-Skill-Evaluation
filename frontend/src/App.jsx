@@ -12,6 +12,7 @@ import Templates from "./pages/Templates";
 import InterviewSetup from "./pages/InterviewSetup";
 import InterviewRoom from "./pages/InterviewRoom";
 import Analytics from "./pages/Analytics";
+import History from "./pages/History";
 import NotificationSettings from "./pages/NotificationSettings";
 import Notifications from "./pages/Notifications";
 import Unsubscribe from "./pages/Unsubscribe";
@@ -39,6 +40,7 @@ export default function App() {
               <Route path="/interview" element={<InterviewSetup />} />
               <Route path="/interview/:id" element={<InterviewRoom />} />
               <Route path="/analytics" element={<Analytics />} />
+              <Route path="/history" element={<History />} />
             </Route>
             <Route element={<ProtectedRoute roles={["recruiter"]} />}>
               <Route path="/templates" element={<Templates />} />

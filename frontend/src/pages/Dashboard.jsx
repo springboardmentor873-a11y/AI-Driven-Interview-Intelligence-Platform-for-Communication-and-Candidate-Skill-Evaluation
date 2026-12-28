@@ -182,7 +182,7 @@ function CandidateView({ data, loading }) {
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-        <Panel title="Recent interviews" linkTo="/interview" linkLabel="See all" className="lg:col-span-3" delay={160}>
+        <Panel title="Recent interviews" linkTo="/history" linkLabel="See all" className="lg:col-span-3" delay={160}>
           {loading ? (
             <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-white/5" />)}</div>
           ) : sessions?.length ? (

@@ -66,6 +66,7 @@ docs/              Scope and workflows, database schema, API reference, wirefram
 - [Milestone 2 guide](docs/milestone-2.md)
 - [Milestone 3 guide](docs/milestone-3.md)
 - [Milestone 4 guide](docs/milestone-4.md)
+- [AWS deployment](docs/deployment.md)
 
 ## Milestone status
 | Milestone | Status |
@@ -73,4 +74,4 @@ docs/              Scope and workflows, database schema, API reference, wirefram
 | 1. Requirements, database design and core setup | Complete |
 | 2. Resume parsing and interview engine | Complete |
 | 3. Speech analysis and AI monitoring | Complete |
-| 4. Analytics, testing and deployment | In progress (Day 6 of 8: notifications and email) |
+| 4. Analytics, testing and deployment | In progress (Day 8: deployment and demo) |

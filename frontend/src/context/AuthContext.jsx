@@ -3,11 +3,12 @@ import client from "../api/client";
 
 const AuthContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem("access")));
 
   const saveSession = (data) => {
     localStorage.setItem("access", data.access);
@@ -24,10 +25,7 @@ export function AuthProvider({ children }) {
 
   // On first load, restore the session if a token exists
   useEffect(() => {
-    if (!localStorage.getItem("access")) {
-      setLoading(false);
-      return;
-    }
+    if (!localStorage.getItem("access")) return;
     client
       .get("/api/auth/me/")
       .then((res) => setUser(res.data))

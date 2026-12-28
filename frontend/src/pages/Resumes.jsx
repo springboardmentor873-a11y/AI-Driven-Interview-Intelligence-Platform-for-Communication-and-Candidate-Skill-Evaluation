@@ -37,7 +37,7 @@ export default function Resumes() {
   }, []);
 
   useEffect(() => {
-    load();
+    Promise.resolve().then(load);
   }, [load]);
 
   const upload = async (file) => {
