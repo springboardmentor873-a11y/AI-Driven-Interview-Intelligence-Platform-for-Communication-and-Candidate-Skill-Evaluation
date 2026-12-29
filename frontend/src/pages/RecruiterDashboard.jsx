@@ -78,6 +78,14 @@ export default function RecruiterDashboard() {
   const difficultyBreakdown = analytics?.difficulty_breakdown || [];
   const candidateComparisons = analytics?.candidate_comparisons || [];
   const poolSummary = analytics?.summary || stats || {};
+  const hasPoolData = Boolean(analytics || stats);
+
+  const statDisplay = (val, suffix = "") => {
+    if (loading) return "...";
+    if (errorMsg && !hasPoolData) return "—";
+    if (val === null || val === undefined) return "—";
+    return `${val}${suffix}`;
+  };
 
   return (
     <div>
@@ -177,22 +185,34 @@ export default function RecruiterDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-7">
         <StatCard
           label="Total Candidate Pool"
-          value={loading ? "..." : poolSummary?.total_candidates ?? 0}
-          helper={`${poolSummary?.candidates_with_resumes ?? 0} with uploaded resumes`}
+          value={statDisplay(poolSummary?.total_candidates)}
+          helper={
+            hasPoolData
+              ? `${poolSummary?.candidates_with_resumes ?? 0} with uploaded resumes`
+              : "Pool metrics unavailable"
+          }
           icon={Users}
           tone="blue"
         />
         <StatCard
           label="Active Candidates"
-          value={loading ? "..." : poolSummary?.active_candidates ?? 0}
-          helper={`${poolSummary?.candidates_with_completed_interviews ?? 0} with completed sessions`}
+          value={statDisplay(poolSummary?.active_candidates)}
+          helper={
+            hasPoolData
+              ? `${poolSummary?.candidates_with_completed_interviews ?? 0} with completed sessions`
+              : "Active metrics unavailable"
+          }
           icon={UserCheck}
           tone="green"
         />
         <StatCard
           label="Evaluated Assessments"
-          value={loading ? "..." : poolSummary?.evaluated_interviews ?? 0}
-          helper={`${poolSummary?.completed_interviews ?? 0} completed of ${poolSummary?.total_interviews ?? 0} total`}
+          value={statDisplay(poolSummary?.evaluated_interviews)}
+          helper={
+            hasPoolData
+              ? `${poolSummary?.completed_interviews ?? 0} completed of ${poolSummary?.total_interviews ?? 0} total`
+              : "Evaluation count unavailable"
+          }
           icon={Clock}
           tone="purple"
         />
@@ -201,16 +221,21 @@ export default function RecruiterDashboard() {
           value={
             loading
               ? "..."
-              : poolSummary?.average_candidate_score !== null &&
-                poolSummary?.average_candidate_score !== undefined
-                ? `${poolSummary.average_candidate_score}%`
-                : "Not assessed"
+              : errorMsg && !hasPoolData
+                ? "—"
+                : poolSummary?.average_candidate_score !== null &&
+                    poolSummary?.average_candidate_score !== undefined
+                  ? `${poolSummary.average_candidate_score}%`
+                  : "Not assessed"
           }
           helper={
+            hasPoolData &&
             poolSummary?.highest_candidate_score !== null &&
-              poolSummary?.highest_candidate_score !== undefined
+            poolSummary?.highest_candidate_score !== undefined
               ? `Highest evaluated score: ${poolSummary.highest_candidate_score}%`
-              : "Across evaluated sessions"
+              : hasPoolData
+                ? "Across evaluated sessions"
+                : "Score summary unavailable"
           }
           icon={Award}
           tone="slate"
@@ -388,6 +413,10 @@ export default function RecruiterDashboard() {
               </tbody>
             </table>
           </div>
+        ) : errorMsg && !hasPoolData ? (
+          <div className="p-6 text-center text-xs text-red-700 bg-red-50/70 rounded-xl border border-red-200">
+            Unable to load candidate comparisons. Use Retry above once connected.
+          </div>
         ) : (
           <EmptyState
             icon={Users}
@@ -474,6 +503,10 @@ export default function RecruiterDashboard() {
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : errorMsg && !hasPoolData ? (
+          <div className="p-6 text-center text-xs text-red-700 bg-red-50/70 rounded-xl border border-red-200">
+            Unable to load registered candidates. Use Retry above once connected.
           </div>
         ) : (
           <EmptyState

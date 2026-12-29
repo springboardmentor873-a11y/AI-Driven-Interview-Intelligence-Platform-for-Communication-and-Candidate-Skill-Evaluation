@@ -149,5 +149,7 @@ describe("RecruiterDashboard — Candidate Pipeline & Talent Intelligence", () =
     );
 
     await screen.findByText(/Recruiter analytics unavailable/i);
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText(/No candidates registered yet/i)).not.toBeInTheDocument();
   });
 });

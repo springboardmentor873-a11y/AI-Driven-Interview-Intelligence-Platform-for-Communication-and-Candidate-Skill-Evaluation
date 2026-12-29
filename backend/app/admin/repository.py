@@ -2,7 +2,7 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import Select, and_, case, delete, func, select, text
+from sqlalchemy import Select, and_, case, delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -55,14 +55,21 @@ async def search_users(
     role: RoleName | None,
     status: UserStatus | None,
     pending_recruiter: bool | None = None,
+    sort_by: str = "recent",
     limit: int,
     offset: int,
 ) -> tuple[list[User], int]:
     conditions = []
     if q:
-        # Emails are stored lowercase; escape LIKE wildcards so "%" and "_" match literally.
-        escaped = q.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        conditions.append(User.email.like(f"%{escaped}%", escape="\\"))
+        # Match email or full_name; escape LIKE wildcards so "%" and "_" match literally.
+        cleaned_q = q.strip().lower()
+        escaped = cleaned_q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conditions.append(
+            or_(
+                User.email.like(f"%{escaped}%", escape="\\"),
+                func.lower(User.full_name).like(f"%{escaped}%", escape="\\"),
+            )
+        )
     if status is not None:
         conditions.append(User.status == status.value)
     if role is not None:
@@ -76,11 +83,21 @@ async def search_users(
     total = (
         await db.execute(select(func.count()).select_from(User).where(*conditions))
     ).scalar_one()
+
+    if sort_by == "oldest":
+        order_clauses = (User.created_at.asc(), User.id)
+    elif sort_by == "name_asc":
+        order_clauses = (func.lower(User.full_name).asc(), User.created_at.desc(), User.id)
+    elif sort_by == "email_asc":
+        order_clauses = (User.email.asc(), User.id)
+    else:
+        order_clauses = (User.created_at.desc(), User.id)
+
     stmt = (
         select(User)
         .where(*conditions)
         .options(selectinload(User.roles))
-        .order_by(User.created_at.desc(), User.id)
+        .order_by(*order_clauses)
         .limit(limit)
         .offset(offset)
     )

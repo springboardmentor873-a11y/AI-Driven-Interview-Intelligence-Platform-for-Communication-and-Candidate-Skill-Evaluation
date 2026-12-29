@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import AuthContext, require_recruiter
+from app.auth.dependencies import AuthContext, require_recruiter_oversight
 from app.candidate import document_service, pdf_report_service, storage_service
 from app.candidate.schemas import InterviewRead, ResumeRead
 from app.core.config import Settings, get_settings
@@ -23,15 +23,15 @@ from app.users.models import UserStatus
 router = APIRouter(
     prefix="/recruiter",
     tags=["recruiter"],
-    dependencies=[Depends(require_recruiter)],
+    dependencies=[Depends(require_recruiter_oversight)],
     responses={
         401: {"description": "Missing, invalid or expired credentials"},
-        403: {"description": "Authenticated, but lacks the recruiter role"},
+        403: {"description": "Authenticated, but lacks recruiter or admin oversight role"},
     },
 )
 
 DB = Annotated[AsyncSession, Depends(get_session)]
-Actor = Annotated[AuthContext, Depends(require_recruiter)]
+Actor = Annotated[AuthContext, Depends(require_recruiter_oversight)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 

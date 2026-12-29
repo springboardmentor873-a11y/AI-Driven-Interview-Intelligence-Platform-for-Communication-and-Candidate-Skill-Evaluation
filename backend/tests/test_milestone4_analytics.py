@@ -4,7 +4,14 @@ from datetime import timedelta
 
 from app.candidate.models import InterviewSession, Resume
 from app.core.clock import utcnow
-from tests.auth.helpers import PASSWORD, bearer, create_user, login_ok, user_with_token
+from tests.auth.helpers import (
+    PASSWORD,
+    bearer,
+    create_user,
+    login_ok,
+    set_status_sql,
+    user_with_token,
+)
 
 
 async def test_candidate_analytics_excludes_unevaluated_and_handles_missing_confidence(
@@ -419,3 +426,108 @@ async def test_admin_analytics_and_genuine_pending_recruiter_requests(client, se
     r_ana = await client.get("/api/v1/admin/analytics", headers=bearer(pending_token))
     assert c_ana.status_code == 403
     assert r_ana.status_code == 403
+
+
+async def test_admin_oversight_recruiter_endpoints_and_candidate_ownership_isolation(
+    client, session
+):
+    """Admins can inspect recruiter analytics, candidate directory, and PDF reports read-only,
+    without implicitly gaining recruiter role, and candidate /candidate/* practice stays isolated.
+    """
+    admin_only, admin_token = await user_with_token(
+        client, session, ("admin",), "m4_admin_oversight@example.com"
+    )
+    cand, cand_token = await user_with_token(
+        client, session, ("candidate",), "m4_cand_private@example.com"
+    )
+
+    resume = Resume(user_id=cand.id, filename="cand_cv.pdf", file_size=1024, status="parsed")
+    iv = InterviewSession(
+        user_id=cand.id,
+        job_role="Platform Engineer",
+        category="Technical",
+        difficulty="Intermediate",
+        question_count=1,
+        duration_seconds=180,
+        status="completed",
+        evaluation_status="completed",
+        score=88,
+        questions=[{"question_text": "Explain ACID.", "category": "Technical"}],
+        responses=[{"question": "Explain ACID.", "answer": "Atomicity, Consistency..."}],
+        evaluation={
+            "overall_score": 88,
+            "rating_label": "Good",
+            "pillar_scores": {
+                "communication": 86,
+                "confidence": None,
+                "technical_relevance": 90,
+                "professionalism": 87,
+            },
+            "scoring_breakdown": {
+                "available_weight_coverage": 0.75,
+                "is_complete_assessment": False,
+                "calculation_method": "Renormalized across available pillars.",
+            },
+        },
+        submitted_at=utcnow(),
+    )
+    session.add_all([resume, iv])
+    await session.commit()
+
+    # 1. Admin without explicit recruiter role can read recruiter oversight endpoints
+    stats_res = await client.get("/api/v1/recruiter/stats", headers=bearer(admin_token))
+    assert stats_res.status_code == 200
+    ana = await client.get("/api/v1/recruiter/analytics", headers=bearer(admin_token))
+    assert ana.status_code == 200
+    assert ana.json()["summary"]["total_candidates"] == 1
+
+    cand_list = await client.get("/api/v1/recruiter/candidates", headers=bearer(admin_token))
+    assert cand_list.status_code == 200
+    assert cand_list.json()["total"] == 1
+    assert cand_list.json()["items"][0]["email"] == "m4_cand_private@example.com"
+
+    detail = await client.get(
+        f"/api/v1/recruiter/candidates/{cand.id}", headers=bearer(admin_token)
+    )
+    assert detail.status_code == 200
+    assert detail.json()["interviews"][0]["score"] == 88
+
+    pdf = await client.get(
+        f"/api/v1/recruiter/candidates/{cand.id}/interviews/{iv.id}/report/pdf",
+        headers=bearer(admin_token),
+    )
+    assert pdf.status_code == 200
+    assert pdf.content.startswith(b"%PDF-")
+
+    # 2. Pure admin account is NOT treated as a candidate & did NOT receive recruiter role
+    me = (await client.get("/api/v1/users/me", headers=bearer(admin_token))).json()
+    assert me["roles"] == ["admin"]
+    assert (
+        await client.get(
+            f"/api/v1/recruiter/candidates/{admin_only.id}", headers=bearer(admin_token)
+        )
+    ).status_code == 404
+
+    # 3. Admin visiting Candidate Practice (/candidate/*) only accesses their OWN records
+    own_ivs = (await client.get("/api/v1/candidate/interviews", headers=bearer(admin_token))).json()
+    own_res = (await client.get("/api/v1/candidate/resumes", headers=bearer(admin_token))).json()
+    assert own_ivs == []
+    assert own_res == []
+    assert (
+        await client.get(f"/api/v1/candidate/interviews/{iv.id}", headers=bearer(admin_token))
+    ).status_code == 404
+    assert (
+        await client.get(f"/api/v1/candidate/resumes/{resume.id}", headers=bearer(admin_token))
+    ).status_code == 404
+
+    # 4. Candidate and suspended user cannot access recruiter oversight or admin endpoints
+    cand_rec_res = await client.get("/api/v1/recruiter/candidates", headers=bearer(cand_token))
+    assert cand_rec_res.status_code == 403
+    cand_stats_res = await client.get("/api/v1/recruiter/stats", headers=bearer(cand_token))
+    assert cand_stats_res.status_code == 403
+
+    await set_status_sql(session, admin_only.id, "suspended")
+    susp_rec_res = await client.get("/api/v1/recruiter/candidates", headers=bearer(admin_token))
+    assert susp_rec_res.status_code == 401
+    susp_admin_res = await client.get("/api/v1/admin/users", headers=bearer(admin_token))
+    assert susp_admin_res.status_code == 401

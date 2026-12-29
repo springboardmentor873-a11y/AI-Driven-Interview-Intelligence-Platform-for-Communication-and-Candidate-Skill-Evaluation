@@ -16,6 +16,7 @@ import ResetPassword from "./pages/ResetPassword";
 import RecruiterDashboard from "./pages/RecruiterDashboard";
 import CandidateDirectory from "./pages/CandidateDirectory";
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminUsers from "./pages/AdminUsers";
 import Profile from "./pages/Profile";
 import Unauthorized from "./pages/Unauthorized";
 
@@ -143,7 +144,7 @@ export default function App() {
         }
       >
         <Route index element={<AdminDashboard />} />
-        <Route path="users" element={<AdminDashboard />} />
+        <Route path="users" element={<AdminUsers />} />
       </Route>
 
       {/* Shared Account Profile */}

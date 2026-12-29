@@ -147,7 +147,7 @@ export default function CandidateDirectory() {
         description="Search, inspect, and evaluate candidates registered across all mock interview tracks."
       />
 
-      {errorMsg && (
+      {errorMsg && candidates.length > 0 && (
         <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertCircle size={15} />
@@ -307,13 +307,34 @@ export default function CandidateDirectory() {
         <div className="flex items-center justify-between mb-4">
           <SectionTitle
             title="Candidate Pool"
-            subtitle={`Showing ${candidates.length} of ${total} registered candidates`}
+            subtitle={
+              errorMsg && candidates.length === 0
+                ? "Unable to load registered candidates"
+                : `Showing ${candidates.length} of ${total} registered candidates`
+            }
           />
         </div>
 
         {loading ? (
           <div className="py-16 text-center text-xs text-slate-500">
             Searching candidates...
+          </div>
+        ) : errorMsg && candidates.length === 0 ? (
+          <div
+            className="p-6 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            data-testid="candidate-directory-error"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle size={16} className="flex-shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchCandidates}
+              className="btn-secondary text-xs self-start sm:self-auto"
+            >
+              Retry
+            </button>
           </div>
         ) : candidates.length > 0 ? (
           <div className="data-table-container">
@@ -399,6 +420,11 @@ export default function CandidateDirectory() {
                 onClick={() => {
                   setSearchQuery("");
                   setStatusFilter("all");
+                  setCategoryFilter("all");
+                  setDifficultyFilter("all");
+                  setMinScoreFilter("");
+                  setCompletedOnly(false);
+                  setSortBy("recent");
                   setPage(0);
                   fetchCandidates();
                 }}

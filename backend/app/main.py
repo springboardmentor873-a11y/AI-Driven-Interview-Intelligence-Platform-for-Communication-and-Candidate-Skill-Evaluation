@@ -68,7 +68,10 @@ def _mount_frontend_spa(app: FastAPI, settings: Settings) -> None:
             target = (dist_dir / full_path).resolve()
             if target.is_relative_to(dist_dir) and target.is_file():
                 return FileResponse(target)
-        return FileResponse(index_html)
+        return FileResponse(
+            index_html,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
 
 def _configure_app_logging(settings: Settings) -> None:

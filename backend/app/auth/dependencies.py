@@ -95,6 +95,7 @@ def require_role(role: RoleLike) -> Callable[..., Awaitable[AuthContext]]:
 # resolves the dependency once per request even when it is used at router and handler level.
 require_candidate = require_role(RoleName.CANDIDATE)
 require_recruiter = require_role(RoleName.RECRUITER)
+require_recruiter_oversight = require_roles(RoleName.RECRUITER, RoleName.ADMIN)
 require_admin = require_role(RoleName.ADMIN)
 
 

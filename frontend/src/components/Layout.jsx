@@ -51,6 +51,7 @@ export default function Layout() {
 
   const isCurrentRecruiterSection = location.pathname.startsWith("/recruiter");
   const isCurrentAdminSection = location.pathname.startsWith("/admin");
+  const isCurrentProfileSection = location.pathname.startsWith("/profile");
 
   let activeLinks = candidateLinks;
   let workspaceSection = "Candidate Workspace";
@@ -61,12 +62,22 @@ export default function Layout() {
   } else if (isCurrentRecruiterSection && (isRecruiter || isAdmin)) {
     activeLinks = recruiterLinks;
     workspaceSection = "Recruiter Workspace";
+  } else if (isCurrentProfileSection) {
+    if (primaryRole === "admin") {
+      activeLinks = adminLinks;
+    } else if (primaryRole === "recruiter") {
+      activeLinks = recruiterLinks;
+    }
+    workspaceSection = "Account Settings";
   }
 
-  const activeTitle =
-    activeLinks.find((x) =>
-      x.end ? location.pathname === x.to : location.pathname.startsWith(x.to)
-    )?.label || "Workspace";
+  const activeTitle = isCurrentProfileSection
+    ? "Profile & Settings"
+    : location.pathname.startsWith("/app/report")
+      ? "Assessment Report"
+      : activeLinks.find((x) =>
+          x.end ? location.pathname === x.to : location.pathname.startsWith(x.to)
+        )?.label || "Workspace";
 
   const handleLogout = async () => {
     await logout();
@@ -163,16 +174,17 @@ export default function Layout() {
                   <span>Go to Recruiter View</span>
                 </NavLink>
               )}
-              {(isCurrentAdminSection || isCurrentRecruiterSection) && (
-                <NavLink
-                  to="/app"
-                  onClick={() => setOpen(false)}
-                  className="nav-item text-slate-600 hover:text-slate-900"
-                >
-                  <PlayCircle size={16} />
-                  <span>Candidate Practice</span>
-                </NavLink>
-              )}
+              {(isCandidate || isAdmin) &&
+                (isCurrentAdminSection || isCurrentRecruiterSection || isCurrentProfileSection) && (
+                  <NavLink
+                    to="/app"
+                    onClick={() => setOpen(false)}
+                    className="nav-item text-slate-600 hover:text-slate-900"
+                  >
+                    <PlayCircle size={16} />
+                    <span>Candidate Practice</span>
+                  </NavLink>
+                )}
             </div>
           )}
         </nav>

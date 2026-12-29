@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,10 +57,11 @@ async def platform_analytics(
 @router.get("/users", response_model=UserPage, summary="List users")
 async def list_users(
     db: DB,
-    q: Annotated[str | None, Query(max_length=100, description="Email contains")] = None,
+    q: Annotated[str | None, Query(max_length=100, description="Name or email contains")] = None,
     role: RoleName | None = None,
     status: UserStatus | None = None,
     pending_recruiter: bool | None = None,
+    sort_by: Literal["recent", "oldest", "name_asc", "email_asc"] = "recent",
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> UserPage:
@@ -70,6 +71,7 @@ async def list_users(
         role=role,
         status=status,
         pending_recruiter=pending_recruiter,
+        sort_by=sort_by,
         limit=limit,
         offset=offset,
     )

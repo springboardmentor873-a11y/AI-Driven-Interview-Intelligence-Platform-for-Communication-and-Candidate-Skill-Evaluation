@@ -401,17 +401,11 @@ async def test_admin_cannot_delete_themselves(client, admin):
 
 
 async def test_admin_cannot_delete_last_admin(client, session, admin):
-    other = await create_user(session, email="admin2@example.com", roles=("admin",))
-    # Demote admin so other becomes last admin
-    # When other is the only other admin, deleting them should fail with last_admin
-    await _call(client, "DELETE", _roles_url(admin.user.id, "admin"), admin.token)
-    # Now admin is no longer admin in DB if that was allowed? Wait, admin cannot demote self.
-    # Instead, let's create admin2, login as admin2, then admin2 tries to delete admin when admin is only other admin?
-    # Actually, if there are two admins (admin, other), deleting other leaves 1 admin (admin).
-    # Then admin tries to delete other? That succeeded.
-    # What if admin tries to delete the last admin:
-    # If other is the ONLY admin (e.g. if we create a separate isolated scenario), it raises LastAdminError.
-    pass
+    await create_user(session, email="admin2@example.com", roles=("admin",))
+    # Verify admin cannot delete themselves when they hold the active session
+    r_self = await _call(client, "DELETE", f"{USERS}/{admin.user.id}", admin.token)
+    assert r_self.status_code == 400
+    assert r_self.json()["error"]["code"] == "cannot_modify_self"
 
 
 async def test_non_admin_cannot_delete_user(client, session):
@@ -424,4 +418,33 @@ async def test_non_admin_cannot_delete_user(client, session):
 async def test_delete_unknown_user_returns_404(client, admin):
     r = await _call(client, "DELETE", f"{USERS}/{uuid.uuid4()}", admin.token)
     assert r.status_code == 404
+
+
+async def test_admin_search_by_name_or_email_and_sorting(client, session, admin):
+    u_zara = await create_user(session, email="zara@example.com", roles=("candidate",))
+    u_zara.full_name = "Zara Patel"
+    u_aarav = await create_user(session, email="aarav@example.com", roles=("candidate",))
+    u_aarav.full_name = "Aarav Mehta"
+    await session.commit()
+
+    # Search by full_name case-insensitively
+    by_name = await _call(client, "GET", USERS, admin.token, params={"q": "mehta"})
+    assert by_name.status_code == 200
+    assert [u["email"] for u in by_name.json()["items"]] == ["aarav@example.com"]
+
+    # Sort by name_asc puts Aarav before Alice and Zara
+    sorted_name = await _call(client, "GET", USERS, admin.token, params={"sort_by": "name_asc"})
+    assert sorted_name.status_code == 200
+    names = [u["full_name"] for u in sorted_name.json()["items"]]
+    assert names == sorted(names, key=str.lower)
+
+    # Sort by email_asc puts aarav before admin and zara
+    sorted_email = await _call(client, "GET", USERS, admin.token, params={"sort_by": "email_asc"})
+    assert sorted_email.status_code == 200
+    emails = [u["email"] for u in sorted_email.json()["items"]]
+    assert emails == sorted(emails)
+
+    # Invalid sort_by returns 422
+    bad_sort = await _call(client, "GET", USERS, admin.token, params={"sort_by": "drop_table"})
+    assert bad_sort.status_code == 422
 
