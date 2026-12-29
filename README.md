@@ -4,11 +4,19 @@ AI-powered mock interview and candidate assessment platform. Candidates practise
 behavioral and aptitude interviews with AI-driven questions, speech and behavior analysis, scoring
 and feedback.
 
+**Live demo:** https://smarthire-aman.duckdns.org (online while the AWS server is running)
+
+## Features
+- Candidates: resume analysis, mock interviews with camera and microphone, scores and feedback, history, analytics, PDF reports
+- Recruiters: interview templates, candidate reports, comparison, session monitoring
+- Admins: user roles and activation, AI settings, platform analytics, activity log
+- In-app notifications, email reminders and results
+
 ## Tech stack
 - Backend: Python, Django, Django REST Framework, SimpleJWT, Google OAuth2, Google Gemini, pdfplumber
 - Frontend: React (Vite), Tailwind CSS, Axios, React Router
 - Database: PostgreSQL (SQLite fallback for development)
-- DevOps: Docker and Docker Compose, Git and GitHub
+- DevOps: Docker and Docker Compose, gunicorn, nginx, Caddy (HTTPS), GitHub Actions, AWS EC2
 - Testing: Pytest
 
 ## Run with Docker
@@ -25,6 +33,7 @@ and feedback.
 | backend/.env | CORS_ORIGINS | Allowed frontend origin |
 | backend/.env | GOOGLE_CLIENT_ID | Google sign-in |
 | backend/.env | GEMINI_API_KEY, GEMINI_MODEL, GEMINI_FALLBACK_MODEL (optional) | Gemini, for skill extraction, question generation, answer review (scoring) and feedback. Without a key the app uses its built-in fallbacks: scores are partial and feedback is written by rules |
+| backend/.env | EMAIL_HOST_USER, EMAIL_HOST_PASSWORD | Email (a Gmail App Password). Without them emails are printed to the log |
 | backend/.env | AI_REVIEW_RATE (optional) | Most AI reviews one user can trigger, default `30/hour` |
 | frontend/.env | VITE_API_URL | Backend address |
 | frontend/.env | VITE_GOOGLE_CLIENT_ID | Google sign-in |
@@ -54,7 +63,7 @@ frontend/src/
   context/         Auth state
   components/      Navbar, layouts, form controls, protected routes, interview room parts
   hooks/           Camera and microphone, recording
-  pages/           Login, Register, Dashboard, Resumes, Templates, Interview setup and room, Admin users
+  pages/           Login, Register, Dashboard, Resumes, Templates, Interview setup and room, History, Analytics, Admin users
 docs/              Scope and workflows, database schema, API reference, wireframes
 ```
 
@@ -74,4 +83,4 @@ docs/              Scope and workflows, database schema, API reference, wirefram
 | 1. Requirements, database design and core setup | Complete |
 | 2. Resume parsing and interview engine | Complete |
 | 3. Speech analysis and AI monitoring | Complete |
-| 4. Analytics, testing and deployment | In progress (Day 8: deployment and demo) |
+| 4. Analytics, testing and deployment | Deployed on AWS; final live testing in progress |

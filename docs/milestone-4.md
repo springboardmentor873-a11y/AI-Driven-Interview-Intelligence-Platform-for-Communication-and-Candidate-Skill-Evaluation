@@ -403,13 +403,19 @@ timed reminders and all emails wait. The admin Email tab shows "Waiting to send"
 Follow [deployment.md](deployment.md). Tick each item on the live site.
 
 - [ ] Register, sign in, Google sign-in
-- [ ] Upload a resume and check the extracted skills
+- [x] Upload a resume and check the extracted skills
 - [ ] Full interview with camera and microphone, then score and feedback
 - [ ] History, analytics and PDF downloads
 - [ ] Recruiter: template, candidate report, comparison, CSV
 - [ ] Admin: change a role, deactivate and reactivate, AI test, test email
 - [ ] Reminder notification and email arrive
 - [ ] Performance check passes and CI is green
+
+## Deployment record
+
+- AWS EC2 (Mumbai) with an Elastic IP, DuckDNS domain and HTTPS through Caddy.
+- Gemini analysis and Gmail delivery work on the live site.
+- Health endpoint: 100 requests, 10 at once, 0 failed, p95 390 ms. Live interviews were not load tested.
 
 ## Known differences from the SRS
 
