@@ -44,7 +44,8 @@ def test_rejects_unknown_environment():
         make(database_url=VALID_URL, environment="staging")
 
 
-def test_cors_origin_parsing():
+def test_cors_origin_parsing(monkeypatch):
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
     s = make(database_url=VALID_URL, cors_origins=" http://a.com, http://b.com ,,")
     assert s.cors_origin_list == ["http://a.com", "http://b.com"]
     assert make(database_url=VALID_URL).cors_origin_list == []

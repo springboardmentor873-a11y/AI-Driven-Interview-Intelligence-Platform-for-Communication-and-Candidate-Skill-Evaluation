@@ -3,7 +3,17 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,8 +30,6 @@ from app.candidate import (
     storage_service,
     vision_service,
 )
-from app.notifications import repository as notif_repo
-from app.notifications import service as notif_service
 from app.candidate.schemas import (
     AudioTranscriptionResponse,
     CandidateAnalyticsResponse,
@@ -41,8 +49,9 @@ from app.candidate.schemas import (
 from app.core.clock import utcnow
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
+from app.notifications import repository as notif_repo
+from app.notifications import service as notif_service
 from app.users.models import RoleName
-
 
 router = APIRouter(
     prefix="/candidate",
@@ -230,7 +239,7 @@ async def get_resume_analysis(
     summary="Upload and process real PDF or DOCX resume",
 )
 async def upload_resume(
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
     auth: Auth = None,
     db: DB = None,
     settings: AppSettings = None,
@@ -331,7 +340,7 @@ async def upload_resume(
 )
 async def replace_resume_file(
     resume_id: uuid.UUID,
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
     auth: Auth = None,
     db: DB = None,
     settings: AppSettings = None,
@@ -528,7 +537,9 @@ async def list_interviews(
 
 
 @router.get(
-    "/interviews/{interview_id}", response_model=InterviewRead, summary="Get interview session details"
+    "/interviews/{interview_id}",
+    response_model=InterviewRead,
+    summary="Get interview session details",
 )
 async def get_interview(interview_id: uuid.UUID, auth: Auth, db: DB) -> InterviewRead:
     item = await repository.get_interview(db, interview_id, auth.user.id)
@@ -612,8 +623,8 @@ async def upload_question_audio(
     db: DB,
     settings: AppSettings,
     question_index: Annotated[int, Form(ge=0, le=50)],
+    file: Annotated[UploadFile, File()],
     duration_seconds: Annotated[int, Form(ge=0)] = 0,
-    file: UploadFile = File(...),
 ) -> AudioTranscriptionResponse:
     session = await repository.get_interview(db, interview_id, auth.user.id)
     if not session:
@@ -701,7 +712,7 @@ async def analyze_interview_video_frame(
     auth: Auth,
     db: DB,
     settings: AppSettings,
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
 ) -> VideoFrameAnalyzeResponse:
     session = await repository.get_interview(db, interview_id, auth.user.id)
     if not session:
@@ -842,7 +853,11 @@ async def submit_interview(
     email_sender = getattr(request.app.state, "email_sender", None)
     if updated_session is not None:
         if eval_status == "completed":
-            score_note = f" Score: {score}%." if score is not None else " No answers were recorded to score."
+            score_note = (
+                f" Score: {score}%."
+                if score is not None
+                else " No answers were recorded to score."
+            )
             await notif_service.emit_notification(
                 db,
                 user_id=auth.user.id,
@@ -947,8 +962,8 @@ async def evaluate_interview(
             kind="evaluation_failed",
             title=f"Assessment Retry Needed: {session.job_role}",
             message=(
-                f"Your answers for {session.job_role} remain saved, but feedback generation failed. "
-                "Open the report to retry evaluation."
+                f"Your answers for {session.job_role} remain saved, but feedback "
+                "generation failed. Open the report to retry evaluation."
             ),
             link_url=f"/app/report?id={session.id}",
             dedupe_key=f"evaluation_failed:{session.id}",
@@ -978,7 +993,9 @@ async def evaluate_interview(
             db, auth.user.id, f"evaluation_failed:{updated.id}"
         )
         email_sender = getattr(request.app.state, "email_sender", None)
-        score_note = f" Score: {score}%." if score is not None else " No answers were recorded to score."
+        score_note = (
+            f" Score: {score}%." if score is not None else " No answers were recorded to score."
+        )
         await notif_service.emit_notification(
             db,
             user_id=auth.user.id,

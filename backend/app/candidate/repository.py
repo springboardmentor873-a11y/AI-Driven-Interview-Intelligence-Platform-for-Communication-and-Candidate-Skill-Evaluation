@@ -1,10 +1,9 @@
 """Database repository layer for candidate resumes and mock interviews."""
 
-from datetime import datetime
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.candidate.models import InterviewSession, Resume

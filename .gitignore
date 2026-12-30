@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
 
 # Python
 __pycache__/
@@ -17,17 +20,28 @@ build/
 venv/
 ENV/
 
+# Node & Frontend build/cache artifacts
+node_modules/
+frontend/node_modules/
+.vite/
+**/.vite/
+frontend/dist/
+
 # Test and lint artifacts
 .pytest_cache/
 .ruff_cache/
 .coverage
 htmlcov/
+coverage/
 
-# Uploads
+# Temporary browser QA and upload artifacts
 uploads/
 backend/uploads/
+tmp-qa/
+*.log
 
 # Editors and operating systems
 .DS_Store
+**/.DS_Store
 .vscode/
 .idea/

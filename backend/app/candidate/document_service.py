@@ -2,14 +2,13 @@
 
 import io
 import os
-from pathlib import Path
 import re
 import uuid
 import zipfile
+from pathlib import Path
 
-from pypdf import PdfReader
 from docx import Document
-
+from pypdf import PdfReader
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
 ALLOWED_MIME_TYPES = {
@@ -68,12 +67,13 @@ def prepare_upload_metadata(
     filename: str,
     max_size_mb: int = 10,
 ) -> tuple[str, int, str, str]:
-    """Validate size, sanitize filename, inspect magic bytes, and return `(clean_name, size, mime, ext)`."""
+    """Validate size, sanitize filename, inspect magic bytes, and return metadata."""
     max_bytes = max_size_mb * 1024 * 1024
     file_size = len(file_bytes)
     if file_size > max_bytes:
         raise ValueError(
-            f"File size ({file_size / (1024 * 1024):.1f} MB) exceeds maximum allowed limit of {max_size_mb} MB."
+            f"File size ({file_size / (1024 * 1024):.1f} MB) exceeds maximum allowed "
+            f"limit of {max_size_mb} MB."
         )
 
     clean_filename = sanitize_filename(filename)
@@ -122,7 +122,10 @@ def extract_text_from_bytes(file_bytes: bytes, filename: str) -> tuple[str | Non
                 return (
                     full_text,
                     "failed_ocr_required",
-                    "This document appears to be a scanned image or contains no selectable text. OCR processing is required.",
+                    (
+                        "This document appears to be a scanned image or contains no selectable "
+                        "text. OCR processing is required."
+                    ),
                 )
 
             return full_text, "parsed", None
@@ -175,5 +178,5 @@ def delete_stored_document(storage_path: str | None) -> None:
         p = Path(storage_path)
         if p.is_file():
             p.unlink()
-    except Exception:
-        pass
+    except OSError:
+        return

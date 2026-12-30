@@ -3,7 +3,6 @@
 import re
 from typing import Any
 
-
 # Curated catalog of technical skills by category
 TECH_SKILL_CATALOG: dict[str, list[str]] = {
     "programming_languages": [
@@ -81,9 +80,17 @@ def extract_phone_numbers(text: str) -> list[str]:
 
 
 def extract_links(text: str) -> dict[str, str | None]:
-    linkedin_match = re.search(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[a-zA-Z0-9_-]+", text, re.IGNORECASE)
-    github_match = re.search(r"(?:https?://)?(?:www\.)?github\.com/[a-zA-Z0-9_-]+", text, re.IGNORECASE)
-    portfolio_match = re.search(r"(?:https?://)(?:[a-zA-Z0-9_-]+\.)+(?:com|dev|io|tech|me)(?:/[^\s]*)?", text, re.IGNORECASE)
+    linkedin_match = re.search(
+        r"(?:https?://)?(?:www\.)?linkedin\.com/in/[a-zA-Z0-9_-]+", text, re.IGNORECASE
+    )
+    github_match = re.search(
+        r"(?:https?://)?(?:www\.)?github\.com/[a-zA-Z0-9_-]+", text, re.IGNORECASE
+    )
+    portfolio_match = re.search(
+        r"(?:https?://)(?:[a-zA-Z0-9_-]+\.)+(?:com|dev|io|tech|me)(?:/[^\s]*)?",
+        text,
+        re.IGNORECASE,
+    )
 
     return {
         "linkedin": linkedin_match.group(0) if linkedin_match else None,
@@ -105,14 +112,14 @@ def extract_skills(text: str) -> dict[str, list[str]]:
         for skill in skills:
             # Word boundary regex checking
             escaped = re.escape(skill.lower())
-            if skill.lower() in ("c", "r"):
-                pattern = rf"(?<=\s){escaped}(?=\s)"
-            elif "+" in skill:
+            if skill.lower() in ("c", "r") or "+" in skill:
                 pattern = rf"(?<=\s){escaped}(?=\s)"
             else:
                 pattern = rf"\b{escaped}\b"
 
-            if re.search(pattern, normalized, re.IGNORECASE) or re.search(pattern, lower_text, re.IGNORECASE):
+            if re.search(pattern, normalized, re.IGNORECASE) or re.search(
+                pattern, lower_text, re.IGNORECASE
+            ):
                 if skill not in categorized[cat]:
                     categorized[cat].append(skill)
                 if skill not in all_flat:
@@ -125,9 +132,12 @@ def extract_skills(text: str) -> dict[str, list[str]]:
 def extract_name(text: str, email: str | None = None) -> str:
     """Extract candidate name from header lines."""
     lines = [line.strip() for line in text.split("\n") if line.strip()]
+    skip_words = [
+        "resume", "curriculum", "vitae", "page", "email", "phone", "contact", "http", "@",
+    ]
     for line in lines[:8]:
         # Skip labels or emails or urls
-        if any(w in line.lower() for w in ["resume", "curriculum", "vitae", "page", "email", "phone", "contact", "http", "@"]):
+        if any(w in line.lower() for w in skip_words):
             continue
         # Clean line
         words = line.split()
@@ -171,8 +181,9 @@ def extract_education(text: str) -> list[dict[str, Any]]:
 
     # If no regex matched, look for University or Institute
     if not education_entries:
+        edu_terms = ["university", "institute", "college", "school of"]
         for line in lines:
-            if any(term in line.lower() for term in ["university", "institute", "college", "school of"]):
+            if any(term in line.lower() for term in edu_terms):
                 year_match = re.search(r"\b(19\d\d|20\d\d)\b", line)
                 education_entries.append({
                     "degree": "Higher Education",
@@ -198,7 +209,11 @@ def extract_experience(text: str) -> list[dict[str, Any]]:
     for line in lines:
         lower = line.lower()
         if any(role in lower for role in exp_keywords) and len(line.split()) < 12:
-            year_match = re.search(r"\b(19\d\d|20\d\d)\s*(?:-|–|to)\s*(?:(19\d\d|20\d\d)|present|current)\b", line, re.IGNORECASE)
+            year_match = re.search(
+                r"\b(19\d\d|20\d\d)\s*(?:-|–|to)\s*(?:(19\d\d|20\d\d)|present|current)\b",
+                line,
+                re.IGNORECASE,
+            )
             entry = {
                 "job_title": line.strip(),
                 "company": "Company",
@@ -221,13 +236,23 @@ def extract_projects(text: str) -> list[dict[str, Any]]:
         stripped = line.strip()
         lower = stripped.lower()
 
-        if any(h == lower for h in ["projects", "academic projects", "personal projects", "key projects"]):
+        project_headers = ["projects", "academic projects", "personal projects", "key projects"]
+        section_breaks = [
+            "experience", "education", "skills", "certifications", "achievements",
+        ]
+        if any(h == lower for h in project_headers):
             in_project_section = True
             continue
-        elif in_project_section and any(h == lower for h in ["experience", "education", "skills", "certifications", "achievements"]):
+        elif in_project_section and any(h == lower for h in section_breaks):
             break
 
-        if in_project_section and stripped and len(stripped.split()) <= 8 and not stripped.startswith("-") and not stripped.startswith("•"):
+        if (
+            in_project_section
+            and stripped
+            and len(stripped.split()) <= 8
+            and not stripped.startswith("-")
+            and not stripped.startswith("•")
+        ):
             # Potential project title
             desc_lines = []
             for j in range(i + 1, min(i + 4, len(lines))):
@@ -237,10 +262,15 @@ def extract_projects(text: str) -> list[dict[str, Any]]:
                 elif len(next_line.split()) > 8:
                     desc_lines.append(next_line)
 
+            joined_desc = " ".join(desc_lines)
+            tech_candidates = (
+                TECH_SKILL_CATALOG["programming_languages"]
+                + TECH_SKILL_CATALOG["frameworks_and_libraries"]
+            )
             projects.append({
                 "name": stripped,
-                "description": " ".join(desc_lines) if desc_lines else "Project details and development contributions.",
-                "technologies": [t for t in TECH_SKILL_CATALOG["programming_languages"] + TECH_SKILL_CATALOG["frameworks_and_libraries"] if t.lower() in " ".join(desc_lines).lower()],
+                "description": joined_desc or "Project details and development contributions.",
+                "technologies": [t for t in tech_candidates if t.lower() in joined_desc.lower()],
                 "contributions": desc_lines,
             })
 
@@ -277,11 +307,17 @@ def parse_resume_text(raw_text: str) -> dict[str, Any]:
 
     # Certifications detection
     certifications = []
+    cert_terms = [
+        "certified", "certification", "coursera", "aws certified", "google cloud", "hackerrank",
+    ]
     for line in raw_text.split("\n"):
         stripped = line.strip()
-        if any(c in stripped.lower() for c in ["certified", "certification", "coursera", "aws certified", "google cloud", "hackerrank"]):
-            if len(stripped.split()) < 12 and stripped not in certifications:
-                certifications.append(stripped)
+        if (
+            any(c in stripped.lower() for c in cert_terms)
+            and len(stripped.split()) < 12
+            and stripped not in certifications
+        ):
+            certifications.append(stripped)
 
     return {
         "personal_info": {

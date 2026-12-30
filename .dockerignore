@@ -13,16 +13,24 @@ frontend/.env
 frontend/.env.*
 !backend/.env.example
 !frontend/.env.example
+*.pem
+*.key
+*.p12
 
 # Dependencies, build artifacts & caches
 **/node_modules
+.vite
+**/.vite
 frontend/dist
+coverage
 **/.venv
 **/.venv/**
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
 **/.ruff_cache
+.coverage
+htmlcov
 
 # Uploaded documents & local runtime artifacts
 uploads
@@ -30,7 +38,9 @@ uploads/**
 backend/uploads
 backend/uploads/**
 images
+tmp-qa
 *.pdf
+*.log
 MILESTONE4_PROGRESS.md
 backend/tests
 backend/docker

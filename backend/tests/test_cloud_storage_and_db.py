@@ -414,6 +414,10 @@ async def test_production_demo_invite_code_gating_for_register_google_and_existi
         assert existing_google.email == "existing.google@example.com"
 
         def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str) -> str:
+            monkeypatch_obj.setenv(
+                "GOOGLE_CLIENT_ID", "test-google-client.apps.googleusercontent.com"
+            )
+            get_settings.cache_clear()
             mock_google_jwks_client(monkeypatch_obj)
             return sign_google_id_token(email=email, sub=sub, name=name)
 
@@ -554,6 +558,8 @@ async def test_registration_mode_open_invite_only_closed_allowlist_and_rate_limi
     from app.core.config import get_settings
 
     def _mock_google(monkeypatch_obj, *, email: str, sub: str, name: str) -> str:
+        monkeypatch_obj.setenv("GOOGLE_CLIENT_ID", "test-google-client.apps.googleusercontent.com")
+        get_settings.cache_clear()
         mock_google_jwks_client(monkeypatch_obj)
         return sign_google_id_token(email=email, sub=sub, name=name)
 

@@ -1,20 +1,13 @@
 """Comprehensive automated tests for Milestone 2 - Resume Parsing & Interview Engine."""
 
+import asyncio
 import io
-import uuid
 from pathlib import Path
-from docx import Document
-from pypdf import PdfWriter
-import pytest
-from sqlalchemy import select
 
-from app.candidate.models import InterviewSession, Resume
+from docx import Document
+
 from tests.auth.helpers import (
-    ADMIN_EMAIL,
-    PASSWORD,
     bearer,
-    create_user,
-    login_ok,
     user_with_token,
 )
 
@@ -43,7 +36,7 @@ def _create_sample_docx(content: str = "Sample Resume Text") -> bytes:
     return buf.getvalue()
 
 
-# --------------------------------------------------------------------------- Resume Upload & Parsing
+# --- Milestone 2 Resume & Interview Tests ---
 
 
 async def test_candidate_can_upload_pdf_resume(client, session):
@@ -55,7 +48,8 @@ async def test_candidate_can_upload_pdf_resume(client, session):
         "Education: Bachelor of Technology in Computer Science 2024\n"
         "Skills: Python, FastAPI, React, PostgreSQL, Docker, Git, Machine Learning\n"
         "Experience: Software Engineer Intern at Tech Corp 2023 - 2024\n"
-        "Projects: SmartHire AI Platform - Built candidate interview intelligence platform using Python and React."
+        "Projects: SmartHire AI Platform - Built candidate interview intelligence "
+        "platform using Python and React."
     )
     pdf_bytes = _create_sample_pdf(resume_text)
 
@@ -116,7 +110,10 @@ async def test_candidate_can_upload_docx_resume(client, session):
     )
     docx_bytes = _create_sample_docx(docx_text)
 
-    files = {"file": ("john_smith.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}
+    docx_mime = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    files = {"file": ("john_smith.docx", docx_bytes, docx_mime)}
     res = await client.post(
         "/api/v1/candidate/resumes/upload",
         headers=bearer(token),
@@ -154,22 +151,35 @@ async def test_upload_rejects_empty_file(client, session):
 
 
 async def test_upload_rejects_corrupted_pdf(client, session):
-    user, token = await user_with_token(client, session, ("candidate",), "cand_corrupt_pdf@example.com")
+    user, token = await user_with_token(
+        client, session, ("candidate",), "cand_corrupt_pdf@example.com"
+    )
     res = await client.post(
         "/api/v1/candidate/resumes/upload",
         headers=bearer(token),
-        files={"file": ("corrupted.pdf", b"%PDF-1.4\ncorrupted_not_a_real_pdf_stream", "application/pdf")},
+        files={
+            "file": (
+                "corrupted.pdf",
+                b"%PDF-1.4\ncorrupted_not_a_real_pdf_stream",
+                "application/pdf",
+            )
+        },
     )
     assert res.status_code == 400
     assert "Corrupted or invalid PDF" in res.text
 
 
 async def test_upload_rejects_corrupted_docx(client, session):
-    user, token = await user_with_token(client, session, ("candidate",), "cand_corrupt_docx@example.com")
+    user, token = await user_with_token(
+        client, session, ("candidate",), "cand_corrupt_docx@example.com"
+    )
+    docx_mime = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
     res = await client.post(
         "/api/v1/candidate/resumes/upload",
         headers=bearer(token),
-        files={"file": ("corrupted.docx", b"PK\x03\x04corrupted_not_a_zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        files={"file": ("corrupted.docx", b"PK\x03\x04corrupted_not_a_zip", docx_mime)},
     )
     assert res.status_code == 400
     assert "Corrupted or invalid DOCX" in res.text
@@ -205,7 +215,7 @@ async def test_candidate_can_delete_resume(client, session):
     resume_id = res.json()["id"]
     storage_path = res.json()["storage_path"]
     assert storage_path is not None
-    assert Path(storage_path).is_file()
+    assert await asyncio.to_thread(Path(storage_path).is_file)
 
     # Delete it
     del_res = await client.delete(
@@ -220,7 +230,7 @@ async def test_candidate_can_delete_resume(client, session):
         headers=bearer(token),
     )
     assert get_res.status_code == 404
-    assert not Path(storage_path).is_file()
+    assert not await asyncio.to_thread(Path(storage_path).is_file)
 
 
 # --------------------------------------------------------------------------- Interview Engine
@@ -228,13 +238,16 @@ async def test_candidate_can_delete_resume(client, session):
 
 async def test_candidate_can_generate_and_complete_interview(client, session, monkeypatch):
     import json
+
     from app.ai.gemini import GeminiService
 
     async def _fake_run_generate_content(self, contents, *, temperature, timeout_seconds=None):
         prompt_str = str(contents)
         if "STRUCTURED EXTRACTED DETAILS" in prompt_str:
             return json.dumps({
-                "summary": "Backend engineer experienced with Python, FastAPI, PostgreSQL, and Docker.",
+                "summary": (
+                    "Backend engineer experienced with Python, FastAPI, PostgreSQL, and Docker."
+                ),
                 "experience_level": "Mid-Level",
                 "categorized_technical_skills": {
                     "programming_languages": ["Python"],
@@ -252,12 +265,16 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
         if "REQUIRED NUMBER OF QUESTIONS" in prompt_str.upper():
             return json.dumps([
                 {
-                    "question_text": "How do you manage async connection pooling in Python and FastAPI?",
+                    "question_text": (
+                        "How do you manage async connection pooling in Python and FastAPI?"
+                    ),
                     "category": "Technical",
                     "difficulty": "Intermediate",
                     "related_skill_or_topic": "Python",
                     "question_order": 1,
-                    "evaluation_guidance": "Discuss event loop non-blocking I/O and SQLAlchemy pool sizing.",
+                    "evaluation_guidance": (
+                        "Discuss event loop non-blocking I/O and SQLAlchemy pool sizing."
+                    ),
                 },
                 {
                     "question_text": "How do you diagnose slow queries and scale PostgreSQL?",
@@ -268,12 +285,17 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
                     "evaluation_guidance": "Cover EXPLAIN ANALYZE, indexing, and pgbouncer.",
                 },
                 {
-                    "question_text": "Explain container security hardening in Docker for Smart Analytics Platform.",
+                    "question_text": (
+                        "Explain container security hardening in Docker "
+                        "for Smart Analytics Platform."
+                    ),
                     "category": "Technical",
                     "difficulty": "Intermediate",
                     "related_skill_or_topic": "Docker",
                     "question_order": 3,
-                    "evaluation_guidance": "Cover non-root users, minimal base images, and secret handling.",
+                    "evaluation_guidance": (
+                        "Cover non-root users, minimal base images, and secret handling."
+                    ),
                 },
             ]), "gemini-3.5-flash-lite"
         return json.dumps({
@@ -282,7 +304,10 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
             "communication_and_clarity": 80,
             "problem_solving": 75,
             "relevance_and_depth": 76,
-            "summary": "Strong answers on Python async handling and PostgreSQL scaling; third question unanswered.",
+            "summary": (
+                "Strong answers on Python async handling and PostgreSQL scaling; "
+                "third question unanswered."
+            ),
             "key_strengths": ["Clear async I/O explanation", "Solid PostgreSQL pooling knowledge"],
             "key_gaps": ["Complete all interview prompts"],
             "recommended_topics": ["Docker Security"],
@@ -290,14 +315,18 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
             "question_evaluations": [
                 {
                     "question_order": 1,
-                    "question": "How do you manage async connection pooling in Python and FastAPI?",
+                    "question": (
+                        "How do you manage async connection pooling in Python and FastAPI?"
+                    ),
                     "category": "Technical",
                     "status": "answered",
                     "score": 8,
                     "what_went_well": "Explained asyncio and connection pooling accurately.",
                     "areas_for_improvement": "Quantify pool overflow settings.",
                     "suggestions": "Discuss pool_pre_ping.",
-                    "sample_strong_answer": "Configure SQLAlchemy AsyncEngine pool_size and max_overflow safely.",
+                    "sample_strong_answer": (
+                        "Configure SQLAlchemy AsyncEngine pool_size and max_overflow safely."
+                    ),
                 },
                 {
                     "question_order": 2,
@@ -308,18 +337,25 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
                     "what_went_well": "Referenced EXPLAIN plans, indexing, and pgbouncer.",
                     "areas_for_improvement": "Note composite index selectivity.",
                     "suggestions": "Include read replica trade-offs.",
-                    "sample_strong_answer": "Inspect pg_stat_statements, EXPLAIN ANALYZE, and pool connections.",
+                    "sample_strong_answer": (
+                        "Inspect pg_stat_statements, EXPLAIN ANALYZE, and pool connections."
+                    ),
                 },
                 {
                     "question_order": 3,
-                    "question": "Explain container security hardening in Docker for Smart Analytics Platform.",
+                    "question": (
+                        "Explain container security hardening in Docker "
+                        "for Smart Analytics Platform."
+                    ),
                     "category": "Technical",
                     "status": "unanswered",
                     "score": 0,
                     "what_went_well": "No response was submitted for this question.",
                     "areas_for_improvement": "Question left unanswered.",
                     "suggestions": "Explain non-root users.",
-                    "sample_strong_answer": "Run containers as non-root with pinned digests and dropped capabilities.",
+                    "sample_strong_answer": (
+                        "Run containers as non-root with pinned digests and dropped capabilities."
+                    ),
                 },
             ],
         }), "gemini-3.5-flash-lite"
@@ -371,7 +407,10 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
         headers=bearer(token),
         json={
             "question_index": 0,
-            "answer": "In Python, I utilize asyncio and FastAPI for non-blocking asynchronous request handling and connection pooling.",
+            "answer": (
+                "In Python, I utilize asyncio and FastAPI for non-blocking asynchronous "
+                "request handling and connection pooling."
+            ),
             "duration_seconds": 45,
         },
     )
@@ -386,7 +425,10 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
         headers=bearer(token),
         json={
             "question_index": 1,
-            "answer": "For PostgreSQL scaling, I use indexed columns, query explain plans, and connection pooling with pg_bouncer.",
+            "answer": (
+                "For PostgreSQL scaling, I use indexed columns, query explain plans, "
+                "and connection pooling with pg_bouncer."
+            ),
             "duration_seconds": 90,
         },
     )
@@ -459,7 +501,7 @@ async def test_candidate_can_generate_and_complete_interview(client, session, mo
     assert stats["average_score"] is not None
 
 
-# --------------------------------------------------------------------------- Candidate Isolation & Security
+# --- Candidate Isolation & Security ---
 
 
 async def test_candidate_cannot_access_other_candidates_resume(client, session):
@@ -498,8 +540,12 @@ async def test_candidate_cannot_access_other_candidates_resume(client, session):
 
 
 async def test_candidate_cannot_access_or_modify_other_candidates_interview(client, session):
-    user_a, token_a = await user_with_token(client, session, ("candidate",), "cand_session_a@example.com")
-    user_b, token_b = await user_with_token(client, session, ("candidate",), "cand_session_b@example.com")
+    user_a, token_a = await user_with_token(
+        client, session, ("candidate",), "cand_session_a@example.com"
+    )
+    user_b, token_b = await user_with_token(
+        client, session, ("candidate",), "cand_session_b@example.com"
+    )
 
     # User A starts interview
     gen_res = await client.post(
@@ -562,7 +608,12 @@ async def test_gemini_ai_generation_and_fallback_tracking():
             {"question_text": "Explain async/await.", "related_skill_or_topic": "Async JS"},
         ],
         responses=[
-            {"answer": "Event bubbling is when an event triggers on a child element and propagates up through parents in the DOM tree."},
+            {
+                "answer": (
+                    "Event bubbling is when an event triggers on a child element and "
+                    "propagates up through parents in the DOM tree."
+                )
+            },
             {"answer": ""},  # unanswered
         ],
     )
