@@ -41,6 +41,7 @@ numpy>=2.0.0
 # HTTP Requests
 requests>=2.32.3
 httpx>=0.28.1
+pypdf
 
 # Date and Time Utilities
 python-dateutil>=2.9.0
