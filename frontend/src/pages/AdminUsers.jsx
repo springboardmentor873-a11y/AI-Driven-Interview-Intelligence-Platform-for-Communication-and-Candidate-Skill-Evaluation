@@ -332,7 +332,7 @@ export default function AdminUsers() {
         />
 
         {pendingLoading ? (
-          <div className="py-6 text-center text-xs text-slate-500">
+          <div className="py-6 text-center text-xs text-ink-secondary">
             Checking pending recruiter requests...
           </div>
         ) : pendingRecruiters.length > 0 ? (
@@ -343,11 +343,11 @@ export default function AdminUsers() {
                 className="p-3.5 rounded-lg border border-amber-200 bg-amber-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div>
-                  <div className="font-semibold text-xs text-slate-900">
+                  <div className="font-semibold text-xs text-ink-primary">
                     {req.full_name}{" "}
-                    <span className="text-slate-500 font-normal">({req.email})</span>
+                    <span className="text-ink-secondary font-normal">({req.email})</span>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
+                  <div className="text-[11px] text-ink-secondary mt-0.5">
                     Requested:{" "}
                     {req.recruiter_requested_at
                       ? new Date(req.recruiter_requested_at).toLocaleString()
@@ -376,7 +376,7 @@ export default function AdminUsers() {
             ))}
           </div>
         ) : (
-          <div className="p-4 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-500">
+          <div className="p-4 rounded-lg bg-surface border border-line text-xs text-ink-secondary">
             No pending recruiter approval requests at this time.
           </div>
         )}
@@ -407,7 +407,7 @@ export default function AdminUsers() {
                 setRoleFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Roles</option>
               <option value="candidate">Candidate Only</option>
@@ -422,7 +422,7 @@ export default function AdminUsers() {
                 setStatusFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Statuses</option>
               <option value="active">Active Only</option>
@@ -436,7 +436,7 @@ export default function AdminUsers() {
                 setPendingFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Requests</option>
               <option value="pending">Pending Recruiter Requests</option>
@@ -449,7 +449,7 @@ export default function AdminUsers() {
                 setSortBy(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="recent">Newest Registered</option>
               <option value="oldest">Oldest Registered</option>
@@ -486,7 +486,7 @@ export default function AdminUsers() {
         />
 
         {loading ? (
-          <div className="py-16 text-center text-xs text-slate-500">
+          <div className="py-16 text-center text-xs text-ink-secondary">
             Loading registered user accounts...
           </div>
         ) : usersError ? (
@@ -531,10 +531,10 @@ export default function AdminUsers() {
                   return (
                     <tr key={u.id}>
                       <td>
-                        <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                        <div className="font-semibold text-ink-primary flex items-center gap-1.5 flex-wrap">
                           <span>{u.full_name}</span>
                           {isCurrent && (
-                            <span className="text-[10px] text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded">
+                            <span className="text-[10px] text-brand-700 font-bold bg-brand-50 px-1.5 py-0.5 rounded">
                               You
                             </span>
                           )}
@@ -542,7 +542,7 @@ export default function AdminUsers() {
                             <Badge variant="amber">Recruiter Request</Badge>
                           )}
                         </div>
-                        <div className="text-xs text-slate-500">{u.email}</div>
+                        <div className="text-xs text-ink-secondary">{u.email}</div>
                       </td>
                       <td>
                         <div className="flex flex-wrap items-center gap-1">
@@ -572,7 +572,7 @@ export default function AdminUsers() {
                                       type="button"
                                       title={`Revoke ${r} role`}
                                       onClick={() => handleRevokeRole(u, r)}
-                                      className="text-slate-400 hover:text-red-600 transition-colors p-0.5"
+                                      className="text-ink-muted hover:text-red-600 transition-colors p-0.5"
                                     >
                                       <X size={11} />
                                     </button>
@@ -581,12 +581,12 @@ export default function AdminUsers() {
                               );
                             })
                           ) : (
-                            <span className="text-[11px] text-slate-400 italic">No roles</span>
+                            <span className="text-[11px] text-ink-muted italic">No roles</span>
                           )}
                           <button
                             type="button"
                             onClick={() => openGrantRoleModal(u)}
-                            className="inline-flex items-center gap-0.5 text-[10px] text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 rounded"
+                            className="inline-flex items-center gap-0.5 text-[10px] text-ink-secondary hover:text-ink-primary bg-ocean-mist hover:bg-line-subtle px-1.5 py-0.5 rounded"
                             title="Assign role"
                           >
                             <Plus size={10} />
@@ -595,7 +595,7 @@ export default function AdminUsers() {
                         </div>
                       </td>
                       <td>
-                        <span className="text-xs text-slate-600 capitalize">
+                        <span className="text-xs text-ink-secondary capitalize">
                           {u.auth_provider || "Local"}
                         </span>
                       </td>
@@ -605,14 +605,14 @@ export default function AdminUsers() {
                         </Badge>
                       </td>
                       <td>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-ink-secondary">
                           {new Date(u.created_at).toLocaleDateString()}
                         </span>
                       </td>
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
                           {isCurrent ? (
-                            <span className="text-[11px] text-slate-400 italic">
+                            <span className="text-[11px] text-ink-muted italic">
                               Protected active session
                             </span>
                           ) : (
@@ -623,7 +623,7 @@ export default function AdminUsers() {
                                   onClick={() => handleQuickApproveRecruiter(u)}
                                   disabled={actionBusy}
                                   title="Approve recruiter privileges"
-                                  className="btn-secondary text-[11px] py-1 px-2 text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 border-indigo-200"
+                                  className="btn-secondary text-[11px] py-1 px-2 text-brand-700 hover:text-brand-900 hover:bg-brand-50 border-brand-200"
                                 >
                                   Approve Recruiter
                                 </button>
@@ -633,7 +633,7 @@ export default function AdminUsers() {
                                   onClick={() => handleRevokeRole(u, "recruiter")}
                                   disabled={actionBusy}
                                   title="Revoke recruiter privileges"
-                                  className="btn-secondary text-[11px] py-1 px-2 text-purple-700 hover:text-purple-900 hover:bg-purple-50 border-purple-200"
+                                  className="btn-secondary text-[11px] py-1 px-2 text-brand-700 hover:text-brand-900 hover:bg-brand-50 border-brand-200"
                                 >
                                   Revoke Recruiter
                                 </button>
@@ -644,7 +644,7 @@ export default function AdminUsers() {
                                   type="button"
                                   onClick={() => handleDismissRecruiterRequest(u)}
                                   disabled={actionBusy}
-                                  className="btn-secondary text-[11px] py-1 px-2 text-slate-700"
+                                  className="btn-secondary text-[11px] py-1 px-2 text-ink-primary"
                                 >
                                   Dismiss Request
                                 </button>
@@ -709,7 +709,7 @@ export default function AdminUsers() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 pt-4 border-t border-slate-100 text-xs text-slate-600">
+          <div className="flex items-center justify-between mt-4 pt-4 border-t border-line text-xs text-ink-secondary">
             <span>
               Page {page + 1} of {totalPages}
             </span>
@@ -751,7 +751,7 @@ export default function AdminUsers() {
               <select
                 value={roleToGrant}
                 onChange={(e) => setRoleToGrant(e.target.value)}
-                className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+                className="w-full h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
               >
                 <option value="candidate">Candidate (Practice &amp; Assessments)</option>
                 <option value="recruiter">Recruiter (Candidate Review &amp; Talent Pool)</option>
@@ -759,12 +759,12 @@ export default function AdminUsers() {
               </select>
             </div>
 
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-slate-600 leading-relaxed">
+            <div className="p-3 bg-surface rounded-lg border border-line text-ink-secondary leading-relaxed">
               Users can hold multiple roles simultaneously. Administrative privileges are
               verified on every request.
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(false)}

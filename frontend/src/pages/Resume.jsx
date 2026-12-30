@@ -370,18 +370,18 @@ export default function Resume() {
           }}
           className={`panel p-8 mb-8 border-2 border-dashed text-center cursor-pointer transition-all duration-200 ${
             dragActive
-              ? "border-indigo-600 bg-indigo-50/50"
-              : "border-slate-300 hover:border-slate-400 bg-white"
+              ? "border-brand-600 bg-brand-50/50"
+              : "border-line hover:border-ocean-sky bg-white"
           }`}
         >
           <div className="max-w-md mx-auto">
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto mb-4">
+            <div className="w-12 h-12 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center mx-auto mb-4">
               <UploadCloud size={24} />
             </div>
-            <h3 className="text-base font-bold text-slate-900 mb-1">
+            <h3 className="text-base font-bold text-ink-primary mb-1">
               Upload your resume to initialize AI personalization
             </h3>
-            <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+            <p className="text-xs text-ink-secondary mb-4 leading-relaxed">
               Drag and drop your file here, or click to browse. We support PDF and Word (.docx) formats up to 10 MB.
             </p>
             <button
@@ -393,7 +393,7 @@ export default function Resume() {
               <span>{uploading ? "Analyzing document..." : "Select Resume File"}</span>
             </button>
             <p
-              className="mt-4 text-[11px] text-slate-500 leading-relaxed"
+              className="mt-4 text-[11px] text-ink-secondary leading-relaxed"
               data-testid="resume-privacy-note"
             >
               {demoMode
@@ -409,9 +409,9 @@ export default function Resume() {
         <div>
           {/* Multiple Resumes Selector (if candidate has multiple versions) */}
           {resumes.length > 1 && (
-            <div className="panel p-3.5 mb-5 bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="panel p-3.5 mb-5 bg-white border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
                   Select Active Resume ({resumes.length}):
                 </span>
               </div>
@@ -429,8 +429,8 @@ export default function Resume() {
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 ${
                         isSelected
-                          ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200"
-                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          ? "bg-brand-600 text-white shadow-sm ring-2 ring-brand-200"
+                          : "bg-ocean-mist text-ink-primary hover:bg-line-subtle"
                       }`}
                     >
                       <FileText size={13} />
@@ -448,15 +448,15 @@ export default function Resume() {
           )}
 
           {/* Current Resume Header Card */}
-          <div className="panel p-5 mb-6 bg-white border border-slate-200">
+          <div className="panel p-5 mb-6 bg-white border border-line">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center flex-shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-ocean-mist text-ink-primary flex items-center justify-center flex-shrink-0">
                   <FileText size={22} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-slate-900 text-base">
+                    <h3 className="font-bold text-ink-primary text-base">
                       {currentResume.filename}
                     </h3>
                     <Badge
@@ -475,7 +475,7 @@ export default function Resume() {
                         : formatStatus(currentResume.status)}
                     </Badge>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
+                  <div className="flex items-center gap-4 text-xs text-ink-secondary mt-1">
                     <span>Size: {formatFileSize(currentResume.file_size)}</span>
                     <span>•</span>
                     <span>
@@ -484,7 +484,7 @@ export default function Resume() {
                     {currentResume.extracted_skills && (
                       <>
                         <span>•</span>
-                        <span className="text-indigo-700 font-semibold">
+                        <span className="text-brand-700 font-semibold">
                           {currentResume.extracted_skills.length} skills extracted
                         </span>
                       </>
@@ -526,7 +526,7 @@ export default function Resume() {
 
             {demoMode && (
               <p
-                className="mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-500"
+                className="mt-3 pt-3 border-t border-line text-[11px] text-ink-secondary"
                 data-testid="resume-privacy-note"
               >
                 Resumes are processed by AI for skill extraction and interview tailoring. Use sample or non-personal resume details when uploading replacements.
@@ -545,17 +545,17 @@ export default function Resume() {
           </div>
 
           {/* PROMINENT NEXT STEP SECTION: Ready to practise for your next interview? */}
-          <div className="panel p-6 bg-gradient-to-r from-indigo-50/80 via-white to-slate-50 border border-indigo-200 mb-6 shadow-sm rounded-xl">
+          <div className="panel p-6 bg-gradient-to-r from-brand-50/80 via-white to-surface border border-brand-200 mb-6 shadow-sm rounded-xl">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="max-w-xl">
-                <div className="flex items-center gap-2 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-1.5">
+                <div className="flex items-center gap-2 text-brand-700 text-xs font-bold uppercase tracking-wider mb-1.5">
                   <Sparkles size={14} />
                   <span>Next Step: Practice & Evaluate</span>
                 </div>
-                <h3 className="text-base font-bold text-slate-900 mb-1">
+                <h3 className="text-base font-bold text-ink-primary mb-1">
                   Ready to practise for your next interview?
                 </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-ink-secondary leading-relaxed">
                   Your resume has been analyzed. Start a personalized mock interview based on your skills, projects and experience.
                 </p>
                 {currentResume.status !== "parsed" && (
@@ -606,22 +606,22 @@ export default function Resume() {
           {showConfig && (
             <div
               ref={configRef}
-              className="panel p-6 mb-7 bg-white border-2 border-indigo-200 shadow-md rounded-2xl transition-all"
+              className="panel p-6 mb-7 bg-white border-2 border-brand-200 shadow-md rounded-2xl transition-all"
             >
-              <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
+              <div className="flex items-center justify-between pb-4 mb-5 border-b border-line">
                 <div>
-                  <div className="flex items-center gap-2 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-1">
+                  <div className="flex items-center gap-2 text-brand-700 text-xs font-bold uppercase tracking-wider mb-1">
                     <PlayCircle size={14} />
                     <span>Inline Session Setup</span>
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">
+                  <h3 className="text-base font-bold text-ink-primary">
                     Configure Your Personalized Mock Interview
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowConfig(false)}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                  className="p-1.5 text-ink-muted hover:text-ink-secondary rounded-lg hover:bg-ocean-mist"
                   title="Close configuration"
                 >
                   <X size={18} />
@@ -629,10 +629,10 @@ export default function Resume() {
               </div>
 
               {/* Grounded Resume Details Summary */}
-              <div className="p-3.5 mb-5 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3.5 mb-5 bg-surface border border-line rounded-xl">
                 <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="font-semibold text-slate-700">
-                    Personalized based on active resume: <strong className="text-slate-900">{currentResume.filename}</strong>
+                  <span className="font-semibold text-ink-primary">
+                    Personalized based on active resume: <strong className="text-ink-primary">{currentResume.filename}</strong>
                   </span>
                   <Badge variant="purple">
                     {currentResume.extracted_skills?.length || 0} skills detected
@@ -646,13 +646,13 @@ export default function Resume() {
                       </Badge>
                     ))}
                     {currentResume.extracted_skills.length > 10 && (
-                      <span className="text-[11px] text-slate-500 self-center">
+                      <span className="text-[11px] text-ink-secondary self-center">
                         +{currentResume.extracted_skills.length - 10} more
                       </span>
                     )}
                   </div>
                 ) : (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-ink-secondary">
                     General questions tailored to role will be synthesized.
                   </span>
                 )}
@@ -669,7 +669,7 @@ export default function Resume() {
               <div className="space-y-5">
                 {/* 1. Job Role Selection */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                  <label className="block text-xs font-bold text-ink-primary uppercase tracking-wider mb-2">
                     Target Job Role
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -685,8 +685,8 @@ export default function Resume() {
                           }}
                           className={`p-2.5 rounded-lg text-xs font-medium border text-left transition-all ${
                             isSelected
-                              ? "border-indigo-600 bg-indigo-50 text-indigo-900 font-bold ring-1 ring-indigo-500"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                              ? "border-brand-600 bg-brand-50 text-brand-900 font-bold ring-1 ring-brand-500"
+                              : "border-line bg-white text-ink-primary hover:border-line"
                           }`}
                         >
                           {r}
@@ -701,7 +701,7 @@ export default function Resume() {
                         value={customRole}
                         onChange={(e) => setCustomRole(e.target.value)}
                         placeholder="Enter custom role title (e.g. SRE, Solutions Architect, iOS Engineer)..."
-                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:border-indigo-600 outline-none"
+                        className="w-full px-3 py-2 text-xs border border-line rounded-lg focus:border-brand-600 outline-none"
                       />
                     </div>
                   )}
@@ -709,7 +709,7 @@ export default function Resume() {
 
                 {/* 2. Interview Type */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                  <label className="block text-xs font-bold text-ink-primary uppercase tracking-wider mb-2">
                     Interview Type / Track
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -722,12 +722,12 @@ export default function Resume() {
                           onClick={() => setCategory(t.id)}
                           className={`p-3 rounded-xl border text-left transition-all ${
                             isSelected
-                              ? "border-indigo-600 bg-indigo-50/70 text-indigo-900 ring-1 ring-indigo-500"
-                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                              ? "border-brand-600 bg-brand-50/70 text-brand-900 ring-1 ring-brand-500"
+                              : "border-line bg-white text-ink-primary hover:border-line"
                           }`}
                         >
-                          <div className="font-bold text-xs mb-1 text-slate-900">{t.label}</div>
-                          <div className="text-[11px] text-slate-500 leading-relaxed">{t.desc}</div>
+                          <div className="font-bold text-xs mb-1 text-ink-primary">{t.label}</div>
+                          <div className="text-[11px] text-ink-secondary leading-relaxed">{t.desc}</div>
                         </button>
                       );
                     })}
@@ -738,7 +738,7 @@ export default function Resume() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Difficulty */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                    <label className="block text-xs font-bold text-ink-primary uppercase tracking-wider mb-2">
                       Difficulty Level
                     </label>
                     <div className="space-y-1.5">
@@ -751,12 +751,12 @@ export default function Resume() {
                             onClick={() => setDifficulty(d.id)}
                             className={`w-full p-2.5 rounded-lg border text-left flex items-center justify-between text-xs transition-all ${
                               isSelected
-                                ? "border-indigo-600 bg-indigo-50 text-indigo-900 font-bold"
-                                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                                ? "border-brand-600 bg-brand-50 text-brand-900 font-bold"
+                                : "border-line bg-white text-ink-primary hover:border-line"
                             }`}
                           >
                             <span>{d.label}</span>
-                            <span className="text-[10px] text-slate-400 font-normal">{d.desc}</span>
+                            <span className="text-[10px] text-ink-muted font-normal">{d.desc}</span>
                           </button>
                         );
                       })}
@@ -765,7 +765,7 @@ export default function Resume() {
 
                   {/* Question Count */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                    <label className="block text-xs font-bold text-ink-primary uppercase tracking-wider mb-2">
                       Number of Questions
                     </label>
                     <div className="grid grid-cols-3 gap-2">
@@ -778,8 +778,8 @@ export default function Resume() {
                             onClick={() => setQuestionCount(cnt)}
                             className={`p-3 rounded-lg border text-center transition-all ${
                               isSelected
-                                ? "border-indigo-600 bg-indigo-600 text-white font-bold shadow-sm"
-                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                ? "border-brand-600 bg-brand-600 text-white font-bold shadow-sm"
+                                : "border-line bg-white text-ink-primary hover:bg-surface"
                             }`}
                           >
                             <span className="text-base font-bold block">{cnt}</span>
@@ -790,14 +790,14 @@ export default function Resume() {
                         );
                       })}
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-3 leading-relaxed">
+                    <p className="text-[11px] text-ink-secondary mt-3 leading-relaxed">
                       Questions are dynamically tailored to your resume's technical skills and projects using SmartHire AI.
                     </p>
                   </div>
                 </div>
 
                 {/* Configuration Action Buttons */}
-                <div className="flex items-center justify-between pt-4 border-t border-slate-200">
+                <div className="flex items-center justify-between pt-4 border-t border-line">
                   <button
                     type="button"
                     onClick={() => setShowConfig(false)}
@@ -831,13 +831,13 @@ export default function Resume() {
           )}
 
           {/* Tab Navigation */}
-          <div className="flex items-center gap-2 border-b border-slate-200 mb-6">
+          <div className="flex items-center gap-2 border-b border-line mb-6">
             <button
               onClick={() => setActiveTab("analysis")}
               className={`pb-3 px-1 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 ${
                 activeTab === "analysis"
-                  ? "border-indigo-600 text-indigo-700"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
+                  ? "border-brand-600 text-brand-700"
+                  : "border-transparent text-ink-secondary hover:text-ink-primary"
               }`}
             >
               <Sparkles size={14} />
@@ -847,8 +847,8 @@ export default function Resume() {
               onClick={() => setActiveTab("parsed")}
               className={`pb-3 px-1 text-xs font-bold border-b-2 transition-colors flex items-center gap-1.5 ${
                 activeTab === "parsed"
-                  ? "border-indigo-600 text-indigo-700"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
+                  ? "border-brand-600 text-brand-700"
+                  : "border-transparent text-ink-secondary hover:text-ink-primary"
               }`}
             >
               <FileCheck size={14} />
@@ -860,15 +860,15 @@ export default function Resume() {
           {activeTab === "analysis" && (
             <div className="space-y-6">
               {detailLoading ? (
-                <div className="panel p-12 text-center text-xs text-slate-500">
+                <div className="panel p-12 text-center text-xs text-ink-secondary">
                   Loading AI candidate analysis...
                 </div>
               ) : analysis ? (
                 <>
                   {/* Executive Summary Card */}
-                  <div className="panel p-6 bg-gradient-to-br from-indigo-50/40 via-white to-slate-50 border border-indigo-100">
+                  <div className="panel p-6 bg-gradient-to-br from-brand-50/40 via-white to-surface border border-brand-100">
                     <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2 text-indigo-700 text-xs font-bold uppercase tracking-wider">
+                      <div className="flex items-center gap-2 text-brand-700 text-xs font-bold uppercase tracking-wider">
                         <Sparkles size={14} />
                         <span>Executive Profile Summary</span>
                       </div>
@@ -876,7 +876,7 @@ export default function Resume() {
                         {analysis.experience_level || "Candidate"}
                       </Badge>
                     </div>
-                    <p className="text-sm text-slate-700 leading-relaxed font-medium">
+                    <p className="text-sm text-ink-primary leading-relaxed font-medium">
                       {analysis.summary}
                     </p>
                   </div>
@@ -884,12 +884,12 @@ export default function Resume() {
                   {/* Strengths & Growth Areas Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {/* Strengths */}
-                    <div className="panel p-5 bg-white border border-slate-200">
+                    <div className="panel p-5 bg-white border border-line">
                       <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-3.5">
                         <CheckCircle2 size={15} />
                         <span>Identified Strengths</span>
                       </div>
-                      <ul className="space-y-2.5 text-xs text-slate-700">
+                      <ul className="space-y-2.5 text-xs text-ink-primary">
                         {analysis.strengths && analysis.strengths.length > 0 ? (
                           analysis.strengths.map((str, idx) => (
                             <li key={idx} className="flex items-start gap-2 leading-relaxed">
@@ -898,18 +898,18 @@ export default function Resume() {
                             </li>
                           ))
                         ) : (
-                          <li className="text-slate-400">Standard computer science competencies.</li>
+                          <li className="text-ink-muted">Standard computer science competencies.</li>
                         )}
                       </ul>
                     </div>
 
                     {/* Skill Gaps / Focus Areas */}
-                    <div className="panel p-5 bg-white border border-slate-200">
+                    <div className="panel p-5 bg-white border border-line">
                       <div className="flex items-center gap-2 text-amber-800 text-xs font-bold uppercase tracking-wider mb-3.5">
                         <TrendingUp size={15} />
                         <span>Recommended Growth Areas</span>
                       </div>
-                      <ul className="space-y-2.5 text-xs text-slate-700">
+                      <ul className="space-y-2.5 text-xs text-ink-primary">
                         {analysis.skill_gaps && analysis.skill_gaps.length > 0 ? (
                           analysis.skill_gaps.map((gap, idx) => (
                             <li key={idx} className="flex items-start gap-2 leading-relaxed">
@@ -918,7 +918,7 @@ export default function Resume() {
                             </li>
                           ))
                         ) : (
-                          <li className="text-slate-400">Continue deepening systems architecture.</li>
+                          <li className="text-ink-muted">Continue deepening systems architecture.</li>
                         )}
                       </ul>
                     </div>
@@ -926,8 +926,8 @@ export default function Resume() {
 
                   {/* Categorized Skills Pills */}
                   {analysis.categorized_technical_skills && (
-                    <div className="panel p-5 bg-white border border-slate-200">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">
+                    <div className="panel p-5 bg-white border border-line">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-ink-secondary mb-4">
                         Categorized Technical Competencies
                       </h4>
                       <div className="space-y-3.5">
@@ -940,7 +940,7 @@ export default function Resume() {
                               .join(" ");
                             return (
                               <div key={cat} className="flex flex-col sm:flex-row sm:items-start gap-2">
-                                <span className="text-xs font-semibold text-slate-500 w-48 flex-shrink-0">
+                                <span className="text-xs font-semibold text-ink-secondary w-48 flex-shrink-0">
                                   {label}
                                 </span>
                                 <div className="flex flex-wrap gap-1.5 flex-1">
@@ -960,8 +960,8 @@ export default function Resume() {
 
                   {/* Recommended Target Roles */}
                   {analysis.recommended_roles && analysis.recommended_roles.length > 0 && (
-                    <div className="panel p-5 bg-white border border-slate-200">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                    <div className="panel p-5 bg-white border border-line">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-ink-secondary mb-3">
                         Recommended Best-Fit Positions
                       </h4>
                       <div className="flex flex-wrap gap-2">
@@ -975,7 +975,7 @@ export default function Resume() {
                   )}
                 </>
               ) : (
-                <div className="panel p-8 text-center text-xs text-slate-500">
+                <div className="panel p-8 text-center text-xs text-ink-secondary">
                   Profile analysis not generated yet.
                 </div>
               )}
@@ -986,33 +986,33 @@ export default function Resume() {
           {activeTab === "parsed" && (
             <div ref={detailsRef} className="space-y-6">
               {detailLoading ? (
-                <div className="panel p-12 text-center text-xs text-slate-500">
+                <div className="panel p-12 text-center text-xs text-ink-secondary">
                   Loading extracted document details...
                 </div>
               ) : parsedData ? (
                 <>
                   {/* Personal Contact Info */}
                   {parsedData.personal_info && (
-                    <div className="panel p-5 bg-white border border-slate-200">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                    <div className="panel p-5 bg-white border border-line">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-ink-secondary mb-3">
                         Extracted Contact Information
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                         <div>
-                          <span className="text-slate-400 block mb-0.5">Full Name</span>
-                          <span className="font-semibold text-slate-900">
+                          <span className="text-ink-muted block mb-0.5">Full Name</span>
+                          <span className="font-semibold text-ink-primary">
                             {parsedData.personal_info.full_name || "Not identified"}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block mb-0.5">Email</span>
-                          <span className="font-semibold text-slate-900 font-mono">
+                          <span className="text-ink-muted block mb-0.5">Email</span>
+                          <span className="font-semibold text-ink-primary font-mono">
                             {parsedData.personal_info.email || "Not identified"}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-400 block mb-0.5">Phone</span>
-                          <span className="font-semibold text-slate-900">
+                          <span className="text-ink-muted block mb-0.5">Phone</span>
+                          <span className="font-semibold text-ink-primary">
                             {parsedData.personal_info.phone || "Not identified"}
                           </span>
                         </div>
@@ -1022,8 +1022,8 @@ export default function Resume() {
 
                   {/* Categorized Technical Skills */}
                   {parsedData.technical_skills && (
-                    <div className="panel p-5 bg-white border border-slate-200">
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">
+                    <div className="panel p-5 bg-white border border-line">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-ink-secondary mb-4">
                         Categorized Technical Skills
                       </h4>
                       <div className="space-y-3.5">
@@ -1035,7 +1035,7 @@ export default function Resume() {
                             .join(" ");
                           return (
                             <div key={category} className="flex flex-col sm:flex-row sm:items-start gap-2">
-                              <span className="text-xs font-semibold text-slate-500 w-44 flex-shrink-0">
+                              <span className="text-xs font-semibold text-ink-secondary w-44 flex-shrink-0">
                                 {label}
                               </span>
                               <div className="flex flex-wrap gap-1.5 flex-1">
@@ -1054,18 +1054,18 @@ export default function Resume() {
 
                   {/* Education */}
                   {parsedData.education && parsedData.education.length > 0 && (
-                    <div className="panel p-5 bg-white border border-slate-200">
-                      <div className="flex items-center gap-2 text-slate-700 text-xs font-bold uppercase tracking-wider mb-3">
+                    <div className="panel p-5 bg-white border border-line">
+                      <div className="flex items-center gap-2 text-ink-primary text-xs font-bold uppercase tracking-wider mb-3">
                         <GraduationCap size={15} />
                         <span>Education & Qualifications</span>
                       </div>
                       <div className="space-y-3">
                         {parsedData.education.map((edu, idx) => (
-                          <div key={idx} className="p-3 bg-slate-50 rounded-lg text-xs">
-                            <div className="font-bold text-slate-900">{edu.degree}</div>
-                            <div className="text-slate-600 mt-0.5">{edu.institution}</div>
+                          <div key={idx} className="p-3 bg-surface rounded-lg text-xs">
+                            <div className="font-bold text-ink-primary">{edu.degree}</div>
+                            <div className="text-ink-secondary mt-0.5">{edu.institution}</div>
                             {edu.graduation_year && (
-                              <div className="text-slate-400 mt-1">Graduation: {edu.graduation_year}</div>
+                              <div className="text-ink-muted mt-1">Graduation: {edu.graduation_year}</div>
                             )}
                           </div>
                         ))}
@@ -1075,16 +1075,16 @@ export default function Resume() {
 
                   {/* Projects */}
                   {parsedData.projects && parsedData.projects.length > 0 && (
-                    <div className="panel p-5 bg-white border border-slate-200">
-                      <div className="flex items-center gap-2 text-slate-700 text-xs font-bold uppercase tracking-wider mb-3">
+                    <div className="panel p-5 bg-white border border-line">
+                      <div className="flex items-center gap-2 text-ink-primary text-xs font-bold uppercase tracking-wider mb-3">
                         <Layers size={15} />
                         <span>Identified Projects</span>
                       </div>
                       <div className="space-y-3">
                         {parsedData.projects.map((proj, idx) => (
-                          <div key={idx} className="p-3.5 bg-slate-50 rounded-lg text-xs">
-                            <div className="font-bold text-slate-900 text-sm mb-1">{proj.name}</div>
-                            <p className="text-slate-600 leading-relaxed mb-2">{proj.description}</p>
+                          <div key={idx} className="p-3.5 bg-surface rounded-lg text-xs">
+                            <div className="font-bold text-ink-primary text-sm mb-1">{proj.name}</div>
+                            <p className="text-ink-secondary leading-relaxed mb-2">{proj.description}</p>
                             {proj.technologies && proj.technologies.length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {proj.technologies.map((t) => (
@@ -1101,7 +1101,7 @@ export default function Resume() {
                   )}
                 </>
               ) : (
-                <div className="panel p-8 text-center text-xs text-slate-500">
+                <div className="panel p-8 text-center text-xs text-ink-secondary">
                   No parsed fields found in this document.
                 </div>
               )}

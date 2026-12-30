@@ -275,7 +275,7 @@ export default function Reminders() {
                 maxLength={100}
                 value={jobRole}
                 onChange={(e) => setJobRole(e.target.value)}
-                className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white outline-none focus:border-indigo-600"
+                className="w-full h-10 px-3 border border-line rounded-lg text-xs text-ink-primary bg-white outline-none focus:border-brand-600"
                 placeholder="e.g., Full Stack Developer"
               />
             </div>
@@ -289,7 +289,7 @@ export default function Reminders() {
                   id="rem-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white outline-none focus:border-indigo-600"
+                  className="w-full h-10 px-3 border border-line rounded-lg text-xs text-ink-primary bg-white outline-none focus:border-brand-600"
                 >
                   <option value="Technical">Technical</option>
                   <option value="Behavioral">Behavioral</option>
@@ -305,7 +305,7 @@ export default function Reminders() {
                   id="rem-difficulty"
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white outline-none focus:border-indigo-600"
+                  className="w-full h-10 px-3 border border-line rounded-lg text-xs text-ink-primary bg-white outline-none focus:border-brand-600"
                 >
                   <option value="Beginner">Beginner</option>
                   <option value="Intermediate">Intermediate</option>
@@ -324,7 +324,7 @@ export default function Reminders() {
                 required
                 value={localDateTime}
                 onChange={(e) => setLocalDateTime(e.target.value)}
-                className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white outline-none focus:border-indigo-600"
+                className="w-full h-10 px-3 border border-line rounded-lg text-xs text-ink-primary bg-white outline-none focus:border-brand-600"
               />
             </div>
 
@@ -336,7 +336,7 @@ export default function Reminders() {
                 id="rem-timezone"
                 value={timezoneName}
                 onChange={(e) => setTimezoneName(e.target.value)}
-                className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white outline-none focus:border-indigo-600"
+                className="w-full h-10 px-3 border border-line rounded-lg text-xs text-ink-primary bg-white outline-none focus:border-brand-600"
               >
                 {tzOptions.map((tz) => (
                   <option key={tz} value={tz}>
@@ -356,7 +356,7 @@ export default function Reminders() {
                 maxLength={500}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full p-3 border border-slate-300 rounded-lg text-xs text-slate-800 bg-white outline-none focus:border-indigo-600 resize-none"
+                className="w-full p-3 border border-line rounded-lg text-xs text-ink-primary bg-white outline-none focus:border-brand-600 resize-none"
                 placeholder="Topics or system design areas to focus on..."
               />
             </div>
@@ -397,7 +397,7 @@ export default function Reminders() {
           />
 
           {loading ? (
-            <div className="py-12 text-center text-xs text-slate-500">
+            <div className="py-12 text-center text-xs text-ink-secondary">
               Loading your scheduled reminders...
             </div>
           ) : reminders.length > 0 ? (
@@ -405,24 +405,24 @@ export default function Reminders() {
               {reminders.map((rem) => (
                 <div
                   key={rem.id}
-                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-4 rounded-xl border border-line bg-surface/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900">{rem.job_role}</span>
+                      <span className="font-bold text-sm text-ink-primary">{rem.job_role}</span>
                       <Badge variant="slate">
                         {rem.category} · {rem.difficulty}
                       </Badge>
                       {getStatusBadge(rem.status)}
                     </div>
-                    <div className="text-xs text-slate-600 flex items-center gap-1.5">
-                      <CalendarClock size={13} className="text-indigo-600" />
+                    <div className="text-xs text-ink-secondary flex items-center gap-1.5">
+                      <CalendarClock size={13} className="text-brand-600" />
                       <span>
                         {formatInTimezone(rem.scheduled_for, rem.timezone_name)} ({rem.timezone_name})
                       </span>
                     </div>
                     {rem.notes && (
-                      <p className="text-xs text-slate-500 italic">{rem.notes}</p>
+                      <p className="text-xs text-ink-secondary italic">{rem.notes}</p>
                     )}
                   </div>
 
@@ -459,7 +459,7 @@ export default function Reminders() {
                     <button
                       type="button"
                       onClick={() => handleDelete(rem)}
-                      className="icon-btn text-slate-400 hover:text-red-600 hover:bg-red-50"
+                      className="icon-btn text-ink-muted hover:text-red-600 hover:bg-red-50"
                       aria-label={`Delete reminder for ${rem.job_role}`}
                       title="Delete reminder"
                     >

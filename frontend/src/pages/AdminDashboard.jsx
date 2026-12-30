@@ -231,7 +231,7 @@ export default function AdminDashboard() {
         />
 
         {statsLoading ? (
-          <div className="py-6 text-center text-xs text-slate-500">
+          <div className="py-6 text-center text-xs text-ink-secondary">
             Checking pending recruiter requests...
           </div>
         ) : loadError && !hasAnalyticsData ? (
@@ -246,10 +246,10 @@ export default function AdminDashboard() {
                 className="p-3 rounded-lg border border-amber-200 bg-amber-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
               >
                 <div>
-                  <span className="font-semibold text-slate-900">{req.full_name}</span>{" "}
-                  <span className="text-slate-500">({req.email})</span>
+                  <span className="font-semibold text-ink-primary">{req.full_name}</span>{" "}
+                  <span className="text-ink-secondary">({req.email})</span>
                 </div>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-ink-secondary">
                   Requested{" "}
                   {req.recruiter_requested_at
                     ? new Date(req.recruiter_requested_at).toLocaleDateString()
@@ -258,13 +258,13 @@ export default function AdminDashboard() {
               </div>
             ))}
             {pendingRecruiters.length > 5 && (
-              <p className="text-[11px] text-slate-500 pt-1">
+              <p className="text-[11px] text-ink-secondary pt-1">
                 +{pendingRecruiters.length - 5} more awaiting review in User Management.
               </p>
             )}
           </div>
         ) : (
-          <div className="p-4 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-500">
+          <div className="p-4 rounded-lg bg-surface border border-line text-xs text-ink-secondary">
             No pending recruiter approval requests at this time.
           </div>
         )}
@@ -281,7 +281,7 @@ export default function AdminDashboard() {
                 aria-label="Activity window days"
                 value={activityDays}
                 onChange={(e) => setActivityDays(Number(e.target.value))}
-                className="h-8 px-2.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+                className="h-8 px-2.5 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
               >
                 <option value={7}>Last 7 Days</option>
                 <option value={14}>Last 14 Days</option>
@@ -291,7 +291,7 @@ export default function AdminDashboard() {
           />
 
           {statsLoading ? (
-            <div className="py-12 text-center text-xs text-slate-500">
+            <div className="py-12 text-center text-xs text-ink-secondary">
               Loading activity trends...
             </div>
           ) : loadError && !hasAnalyticsData ? (
@@ -304,7 +304,7 @@ export default function AdminDashboard() {
               ariaLabel="Daily platform signups and interview activity chart"
             />
           ) : (
-            <p className="text-xs text-slate-400 italic py-8 text-center">
+            <p className="text-xs text-ink-muted italic py-8 text-center">
               No recent activity recorded in this window.
             </p>
           )}
@@ -317,27 +317,27 @@ export default function AdminDashboard() {
               subtitle="Assessment pipeline completeness and category volume"
             />
             <div className="grid grid-cols-2 gap-2.5 text-xs mb-4">
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-slate-500 block">Complete (4 Pillars)</span>
-                <strong className="text-base text-slate-900">
+              <div className="p-3 rounded-lg bg-surface border border-line">
+                <span className="text-ink-secondary block">Complete (4 Pillars)</span>
+                <strong className="text-base text-ink-primary">
                   {metricDisplay(interviewMetrics?.complete_assessments_count)}
                 </strong>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-slate-500 block">Partial (Written-Only)</span>
-                <strong className="text-base text-slate-900">
+              <div className="p-3 rounded-lg bg-surface border border-line">
+                <span className="text-ink-secondary block">Partial (Written-Only)</span>
+                <strong className="text-base text-ink-primary">
                   {metricDisplay(interviewMetrics?.partial_assessments_count)}
                 </strong>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-slate-500 block">Failed Evaluations</span>
-                <strong className="text-base text-slate-900">
+              <div className="p-3 rounded-lg bg-surface border border-line">
+                <span className="text-ink-secondary block">Failed Evaluations</span>
+                <strong className="text-base text-ink-primary">
                   {metricDisplay(interviewMetrics?.failed_evaluations)}
                 </strong>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-slate-500 block">Parsed / Failed Resumes</span>
-                <strong className="text-base text-slate-900">
+              <div className="p-3 rounded-lg bg-surface border border-line">
+                <span className="text-ink-secondary block">Parsed / Failed Resumes</span>
+                <strong className="text-base text-ink-primary">
                   {hasAnalyticsData
                     ? `${resumeMetrics?.parsed_resumes ?? 0} / ${resumeMetrics?.failed_or_ocr_resumes ?? 0}`
                     : "—"}
@@ -352,13 +352,13 @@ export default function AdminDashboard() {
                 value: c.average_score,
                 valueLabel: c.average_score !== null ? `${c.average_score}% avg` : "Not assessed",
                 meta: `${c.completed_sessions}/${c.total_sessions} completed`,
-                tone: "indigo",
+                tone: "ocean",
               }))}
               emptyText="No interview sessions recorded yet."
             />
 
             {difficultyDist.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+              <div className="mt-4 pt-3 border-t border-line flex flex-wrap gap-2">
                 {difficultyDist.map((d) => (
                   <Badge key={d.name} variant="slate">
                     {d.name}: {d.total_sessions} session(s)

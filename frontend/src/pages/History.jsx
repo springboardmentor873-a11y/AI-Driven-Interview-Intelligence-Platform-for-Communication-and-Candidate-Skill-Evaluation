@@ -93,7 +93,7 @@ export default function History() {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Tracks</option>
               <option value="technical">Technical</option>
@@ -117,7 +117,7 @@ export default function History() {
         />
 
         {loading ? (
-          <div className="py-16 text-center text-xs text-slate-500">
+          <div className="py-16 text-center text-xs text-ink-secondary">
             Loading your interview records...
           </div>
         ) : filteredInterviews.length > 0 ? (
@@ -139,12 +139,12 @@ export default function History() {
                 {filteredInterviews.map((iv) => (
                   <tr key={iv.id}>
                     <td>
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-ink-primary">
                         {iv.job_role || "Software Engineer"}
                       </span>
                     </td>
                     <td>
-                      <span className="text-slate-700">
+                      <span className="text-ink-primary">
                         {iv.category} Track
                       </span>
                     </td>
@@ -157,12 +157,12 @@ export default function History() {
                       {iv.status === "in_progress" ? (
                         <Badge variant="amber">In Progress</Badge>
                       ) : iv.score !== null ? (
-                        <span className="font-bold text-slate-900">{iv.score}%</span>
+                        <span className="font-bold text-ink-primary">{iv.score}%</span>
                       ) : (
                         <Badge variant="green">{formatStatus(iv.status)}</Badge>
                       )}
                     </td>
-                    <td className="text-xs text-slate-500">
+                    <td className="text-xs text-ink-secondary">
                       {new Date(iv.created_at).toLocaleDateString()}
                     </td>
                     <td className="text-right">

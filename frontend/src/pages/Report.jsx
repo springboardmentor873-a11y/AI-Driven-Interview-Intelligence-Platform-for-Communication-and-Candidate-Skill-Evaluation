@@ -32,7 +32,7 @@ import { formatStatus } from "../lib/status";
 
 const PILLAR_META = [
   { key: "communication", label: "Communication", nominalPct: 30, icon: MessageSquare, color: "text-blue-600" },
-  { key: "confidence", label: "Confidence", nominalPct: 25, icon: ShieldAlert, color: "text-indigo-600" },
+  { key: "confidence", label: "Confidence", nominalPct: 25, icon: ShieldAlert, color: "text-brand-600" },
   { key: "technical_relevance", label: "Technical Relevance", nominalPct: 30, icon: Target, color: "text-emerald-600" },
   { key: "professionalism", label: "Professionalism", nominalPct: 15, icon: Award, color: "text-amber-600" },
 ];
@@ -318,7 +318,7 @@ Assessment compiled by SmartHire AI Platform.`;
 
   if (loading) {
     return (
-      <div className="py-20 text-center text-xs text-slate-500">
+      <div className="py-20 text-center text-xs text-ink-secondary">
         Loading interview assessment...
       </div>
     );
@@ -474,8 +474,8 @@ Assessment compiled by SmartHire AI Platform.`;
       )}
 
       {/* Master Overview Card */}
-      <div className="panel mb-7 p-6 border-slate-200 bg-white">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 pb-6 border-b border-slate-100">
+      <div className="panel mb-7 p-6 border-line bg-white">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 pb-6 border-b border-line">
           <div>
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <Badge variant="blue">{session.job_role || "Software Engineer"}</Badge>
@@ -492,15 +492,15 @@ Assessment compiled by SmartHire AI Platform.`;
                 </Badge>
               )}
               {evaluationOrigin && (
-                <Badge variant={evaluation?.ai_provider === "rule_based_fallback" ? "amber" : "indigo"}>
+                <Badge variant={evaluation?.ai_provider === "rule_based_fallback" ? "amber" : "blue"}>
                   {evaluationOrigin}
                 </Badge>
               )}
             </div>
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+            <h2 className="text-xl font-bold text-ink-primary tracking-tight">
               {session.job_role || "Software Engineer"} – Interview Assessment
             </h2>
-            <p className="text-xs text-slate-500 mt-1 flex items-center gap-2">
+            <p className="text-xs text-ink-secondary mt-1 flex items-center gap-2">
               <Clock size={13} />
               <span>Completed on {new Date(session.created_at).toLocaleDateString()}</span>
               <span>•</span>
@@ -512,12 +512,12 @@ Assessment compiled by SmartHire AI Platform.`;
           </div>
 
           {/* Overall Score Badge */}
-          <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 flex-shrink-0">
+          <div className="flex items-center gap-4 bg-surface p-4 rounded-xl border border-line flex-shrink-0">
             <div className="text-right">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              <span className="text-[10px] font-bold text-ink-secondary uppercase tracking-wider block">
                 {isZeroAnswer ? "Assessment Status" : "Overall Rating"}
               </span>
-              <span className="text-xs text-slate-700 font-semibold">
+              <span className="text-xs text-ink-primary font-semibold">
                 {isZeroAnswer
                   ? "Not assessed"
                   : overallScore !== null
@@ -533,14 +533,14 @@ Assessment compiled by SmartHire AI Platform.`;
             <div
               className={`w-16 h-16 rounded-xl flex flex-col items-center justify-center font-bold shadow-sm ${
                 isZeroAnswer
-                  ? "bg-slate-100 text-slate-500 border border-slate-200"
+                  ? "bg-ocean-mist text-ink-secondary border border-line"
                   : overallScore !== null && overallScore >= 75
                   ? "bg-emerald-600 text-white"
                   : overallScore !== null && overallScore >= 60
-                  ? "bg-indigo-600 text-white"
+                  ? "bg-brand-600 text-white"
                   : overallScore !== null
                   ? "bg-amber-600 text-white"
-                  : "bg-slate-300 text-slate-700"
+                  : "bg-line text-ink-primary"
               }`}
             >
               <span className="text-xl leading-none">
@@ -555,12 +555,12 @@ Assessment compiled by SmartHire AI Platform.`;
 
         {/* Executive Summary or Zero-Answer Explanatory Box */}
         {isZeroAnswer ? (
-          <div className="mt-5 p-4 bg-slate-50 border border-slate-200 rounded-xl">
-            <div className="flex items-center gap-2 text-slate-800 text-xs font-bold uppercase tracking-wider mb-1.5">
-              <AlertCircle size={15} className="text-slate-500" />
+          <div className="mt-5 p-4 bg-surface border border-line rounded-xl">
+            <div className="flex items-center gap-2 text-ink-primary text-xs font-bold uppercase tracking-wider mb-1.5">
+              <AlertCircle size={15} className="text-ink-secondary" />
               <span>Assessment Notice</span>
             </div>
-            <p className="text-xs text-slate-700 leading-relaxed font-normal">
+            <p className="text-xs text-ink-primary leading-relaxed font-normal">
               Your interview was submitted without any answers. We couldn't assess your performance this time. Try another practice interview and answer the questions to receive personalized feedback.
             </p>
             <div className="mt-3 no-print">
@@ -571,12 +571,12 @@ Assessment compiled by SmartHire AI Platform.`;
             </div>
           </div>
         ) : evaluation?.summary ? (
-          <div className="mt-5 p-4 bg-indigo-50/50 border border-indigo-100 rounded-xl">
-            <div className="flex items-center gap-2 text-indigo-900 text-xs font-bold uppercase tracking-wider mb-1.5">
+          <div className="mt-5 p-4 bg-brand-50/50 border border-brand-100 rounded-xl">
+            <div className="flex items-center gap-2 text-brand-900 text-xs font-bold uppercase tracking-wider mb-1.5">
               <Brain size={15} />
               <span>Assessment Summary</span>
             </div>
-            <p className="text-xs text-slate-700 leading-relaxed font-normal">
+            <p className="text-xs text-ink-primary leading-relaxed font-normal">
               {evaluation.summary}
             </p>
           </div>
@@ -584,20 +584,20 @@ Assessment compiled by SmartHire AI Platform.`;
 
         {/* Four-Pillar Weighted Assessment Breakdown */}
         {isZeroAnswer ? (
-          <div className="mt-6 pt-5 border-t border-slate-100">
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 flex items-center gap-2">
-              <HelpCircle size={15} className="text-slate-400 flex-shrink-0" />
+          <div className="mt-6 pt-5 border-t border-line">
+            <div className="p-3.5 bg-surface border border-line rounded-lg text-xs text-ink-secondary flex items-center gap-2">
+              <HelpCircle size={15} className="text-ink-muted flex-shrink-0" />
               <span>Competency ratings are unavailable because no answers were submitted for evaluation.</span>
             </div>
           </div>
         ) : evaluation ? (
-          <div className="mt-6 pt-5 border-t border-slate-100" data-testid="four-pillar-breakdown">
+          <div className="mt-6 pt-5 border-t border-line" data-testid="four-pillar-breakdown">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
               <div>
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-ink-primary uppercase tracking-wider block">
                   Four-Pillar Weighted Assessment
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-ink-secondary">
                   Nominal weights: Communication 30% • Confidence 25% • Technical Relevance 30% • Professionalism 15%
                 </span>
               </div>
@@ -620,17 +620,17 @@ Assessment compiled by SmartHire AI Platform.`;
                     key={pillar.key}
                     className={`p-3.5 rounded-lg border ${
                       isAvail
-                        ? "bg-slate-50 border-slate-100"
-                        : "bg-slate-50/50 border-dashed border-slate-200"
+                        ? "bg-surface border-line"
+                        : "bg-surface/50 border-dashed border-line"
                     }`}
                   >
                     <div className="flex justify-between items-start text-xs mb-1.5 gap-2">
                       <div>
-                        <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                        <span className="font-semibold text-ink-primary flex items-center gap-1.5">
                           <IconComp size={13} className={pillar.color} />
                           <span>{pillar.label}</span>
                         </span>
-                        <span className="text-[10px] text-slate-500 block mt-0.5">
+                        <span className="text-[10px] text-ink-secondary block mt-0.5">
                           Nominal {pillar.nominalPct}%
                           {isAvail && effPct !== pillar.nominalPct
                             ? ` • Effective ${effPct}%`
@@ -641,7 +641,7 @@ Assessment compiled by SmartHire AI Platform.`;
                       </div>
                       <span
                         className={`font-bold ${
-                          isAvail ? "text-slate-900" : "text-slate-500 italic font-medium"
+                          isAvail ? "text-ink-primary" : "text-ink-secondary italic font-medium"
                         }`}
                       >
                         {isAvail ? `${scoreVal}%` : "Unavailable"}
@@ -650,7 +650,7 @@ Assessment compiled by SmartHire AI Platform.`;
                     {isAvail ? (
                       <ProgressBar value={scoreVal} />
                     ) : (
-                      <p className="text-[11px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-ink-secondary mt-1">
                         Not measured (never scored as zero).
                       </p>
                     )}
@@ -663,7 +663,7 @@ Assessment compiled by SmartHire AI Platform.`;
             <div
               className={`mt-4 p-3 rounded-lg border text-[11px] leading-relaxed flex items-start gap-2 ${
                 isCompleteAssessment
-                  ? "bg-slate-50 border-slate-200 text-slate-600"
+                  ? "bg-surface border-line text-ink-secondary"
                   : "bg-amber-50/70 border-amber-200 text-amber-900"
               }`}
               data-testid="scoring-transparency-note"
@@ -687,49 +687,49 @@ Assessment compiled by SmartHire AI Platform.`;
         ) : null}
 
         {/* Real Performance Delivery Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 mt-5 border-t border-slate-100 text-center">
-          <div className="p-2.5 bg-slate-50 rounded-lg">
-            <span className="text-[10px] text-slate-500 font-bold uppercase block mb-0.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 mt-5 border-t border-line text-center">
+          <div className="p-2.5 bg-surface rounded-lg">
+            <span className="text-[10px] text-ink-secondary font-bold uppercase block mb-0.5">
               Questions Answered
             </span>
-            <span className="text-base font-bold text-slate-900">
+            <span className="text-base font-bold text-ink-primary">
               {answeredCount} of {session.question_count}
             </span>
-            <span className="text-[10px] text-slate-500 block">
+            <span className="text-[10px] text-ink-secondary block">
               {answeredCount === session.question_count ? "Complete" : "Incomplete"}
             </span>
           </div>
 
-          <div className="p-2.5 bg-slate-50 rounded-lg">
-            <span className="text-[10px] text-slate-500 font-bold uppercase block mb-0.5">
+          <div className="p-2.5 bg-surface rounded-lg">
+            <span className="text-[10px] text-ink-secondary font-bold uppercase block mb-0.5">
               Time Taken
             </span>
-            <span className="text-base font-bold text-slate-900">
+            <span className="text-base font-bold text-ink-primary">
               {session.duration_seconds > 0
                 ? `${Math.floor(session.duration_seconds / 60)}m ${session.duration_seconds % 60}s`
                 : "—"}
             </span>
-            <span className="text-[10px] text-slate-500 block">Total Duration</span>
+            <span className="text-[10px] text-ink-secondary block">Total Duration</span>
           </div>
 
-          <div className="p-2.5 bg-slate-50 rounded-lg">
-            <span className="text-[10px] text-slate-500 font-bold uppercase block mb-0.5">
+          <div className="p-2.5 bg-surface rounded-lg">
+            <span className="text-[10px] text-ink-secondary font-bold uppercase block mb-0.5">
               Words Recorded
             </span>
-            <span className="text-base font-bold text-slate-900">{totalWords}</span>
-            <span className="text-[10px] text-slate-500 block">Typed & Spoken</span>
+            <span className="text-base font-bold text-ink-primary">{totalWords}</span>
+            <span className="text-[10px] text-ink-secondary block">Typed & Spoken</span>
           </div>
 
-          <div className="p-2.5 bg-slate-50 rounded-lg">
-            <span className="text-[10px] text-slate-500 font-bold uppercase block mb-0.5">
+          <div className="p-2.5 bg-surface rounded-lg">
+            <span className="text-[10px] text-ink-secondary font-bold uppercase block mb-0.5">
               Average Time Per Question
             </span>
-            <span className="text-base font-bold text-slate-900">
+            <span className="text-base font-bold text-ink-primary">
               {session.question_count > 0 && session.duration_seconds > 0
                 ? `${Math.round(session.duration_seconds / session.question_count)}s`
                 : "—"}
             </span>
-            <span className="text-[10px] text-slate-500 block">Pacing</span>
+            <span className="text-[10px] text-ink-secondary block">Pacing</span>
           </div>
         </div>
       </div>
@@ -738,10 +738,10 @@ Assessment compiled by SmartHire AI Platform.`;
       {!isZeroAnswer && evaluation && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-7">
           {/* Speech & Communication Delivery Panel */}
-          <div className="panel p-5 bg-white border border-slate-200 space-y-3" data-testid="speech-insights-panel">
+          <div className="panel p-5 bg-white border border-line space-y-3" data-testid="speech-insights-panel">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-slate-800 text-xs font-bold uppercase tracking-wider">
-                <Mic size={15} className="text-indigo-600" />
+              <div className="flex items-center gap-2 text-ink-primary text-xs font-bold uppercase tracking-wider">
+                <Mic size={15} className="text-brand-600" />
                 <span>Speech & Delivery Insights</span>
               </div>
               <Badge variant={hasCompletedSpeech ? "green" : "slate"}>
@@ -754,51 +754,51 @@ Assessment compiled by SmartHire AI Platform.`;
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[10px] text-slate-500 font-bold uppercase block">Pace</span>
-                <span className="text-sm font-bold text-slate-900">
+              <div className="p-2.5 rounded-lg bg-surface border border-line">
+                <span className="text-[10px] text-ink-secondary font-bold uppercase block">Pace</span>
+                <span className="text-sm font-bold text-ink-primary">
                   {hasCompletedSpeech && speechMetrics?.average_wpm
                     ? `${speechMetrics.average_wpm} WPM`
                     : "Unavailable"}
                 </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[10px] text-slate-500 font-bold uppercase block">Fillers</span>
-                <span className="text-sm font-bold text-slate-900">
+              <div className="p-2.5 rounded-lg bg-surface border border-line">
+                <span className="text-[10px] text-ink-secondary font-bold uppercase block">Fillers</span>
+                <span className="text-sm font-bold text-ink-primary">
                   {hasCompletedSpeech
                     ? `${speechMetrics.total_fillers ?? 0} (${speechMetrics.filler_rate_percent ?? 0}%)`
                     : "Unavailable"}
                 </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[10px] text-slate-500 font-bold uppercase block">Pronunciation</span>
-                <span className="text-xs font-semibold text-slate-500">Unavailable</span>
+              <div className="p-2.5 rounded-lg bg-surface border border-line">
+                <span className="text-[10px] text-ink-secondary font-bold uppercase block">Pronunciation</span>
+                <span className="text-xs font-semibold text-ink-secondary">Unavailable</span>
               </div>
             </div>
 
             {hasCompletedSpeech && (
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] text-slate-500 font-bold uppercase block">Clarity</span>
-                  <span className="text-xs font-bold text-slate-900">
+                <div className="p-2 rounded-lg bg-surface border border-line">
+                  <span className="text-[10px] text-ink-secondary font-bold uppercase block">Clarity</span>
+                  <span className="text-xs font-bold text-ink-primary">
                     {speechMetrics?.average_clarity_score !== null &&
                     speechMetrics?.average_clarity_score !== undefined
                       ? `${speechMetrics.average_clarity_score}/100`
                       : "Unavailable"}
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] text-slate-500 font-bold uppercase block">Grammar</span>
-                  <span className="text-xs font-bold text-slate-900">
+                <div className="p-2 rounded-lg bg-surface border border-line">
+                  <span className="text-[10px] text-ink-secondary font-bold uppercase block">Grammar</span>
+                  <span className="text-xs font-bold text-ink-primary">
                     {speechMetrics?.average_grammar_score !== null &&
                     speechMetrics?.average_grammar_score !== undefined
                       ? `${speechMetrics.average_grammar_score}/100`
                       : "Unavailable"}
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                  <span className="text-[10px] text-slate-500 font-bold uppercase block">Completeness</span>
-                  <span className="text-xs font-bold text-slate-900">
+                <div className="p-2 rounded-lg bg-surface border border-line">
+                  <span className="text-[10px] text-ink-secondary font-bold uppercase block">Completeness</span>
+                  <span className="text-xs font-bold text-ink-primary">
                     {speechMetrics?.average_completeness_score !== null &&
                     speechMetrics?.average_completeness_score !== undefined
                       ? `${speechMetrics.average_completeness_score}/100`
@@ -822,30 +822,30 @@ Assessment compiled by SmartHire AI Platform.`;
                 </div>
               )}
 
-            <div className="text-xs text-slate-600 space-y-1.5 leading-relaxed">
+            <div className="text-xs text-ink-secondary space-y-1.5 leading-relaxed">
               <p>
-                <strong className="text-slate-800">Filler Analysis:</strong>{" "}
+                <strong className="text-ink-primary">Filler Analysis:</strong>{" "}
                 {monitoringFeedback?.filler_word_observations ||
                   "Unavailable — no spoken audio responses were recorded."}
               </p>
               <p>
-                <strong className="text-slate-800">Speaking Pace:</strong>{" "}
+                <strong className="text-ink-primary">Speaking Pace:</strong>{" "}
                 {monitoringFeedback?.speaking_pace_feedback ||
                   "Unavailable — speaking pace requires recorded audio responses."}
               </p>
               {hasCompletedSpeech && speechMetrics?.grammar_observations?.length > 0 && (
                 <p>
-                  <strong className="text-slate-800">Grammar & Phrasing:</strong>{" "}
+                  <strong className="text-ink-primary">Grammar & Phrasing:</strong>{" "}
                   {speechMetrics.grammar_observations.join(" ")}
                 </p>
               )}
               {monitoringFeedback?.communication_strengths?.length > 0 && (
                 <p>
-                  <strong className="text-slate-800">Communication Notes:</strong>{" "}
+                  <strong className="text-ink-primary">Communication Notes:</strong>{" "}
                   {monitoringFeedback.communication_strengths.join(" ")}
                 </p>
               )}
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-ink-muted">
                 {monitoringFeedback?.pronunciation_note ||
                   "Phoneme-level pronunciation scoring is unavailable with the configured speech service."}
               </p>
@@ -853,10 +853,10 @@ Assessment compiled by SmartHire AI Platform.`;
           </div>
 
           {/* Visual Engagement & Eye-Contact Panel */}
-          <div className="panel p-5 bg-white border border-slate-200 space-y-3" data-testid="vision-insights-panel">
+          <div className="panel p-5 bg-white border border-line space-y-3" data-testid="vision-insights-panel">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-slate-800 text-xs font-bold uppercase tracking-wider">
-                <Eye size={15} className="text-indigo-600" />
+              <div className="flex items-center gap-2 text-ink-primary text-xs font-bold uppercase tracking-wider">
+                <Eye size={15} className="text-brand-600" />
                 <span>Visual Presentation Observations</span>
               </div>
               <Badge variant={hasCompletedVision ? "green" : "slate"}>
@@ -869,23 +869,23 @@ Assessment compiled by SmartHire AI Platform.`;
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[10px] text-slate-500 font-bold uppercase block">Face Visibility</span>
-                <span className="text-sm font-bold text-slate-900">
+              <div className="p-2.5 rounded-lg bg-surface border border-line">
+                <span className="text-[10px] text-ink-secondary font-bold uppercase block">Face Visibility</span>
+                <span className="text-sm font-bold text-ink-primary">
                   {visionMetrics && visionMetrics.total_frames > 0
                     ? `${visionMetrics.face_visibility_percentage ?? 0}%`
                     : "Unavailable"}
                 </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[10px] text-slate-500 font-bold uppercase block">Eye Contact</span>
-                <span className="text-sm font-bold text-slate-900">
+              <div className="p-2.5 rounded-lg bg-surface border border-line">
+                <span className="text-[10px] text-ink-secondary font-bold uppercase block">Eye Contact</span>
+                <span className="text-sm font-bold text-ink-primary">
                   {hasCompletedVision ? `${visionMetrics.eye_contact_percentage}%` : "Unavailable"}
                 </span>
               </div>
-              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                <span className="text-[10px] text-slate-500 font-bold uppercase block">Valid Frames</span>
-                <span className="text-sm font-bold text-slate-900">
+              <div className="p-2.5 rounded-lg bg-surface border border-line">
+                <span className="text-[10px] text-ink-secondary font-bold uppercase block">Valid Frames</span>
+                <span className="text-sm font-bold text-ink-primary">
                   {visionMetrics
                     ? `${visionMetrics.valid_observation_frames ?? 0} / ${visionMetrics.total_frames ?? 0}`
                     : "0 / 0"}
@@ -897,14 +897,14 @@ Assessment compiled by SmartHire AI Platform.`;
               visionMetrics?.expression_counts &&
               Object.keys(visionMetrics.expression_counts).length > 0 && (
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-secondary block mb-1.5">
                     Observable Facial Presentation Categories
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {Object.entries(visionMetrics.expression_counts).map(([expr, cnt]) => (
                       <span
                         key={expr}
-                        className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-100 text-[11px] font-medium"
+                        className="px-2 py-0.5 rounded bg-brand-50 text-brand-800 border border-brand-100 text-[11px] font-medium"
                       >
                         {formatObservableExpression(expr)} ({cnt})
                       </span>
@@ -919,22 +919,22 @@ Assessment compiled by SmartHire AI Platform.`;
               </p>
             )}
 
-            <div className="text-xs text-slate-600 space-y-1.5 leading-relaxed">
+            <div className="text-xs text-ink-secondary space-y-1.5 leading-relaxed">
               <p>
-                <strong className="text-slate-800">Eye Contact:</strong>{" "}
+                <strong className="text-ink-primary">Eye Contact:</strong>{" "}
                 {isDegradedVision
                   ? "Unavailable in basic camera detection mode."
                   : monitoringFeedback?.eye_contact_observations ||
                     "Unavailable — camera monitoring was not active."}
               </p>
               <p>
-                <strong className="text-slate-800">Frame Quality & Engagement:</strong>{" "}
+                <strong className="text-ink-primary">Frame Quality & Engagement:</strong>{" "}
                 {isDegradedVision
                   ? `${visionMetrics?.face_detected_frames ?? 0} frame(s) detected face presence; lighting issues: ${visionMetrics?.poor_lighting_frames ?? 0}.`
                   : monitoringFeedback?.facial_engagement_observations ||
                     "Unavailable — no facial engagement observations recorded."}
               </p>
-              <p className="text-[10px] text-slate-500 bg-slate-50 p-2 rounded border border-slate-100">
+              <p className="text-[10px] text-ink-secondary bg-surface p-2 rounded border border-line">
                 <strong>Technical Observation Disclaimer:</strong>{" "}
                 {visionMetrics?.observation_note ||
                   "Metrics reflect observable camera framing, lighting, approximate gaze alignment, and visible facial movements only. They are not psychological diagnoses and do not infer honesty, personality, or internal emotional states."}
@@ -948,12 +948,12 @@ Assessment compiled by SmartHire AI Platform.`;
       {!isZeroAnswer && evaluation && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-7">
           {/* Key Strengths */}
-          <div className="panel p-5 bg-white border border-slate-200">
+          <div className="panel p-5 bg-white border border-line">
             <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold uppercase tracking-wider mb-3">
               <CheckCircle2 size={16} className="text-emerald-600" />
               <span>Key Strengths</span>
             </div>
-            <ul className="space-y-2.5 text-xs text-slate-700">
+            <ul className="space-y-2.5 text-xs text-ink-primary">
               {(evaluation.key_strengths || []).map((strength, sIdx) => (
                 <li key={sIdx} className="flex items-start gap-2 leading-relaxed">
                   <span className="text-emerald-600 font-bold mt-0.5">•</span>
@@ -964,12 +964,12 @@ Assessment compiled by SmartHire AI Platform.`;
           </div>
 
           {/* Key Opportunities */}
-          <div className="panel p-5 bg-white border border-slate-200">
+          <div className="panel p-5 bg-white border border-line">
             <div className="flex items-center gap-2 text-amber-800 text-xs font-bold uppercase tracking-wider mb-3">
               <AlertCircle size={16} className="text-amber-600" />
               <span>Opportunities for Improvement</span>
             </div>
-            <ul className="space-y-2.5 text-xs text-slate-700">
+            <ul className="space-y-2.5 text-xs text-ink-primary">
               {(evaluation.key_gaps || []).map((gap, gIdx) => (
                 <li key={gIdx} className="flex items-start gap-2 leading-relaxed">
                   <span className="text-amber-600 font-bold mt-0.5">•</span>
@@ -983,12 +983,12 @@ Assessment compiled by SmartHire AI Platform.`;
 
       {/* Zero Answers Practice Tips Card */}
       {isZeroAnswer && (
-        <div className="panel p-5 bg-white border border-slate-200 mb-7">
-          <div className="flex items-center gap-2 text-slate-800 text-xs font-bold uppercase tracking-wider mb-2">
-            <Sparkles size={15} className="text-indigo-600" />
+        <div className="panel p-5 bg-white border border-line mb-7">
+          <div className="flex items-center gap-2 text-ink-primary text-xs font-bold uppercase tracking-wider mb-2">
+            <Sparkles size={15} className="text-brand-600" />
             <span>Interview Practice Advice</span>
           </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-ink-secondary leading-relaxed">
             Take your time on each question to articulate your problem-solving process, architectural trade-offs, or hands-on experience. Even partial answers allow our assessment engine to highlight what you did well and provide targeted recommendations for improvement. Review the benchmark model answers below to prepare for your next mock interview.
           </p>
         </div>
@@ -1029,20 +1029,20 @@ Assessment compiled by SmartHire AI Platform.`;
             return (
               <div
                 key={idx}
-                className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-xs"
+                className="border border-line rounded-xl overflow-hidden bg-white shadow-xs"
               >
                 {/* Question Header Accordion Bar */}
                 <div
                   onClick={() => toggleQuestion(idx)}
-                  className="p-4 bg-slate-50/70 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-3 border-b border-slate-200/60 transition-colors"
+                  className="p-4 bg-surface/70 hover:bg-surface cursor-pointer flex items-center justify-between gap-3 border-b border-line/60 transition-colors"
                 >
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-line-subtle text-ink-primary font-bold text-xs flex items-center justify-center">
                       {qNumber}
                     </span>
                     <Badge variant="slate">{categoryLabel}</Badge>
                     {topicLabel && (
-                      <span className="text-[11px] text-slate-500 font-medium">
+                      <span className="text-[11px] text-ink-secondary font-medium">
                         • {topicLabel}
                       </span>
                     )}
@@ -1058,24 +1058,24 @@ Assessment compiled by SmartHire AI Platform.`;
                           scoreVal >= 8
                             ? "bg-emerald-100 text-emerald-800"
                             : scoreVal >= 5
-                            ? "bg-indigo-100 text-indigo-800"
+                            ? "bg-brand-100 text-brand-800"
                             : scoreVal > 0
                             ? "bg-amber-100 text-amber-800"
-                            : "bg-slate-100 text-slate-600"
+                            : "bg-ocean-mist text-ink-secondary"
                         }`}
                       >
                         Score: {scoreVal} / 10
                       </span>
                     )}
                     {isZeroAnswer && (
-                      <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500">
+                      <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-ocean-mist text-ink-secondary">
                         Not scored
                       </span>
                     )}
                     {isExpanded ? (
-                      <ChevronUp size={16} className="text-slate-400" />
+                      <ChevronUp size={16} className="text-ink-muted" />
                     ) : (
-                      <ChevronDown size={16} className="text-slate-400" />
+                      <ChevronDown size={16} className="text-ink-muted" />
                     )}
                   </div>
                 </div>
@@ -1085,10 +1085,10 @@ Assessment compiled by SmartHire AI Platform.`;
                   <div className="p-5 space-y-4 text-xs">
                     {/* Prompt Text */}
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted block mb-1">
                         Question Prompt
                       </span>
-                      <p className="font-semibold text-slate-900 text-sm leading-snug">
+                      <p className="font-semibold text-ink-primary text-sm leading-snug">
                         {qText}
                       </p>
                     </div>
@@ -1096,16 +1096,16 @@ Assessment compiled by SmartHire AI Platform.`;
                     {/* Candidate's Responses (Typed vs Spoken kept distinct) */}
                     <div className="space-y-3">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted block mb-1">
                           Your Typed Answer
                         </span>
                         {typedAnswer ? (
-                          <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 text-slate-800 leading-relaxed whitespace-pre-wrap font-sans">
+                          <div className="p-3.5 bg-surface rounded-lg border border-line text-ink-primary leading-relaxed whitespace-pre-wrap font-sans">
                             {typedAnswer}
                           </div>
                         ) : (
-                          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-slate-500 italic flex items-center gap-2">
-                            <AlertCircle size={14} className="text-slate-400 flex-shrink-0" />
+                          <div className="p-3 bg-surface rounded-lg border border-line text-ink-secondary italic flex items-center gap-2">
+                            <AlertCircle size={14} className="text-ink-muted flex-shrink-0" />
                             <span>No typed response was submitted for this question.</span>
                           </div>
                         )}
@@ -1114,11 +1114,11 @@ Assessment compiled by SmartHire AI Platform.`;
                       {(spokenTranscript || qTransStatus) && (
                         <div>
                           <div className="flex items-center justify-between mb-1">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-700">
                               Your Spoken Transcript
                             </span>
                             {qSpeechMeta && (
-                              <span className="text-[10px] text-slate-500">
+                              <span className="text-[10px] text-ink-secondary">
                                 {qSpeechMeta.speaking_pace?.wpm
                                   ? `${qSpeechMeta.speaking_pace.wpm} WPM`
                                   : "Pace unavailable"}
@@ -1129,7 +1129,7 @@ Assessment compiled by SmartHire AI Platform.`;
                             )}
                           </div>
                           {spokenTranscript ? (
-                            <div className="p-3.5 bg-indigo-50/40 rounded-lg border border-indigo-100 text-slate-800 leading-relaxed whitespace-pre-wrap font-sans">
+                            <div className="p-3.5 bg-brand-50/40 rounded-lg border border-brand-100 text-ink-primary leading-relaxed whitespace-pre-wrap font-sans">
                               {spokenTranscript}
                             </div>
                           ) : (
@@ -1150,7 +1150,7 @@ Assessment compiled by SmartHire AI Platform.`;
                             <CheckCircle2 size={13} className="text-emerald-600" />
                             <span>What Went Well</span>
                           </div>
-                          <p className="text-slate-700 leading-relaxed">
+                          <p className="text-ink-primary leading-relaxed">
                             {item.what_went_well}
                           </p>
                         </div>
@@ -1161,11 +1161,11 @@ Assessment compiled by SmartHire AI Platform.`;
                             <AlertCircle size={13} className="text-amber-600" />
                             <span>Improvement Suggestions</span>
                           </div>
-                          <p className="text-slate-700 leading-relaxed mb-1.5">
+                          <p className="text-ink-primary leading-relaxed mb-1.5">
                             {item.areas_for_improvement}
                           </p>
                           {item.suggestions && (
-                            <p className="text-indigo-800 font-medium leading-relaxed bg-indigo-50/60 p-2 rounded border border-indigo-100 text-[11px]">
+                            <p className="text-brand-800 font-medium leading-relaxed bg-brand-50/60 p-2 rounded border border-brand-100 text-[11px]">
                               <strong>Action:</strong> {item.suggestions}
                             </p>
                           )}
@@ -1175,12 +1175,12 @@ Assessment compiled by SmartHire AI Platform.`;
 
                     {/* Benchmark Strong Answer (Always displayed to assist candidate preparation) */}
                     {benchmarkAnswer && (
-                      <div className="p-3.5 bg-indigo-50/40 border border-indigo-100 rounded-lg">
-                        <div className="flex items-center gap-1.5 text-indigo-900 font-bold uppercase text-[10px] tracking-wider mb-1.5">
-                          <Sparkles size={13} className="text-indigo-600" />
+                      <div className="p-3.5 bg-brand-50/40 border border-brand-100 rounded-lg">
+                        <div className="flex items-center gap-1.5 text-brand-900 font-bold uppercase text-[10px] tracking-wider mb-1.5">
+                          <Sparkles size={13} className="text-brand-600" />
                           <span>Benchmark Strong Answer</span>
                         </div>
-                        <p className="text-slate-700 leading-relaxed whitespace-pre-wrap text-[11px]">
+                        <p className="text-ink-primary leading-relaxed whitespace-pre-wrap text-[11px]">
                           {benchmarkAnswer}
                         </p>
                       </div>
@@ -1195,7 +1195,7 @@ Assessment compiled by SmartHire AI Platform.`;
 
       {/* Recommended Preparation Roadmap */}
       {!isZeroAnswer && evaluation && (
-        <div className="panel mb-7 p-5 bg-white border border-slate-200">
+        <div className="panel mb-7 p-5 bg-white border border-line">
           <SectionTitle
             title="Personalized Preparation Roadmap"
             subtitle="Targeted areas to review before your upcoming technical rounds"
@@ -1203,14 +1203,14 @@ Assessment compiled by SmartHire AI Platform.`;
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-2.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-ink-primary block mb-2.5">
                 Recommended Study Topics
               </span>
               <div className="flex flex-wrap gap-2">
                 {(evaluation.recommended_topics || []).map((topic, tIdx) => (
                   <span
                     key={tIdx}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-100 text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg bg-brand-50 text-brand-800 border border-brand-100 text-xs font-semibold"
                   >
                     {topic}
                   </span>
@@ -1219,13 +1219,13 @@ Assessment compiled by SmartHire AI Platform.`;
             </div>
 
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-2.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-ink-primary block mb-2.5">
                 Actionable Next Steps
               </span>
-              <ul className="space-y-2 text-xs text-slate-700">
+              <ul className="space-y-2 text-xs text-ink-primary">
                 {(evaluation.next_steps || []).map((step, sIdx) => (
                   <li key={sIdx} className="flex items-start gap-2">
-                    <CheckCircle2 size={14} className="text-indigo-600 mt-0.5 flex-shrink-0" />
+                    <CheckCircle2 size={14} className="text-brand-600 mt-0.5 flex-shrink-0" />
                     <span>{step}</span>
                   </li>
                 ))}

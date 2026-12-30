@@ -114,7 +114,7 @@ export default function NotificationBell({ isCandidate = false }) {
       return <AlertCircle size={15} className="text-amber-600 flex-shrink-0 mt-0.5" />;
     }
     if (kind === "interview_reminder") {
-      return <CalendarClock size={15} className="text-indigo-600 flex-shrink-0 mt-0.5" />;
+      return <CalendarClock size={15} className="text-ocean-mid flex-shrink-0 mt-0.5" />;
     }
     return <CheckCircle2 size={15} className="text-emerald-600 flex-shrink-0 mt-0.5" />;
   };
@@ -124,15 +124,15 @@ export default function NotificationBell({ isCandidate = false }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative icon-btn border border-slate-200 bg-white hover:bg-slate-50"
+        className="relative icon-btn border border-line bg-white hover:bg-ocean-mist rounded-xl"
         aria-label={`Notifications (${unreadCount} unread)`}
         title="Notifications"
       >
-        <Bell size={16} className="text-slate-700" />
+        <Bell size={16} className="text-ink-primary" />
         {unreadCount > 0 && (
           <span
             data-testid="notification-unread-badge"
-            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm"
+            className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-ocean-deep text-white text-[10px] font-bold flex items-center justify-center shadow-sm"
           >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
@@ -143,12 +143,12 @@ export default function NotificationBell({ isCandidate = false }) {
         <div
           role="dialog"
           aria-label="Notifications panel"
-          className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden"
+          className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-line rounded-2xl shadow-elevated z-40 overflow-hidden"
         >
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
+          <div className="px-4 py-3 border-b border-line-subtle flex items-center justify-between gap-2 bg-ocean-mist">
             <div>
-              <h3 className="text-xs font-bold text-slate-900">Notifications</h3>
-              <p className="text-[11px] text-slate-500">
+              <h3 className="text-xs font-bold text-ink-primary">Notifications</h3>
+              <p className="text-[11px] text-ink-secondary">
                 {unreadCount > 0 ? `${unreadCount} unread update(s)` : "All caught up"}
               </p>
             </div>
@@ -157,7 +157,7 @@ export default function NotificationBell({ isCandidate = false }) {
                 type="button"
                 onClick={() => fetchNotifications(false)}
                 disabled={loading}
-                className="icon-btn text-slate-500 hover:text-slate-900"
+                className="icon-btn text-ink-muted hover:text-ink-primary"
                 aria-label="Refresh notifications"
               >
                 <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
@@ -167,7 +167,7 @@ export default function NotificationBell({ isCandidate = false }) {
                   type="button"
                   onClick={handleMarkAllRead}
                   disabled={busyAll}
-                  className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded hover:bg-indigo-50 flex items-center gap-1"
+                  className="text-[11px] font-semibold text-ocean-mid hover:text-ocean-deep px-2.5 py-1 rounded-full hover:bg-ocean-ice/60 flex items-center gap-1"
                 >
                   <CheckCheck size={13} />
                   <span>Mark all read</span>
@@ -177,8 +177,8 @@ export default function NotificationBell({ isCandidate = false }) {
           </div>
 
           {!emailConfigured && (
-            <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 flex items-start gap-1.5">
-              <Info size={13} className="mt-0.5 flex-shrink-0 text-slate-400" />
+            <div className="px-4 py-2 bg-ocean-mist border-b border-line-subtle text-[11px] text-ink-secondary flex items-start gap-1.5">
+              <Info size={13} className="mt-0.5 flex-shrink-0 text-ocean-mid" />
               <span>In-app notifications are active. External email delivery is currently disabled.</span>
             </div>
           )}
@@ -196,22 +196,21 @@ export default function NotificationBell({ isCandidate = false }) {
             </div>
           )}
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-80 overflow-y-auto divide-y divide-line-subtle">
             {loading && items.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500">
+              <div className="py-10 text-center text-xs text-ink-secondary">
                 Loading notifications...
               </div>
             ) : items.length === 0 ? (
-              <div className="py-10 px-6 text-center text-xs text-slate-500">
+              <div className="py-10 px-6 text-center text-xs text-ink-secondary">
                 No notifications yet. Completed assessments, practice reminders, and account updates appear here.
               </div>
             ) : (
               items.map((n) => (
                 <div
                   key={n.id}
-                  className={`p-3.5 text-xs transition-colors ${
-                    n.is_read ? "bg-white hover:bg-slate-50" : "bg-indigo-50/40 hover:bg-indigo-50/70"
-                  }`}
+                  className={`p-3.5 text-xs transition-colors ${n.is_read ? "bg-white hover:bg-ocean-mist" : "bg-ocean-ice/35 hover:bg-ocean-ice/60"
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div
@@ -221,13 +220,13 @@ export default function NotificationBell({ isCandidate = false }) {
                       {getKindIcon(n.kind)}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">{n.title}</span>
+                          <span className="font-semibold text-ink-primary">{n.title}</span>
                           {!n.is_read && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-600 flex-shrink-0" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-ocean-mid flex-shrink-0" />
                           )}
                         </div>
-                        <p className="text-slate-600 mt-0.5 leading-relaxed">{n.message}</p>
-                        <span className="text-[10px] text-slate-400 mt-1 block">
+                        <p className="text-ink-secondary mt-0.5 leading-relaxed">{n.message}</p>
+                        <span className="text-[10px] text-ink-muted mt-1 block">
                           {formatTimestamp(n.created_at)}
                         </span>
                       </div>
@@ -237,7 +236,7 @@ export default function NotificationBell({ isCandidate = false }) {
                       <button
                         type="button"
                         onClick={() => handleMarkRead({ ...n, link_url: null })}
-                        className="icon-btn text-slate-400 hover:text-indigo-600"
+                        className="icon-btn text-ink-muted hover:text-ocean-mid"
                         aria-label={`Mark ${n.title} as read`}
                         title="Mark as read"
                       >
@@ -251,11 +250,11 @@ export default function NotificationBell({ isCandidate = false }) {
           </div>
 
           {isCandidate && (
-            <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between">
+            <div className="px-4 py-2.5 border-t border-line-subtle bg-ocean-mist flex items-center justify-between">
               <Link
                 to="/app/reminders"
                 onClick={() => setOpen(false)}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5"
+                className="text-xs font-semibold text-ocean-mid hover:text-ocean-deep flex items-center gap-1.5"
               >
                 <CalendarClock size={14} />
                 <span>Manage Practice Reminders</span>

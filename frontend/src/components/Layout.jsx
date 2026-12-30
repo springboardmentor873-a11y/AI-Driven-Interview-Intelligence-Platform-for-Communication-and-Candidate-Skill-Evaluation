@@ -1,274 +1,271 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  BookOpen,
+  ArrowRightLeft,
+  BarChart3,
   CalendarClock,
+  ChevronRight,
   FileText,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
-  Mic2,
-  TrendingUp,
-  UserCheck,
-  Users,
+  Mic,
+  Settings,
   Shield,
+  UserCog,
+  Users,
   X,
-  UserRound,
-  ShieldCheck,
-  Briefcase,
-  PlayCircle,
-  ExternalLink,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import BrandLogo from "./BrandLogo";
 import NotificationBell from "./NotificationBell";
-import { Badge } from "./UI";
+
+const ROUTE_TITLES = [
+  { prefix: "/app/resume", title: "Resume & Skills" },
+  { prefix: "/app/interview", title: "Mock Interview" },
+  { prefix: "/app/report", title: "Assessment Report" },
+  { prefix: "/app/history", title: "Interview History" },
+  { prefix: "/app/analytics", title: "Analytics" },
+  { prefix: "/app/reminders", title: "Reminders" },
+  { prefix: "/app", title: "Dashboard" },
+  { prefix: "/recruiter/candidates", title: "Candidate Directory" },
+  { prefix: "/recruiter", title: "Recruiter Overview" },
+  { prefix: "/admin/users", title: "User Management" },
+  { prefix: "/admin", title: "Admin Overview" },
+  { prefix: "/profile", title: "Profile & Settings" },
+];
 
 export default function Layout() {
-  const [open, setOpen] = useState(false);
-  const { user, logout, isCandidate, isRecruiter, isAdmin, primaryRole } = useAuth();
+  const { user, logout, primaryRole, roles, isCandidate, isRecruiter, isAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Role-specific navigation definitions
-  const candidateLinks = [
-    { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
-    { to: "/app/interview", label: "Mock Interview", icon: PlayCircle },
-    { to: "/app/resume", label: "Resume & Skills", icon: FileText },
-    { to: "/app/history", label: "Interview History", icon: BookOpen },
-    { to: "/app/analytics", label: "Performance", icon: TrendingUp },
-    { to: "/app/reminders", label: "Practice Reminders", icon: CalendarClock },
-  ];
+  const path = location.pathname;
+  const isRecruiterRoute = path.startsWith("/recruiter");
+  const isAdminRoute = path.startsWith("/admin");
+  const isProfileRoute = path.startsWith("/profile");
 
-  const recruiterLinks = [
-    { to: "/recruiter", label: "Recruiter Overview", icon: LayoutDashboard, end: true },
-    { to: "/recruiter/candidates", label: "Candidate Directory", icon: Users },
-  ];
+  const workspaceSection = isAdminRoute
+    ? "Administrative Console"
+    : isRecruiterRoute
+      ? "Recruiter Workspace"
+      : isProfileRoute
+        ? "Account Settings"
+        : "Candidate Workspace";
 
-  const adminLinks = [
-    { to: "/admin", label: "Admin Dashboard", icon: Shield, end: true },
-    { to: "/admin/users", label: "User Management", icon: UserCheck },
-  ];
+  const matchedRoute = ROUTE_TITLES.find((r) => path.startsWith(r.prefix));
+  const pageTitle = matchedRoute?.title || "Workspace";
 
-  const isCurrentRecruiterSection = location.pathname.startsWith("/recruiter");
-  const isCurrentAdminSection = location.pathname.startsWith("/admin");
-  const isCurrentProfileSection = location.pathname.startsWith("/profile");
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [path]);
 
-  let activeLinks = candidateLinks;
-  let workspaceSection = "Candidate Workspace";
-
-  if (isCurrentAdminSection && isAdmin) {
-    activeLinks = adminLinks;
-    workspaceSection = "Administrative Console";
-  } else if (isCurrentRecruiterSection && (isRecruiter || isAdmin)) {
-    activeLinks = recruiterLinks;
-    workspaceSection = "Recruiter Workspace";
-  } else if (isCurrentProfileSection) {
-    if (primaryRole === "admin") {
-      activeLinks = adminLinks;
-    } else if (primaryRole === "recruiter") {
-      activeLinks = recruiterLinks;
-    }
-    workspaceSection = "Account Settings";
-  }
-
-  const activeTitle = isCurrentProfileSection
-    ? "Profile & Settings"
-    : location.pathname.startsWith("/app/report")
-      ? "Assessment Report"
-      : activeLinks.find((x) =>
-          x.end ? location.pathname === x.to : location.pathname.startsWith(x.to)
-        )?.label || "Workspace";
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const handleKey = (e) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [sidebarOpen]);
 
   const handleLogout = async () => {
     await logout();
     navigate("/workspace");
   };
 
-  const getRoleTone = (role) => {
-    switch (role) {
-      case "admin":
-        return "slate";
-      case "recruiter":
-        return "purple";
-      default:
-        return "blue";
-    }
-  };
+  const navItems = isAdminRoute
+    ? [
+        { to: "/admin", label: "Admin Overview", icon: LayoutDashboard, end: true },
+        { to: "/admin/users", label: "User Management", icon: UserCog },
+      ]
+    : isRecruiterRoute
+      ? [
+          { to: "/recruiter", label: "Recruiter Overview", icon: LayoutDashboard, end: true },
+          { to: "/recruiter/candidates", label: "Candidate Directory", icon: Users },
+        ]
+      : [
+          { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
+          { to: "/app/resume", label: "Resume & Skills", icon: FileText },
+          { to: "/app/interview", label: "Mock Interview", icon: Mic },
+          { to: "/app/history", label: "Interview History", icon: History },
+          { to: "/app/analytics", label: "Analytics", icon: BarChart3 },
+          { to: "/app/reminders", label: "Reminders", icon: CalendarClock },
+        ];
+
+  const userInitial = (user?.full_name || user?.email || "U").trim().charAt(0).toUpperCase();
 
   return (
     <div className="app-shell">
-      {/* Sidebar */}
-      <aside className={`app-sidebar ${open ? "open" : ""}`}>
-        {/* Brand */}
-        <div className="flex items-center justify-between px-6 h-16 border-b border-slate-200">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm shadow-sm">
-              SH
-            </div>
-            <div>
-              <span className="font-bold text-sm text-slate-900 tracking-tight block">
-                SmartHire AI
-              </span>
-              <span className="text-[10px] text-slate-500 font-medium tracking-wider uppercase block">
-                Enterprise
-              </span>
-            </div>
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-20 bg-ocean-deep/30 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar Navigation */}
+      <aside className={`app-sidebar ${sidebarOpen ? "open" : ""}`} aria-label="Workspace sidebar">
+        <div className="h-[68px] px-5 border-b border-line flex items-center justify-between flex-shrink-0">
+          <Link to="/" className="focus:outline-none">
+            <BrandLogo size="sm" />
           </Link>
           <button
-            className="lg:hidden icon-btn -mr-2"
-            onClick={() => setOpen(false)}
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden icon-btn"
             aria-label="Close sidebar"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Role Workspace indicator */}
-        <div className="px-5 pt-5 pb-2">
-          <div className="flex items-center justify-between mb-2">
-            <span className="eyebrow">{workspaceSection}</span>
-            <Badge variant={getRoleTone(primaryRole)}>
-              {primaryRole.charAt(0).toUpperCase() + primaryRole.slice(1)}
-            </Badge>
+        <div className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6">
+          {/* Current Workspace Navigation */}
+          <div>
+            <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              {workspaceSection}
+            </div>
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      `nav-item ${isActive ? "nav-item-active" : ""}`
+                    }
+                  >
+                    <Icon size={16} className="flex-shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Authorized Cross-Workspace Switchers */}
+          {((isAdmin && !isAdminRoute) ||
+            ((isRecruiter || isAdmin) && !isRecruiterRoute) ||
+            ((isCandidate || isAdmin) && (isRecruiterRoute || isAdminRoute || isProfileRoute))) && (
+            <div>
+              <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Workspaces
+              </div>
+              <div className="space-y-1">
+                {isAdmin && !isAdminRoute && (
+                  <Link to="/admin" className="nav-item">
+                    <Shield size={16} className="flex-shrink-0 text-ocean-mid" />
+                    <span className="truncate">Go to Admin View</span>
+                  </Link>
+                )}
+
+                {(isRecruiter || isAdmin) && !isRecruiterRoute && (
+                  <Link to="/recruiter" className="nav-item">
+                    <ArrowRightLeft size={16} className="flex-shrink-0 text-ocean-mid" />
+                    <span className="truncate">Go to Recruiter View</span>
+                  </Link>
+                )}
+
+                {(isCandidate || isAdmin) && (isRecruiterRoute || isAdminRoute || isProfileRoute) && (
+                  <Link to="/app" className="nav-item">
+                    <Mic size={16} className="flex-shrink-0 text-ocean-mid" />
+                    <span className="truncate">Candidate Practice</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Account Navigation */}
+          <div>
+            <div className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              Account
+            </div>
+            <div className="space-y-1">
+              <NavLink
+                to="/profile"
+                className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}
+              >
+                <Settings size={16} className="flex-shrink-0" />
+                <span>Profile &amp; Settings</span>
+              </NavLink>
+            </div>
           </div>
         </div>
 
-        {/* Main Navigation */}
-        <nav className="px-3 space-y-1 flex-1 overflow-y-auto">
-          {activeLinks.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                `nav-item ${isActive ? "nav-item-active" : ""}`
-              }
-            >
-              <Icon size={16} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-
-          {/* Quick role-switch for multi-role accounts (e.g. Admin or Recruiter) */}
-          {(isAdmin || isRecruiter) && (
-            <div className="pt-5 mt-4 border-t border-slate-200">
-              <span className="eyebrow px-3 mb-2 block">Switch View</span>
-              {isAdmin && !isCurrentAdminSection && (
-                <NavLink
-                  to="/admin"
-                  onClick={() => setOpen(false)}
-                  className="nav-item text-slate-600 hover:text-slate-900"
-                >
-                  <Shield size={16} />
-                  <span>Go to Admin View</span>
-                </NavLink>
-              )}
-              {(isRecruiter || isAdmin) && !isCurrentRecruiterSection && (
-                <NavLink
-                  to="/recruiter"
-                  onClick={() => setOpen(false)}
-                  className="nav-item text-slate-600 hover:text-slate-900"
-                >
-                  <Briefcase size={16} />
-                  <span>Go to Recruiter View</span>
-                </NavLink>
-              )}
-              {(isCandidate || isAdmin) &&
-                (isCurrentAdminSection || isCurrentRecruiterSection || isCurrentProfileSection) && (
-                  <NavLink
-                    to="/app"
-                    onClick={() => setOpen(false)}
-                    className="nav-item text-slate-600 hover:text-slate-900"
-                  >
-                    <PlayCircle size={16} />
-                    <span>Candidate Practice</span>
-                  </NavLink>
-                )}
-            </div>
-          )}
-        </nav>
-
-        {/* User Card at bottom */}
-        <div className="p-3 border-t border-slate-200 bg-slate-50/50">
-          <div className="flex items-center gap-3 p-2 rounded-lg bg-white border border-slate-200/80 shadow-subtle">
-            {user?.avatar_url ? (
-              <img
-                src={user.avatar_url}
-                alt={user.full_name}
-                className="h-8 w-8 rounded-full object-cover border border-slate-200"
-              />
-            ) : (
-              <div className="h-8 w-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
-                {(user?.full_name || "U").charAt(0).toUpperCase()}
+        {/* Footer User Card */}
+        <div className="p-3.5 border-t border-line bg-ocean-mist/40 flex-shrink-0">
+          <div className="flex items-center justify-between gap-2.5 p-2 rounded-2xl bg-white border border-line">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-9 w-9 rounded-full bg-ocean-deep text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+                {userInitial}
               </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <Link
-                to="/profile"
-                className="text-xs font-semibold text-slate-900 hover:underline truncate block"
-                title="Account Settings"
-              >
-                {user?.full_name || "User"}
-              </Link>
-              <div className="text-[11px] text-slate-500 truncate">
-                {user?.email}
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-ink-primary truncate">
+                  {user?.full_name || "Workspace User"}
+                </div>
+                <div className="text-[11px] text-ink-secondary truncate capitalize">
+                  {roles?.join(", ") || primaryRole || "member"}
+                </div>
               </div>
             </div>
             <button
+              type="button"
               onClick={handleLogout}
-              className="icon-btn text-slate-400 hover:text-red-600 hover:bg-red-50"
               title="Sign out"
+              aria-label="Sign out"
+              className="icon-btn flex-shrink-0 hover:text-red-700"
             >
-              <LogOut size={16} />
+              <LogOut size={15} />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Mobile scrim */}
-      {open && (
-        <div
-          className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs z-25 lg:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-      {/* Main Content Area */}
+      {/* Main Content Frame */}
       <div className="app-main">
-        {/* Top Header */}
         <header className="app-topbar">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              className="lg:hidden icon-btn"
-              onClick={() => setOpen(true)}
-              aria-label="Open sidebar"
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden icon-btn flex-shrink-0"
+              aria-label="Open navigation menu"
             >
-              <Menu size={18} />
+              <Menu size={19} />
             </button>
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <span>{workspaceSection}</span>
-              <span>/</span>
-              <span className="font-semibold text-slate-800">{activeTitle}</span>
-            </div>
+
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs min-w-0">
+              <span className="hidden sm:inline text-ink-secondary font-medium truncate">
+                {workspaceSection}
+              </span>
+              <ChevronRight size={13} className="hidden sm:inline text-ink-muted flex-shrink-0" />
+              <span className="font-bold text-ocean-deep truncate">{pageTitle}</span>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            <NotificationBell
-              isCandidate={isCandidate && !isCurrentAdminSection && !isCurrentRecruiterSection}
-            />
+          <div className="flex items-center gap-2.5 flex-shrink-0">
+            <NotificationBell isCandidate={isCandidate} />
             <Link
               to="/profile"
-              className="btn-secondary text-xs py-1.5 px-3"
+              className="hidden sm:inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white border border-line hover:border-line-strong text-xs font-semibold text-ink-primary transition-colors shadow-subtle"
             >
-              <UserRound size={14} />
-              <span>Profile & Settings</span>
+              <span className="h-6 w-6 rounded-full bg-ocean-ice text-ocean-deep font-bold text-[11px] flex items-center justify-center">
+                {userInitial}
+              </span>
+              <span className="max-w-[140px] truncate">{user?.full_name || "Profile"}</span>
             </Link>
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="app-content">
+        <main className="app-content flex-1">
           <Outlet />
         </main>
       </div>

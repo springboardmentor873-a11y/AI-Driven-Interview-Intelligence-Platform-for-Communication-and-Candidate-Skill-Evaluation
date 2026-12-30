@@ -187,7 +187,7 @@ export default function CandidateDirectory() {
                 setStatusFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Statuses</option>
               <option value="active">Active Only</option>
@@ -201,7 +201,7 @@ export default function CandidateDirectory() {
                 setCategoryFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Tracks</option>
               <option value="Technical">Technical</option>
@@ -217,7 +217,7 @@ export default function CandidateDirectory() {
                 setDifficultyFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Difficulties</option>
               <option value="Beginner">Beginner</option>
@@ -232,7 +232,7 @@ export default function CandidateDirectory() {
                 setMinScoreFilter(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="">Any Score</option>
               <option value="60">60%+ Score</option>
@@ -247,7 +247,7 @@ export default function CandidateDirectory() {
                 setSortBy(e.target.value);
                 setPage(0);
               }}
-              className="h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-10 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="recent">Newest Registered</option>
               <option value="score_desc">Highest Score First</option>
@@ -261,8 +261,8 @@ export default function CandidateDirectory() {
           </div>
         </form>
 
-        <div className="flex items-center justify-between flex-wrap gap-2 text-xs pt-2 border-t border-slate-100">
-          <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
+        <div className="flex items-center justify-between flex-wrap gap-2 text-xs pt-2 border-t border-line">
+          <label className="inline-flex items-center gap-2 text-ink-secondary cursor-pointer">
             <input
               type="checkbox"
               checked={completedOnly}
@@ -270,7 +270,7 @@ export default function CandidateDirectory() {
                 setCompletedOnly(e.target.checked);
                 setPage(0);
               }}
-              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="rounded border-line text-brand-600 focus:ring-brand-500"
             />
             <span>Show only candidates with completed interviews</span>
           </label>
@@ -294,7 +294,7 @@ export default function CandidateDirectory() {
                 setSortBy("recent");
                 setPage(0);
               }}
-              className="text-indigo-600 hover:underline font-semibold"
+              className="text-brand-600 hover:underline font-semibold"
             >
               Clear all filters
             </button>
@@ -316,7 +316,7 @@ export default function CandidateDirectory() {
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-xs text-slate-500">
+          <div className="py-16 text-center text-xs text-ink-secondary">
             Searching candidates...
           </div>
         ) : errorMsg && candidates.length === 0 ? (
@@ -354,8 +354,8 @@ export default function CandidateDirectory() {
                 {candidates.map((c) => (
                   <tr key={c.id}>
                     <td>
-                      <div className="font-semibold text-slate-900">{c.full_name}</div>
-                      <div className="text-xs text-slate-500 font-mono">{c.email}</div>
+                      <div className="font-semibold text-ink-primary">{c.full_name}</div>
+                      <div className="text-xs text-ink-secondary font-mono">{c.email}</div>
                     </td>
                     <td>
                       <Badge variant={c.status === "active" ? "green" : "amber"}>
@@ -369,31 +369,31 @@ export default function CandidateDirectory() {
                           <span>{c.resume_count} uploaded</span>
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">None</span>
+                        <span className="text-xs text-ink-muted">None</span>
                       )}
                     </td>
                     <td>
-                      <span className="font-semibold text-slate-800 text-xs block">
+                      <span className="font-semibold text-ink-primary text-xs block">
                         {c.interview_count} sessions
                       </span>
                       {c.completed_interview_count > 0 && (
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-ink-secondary">
                           {c.evaluated_interview_count ?? c.completed_interview_count} evaluated
                         </span>
                       )}
                     </td>
                     <td>
-                      <span className="font-medium text-slate-700 text-xs block">
+                      <span className="font-medium text-ink-primary text-xs block">
                         {c.average_score !== null && c.average_score !== undefined
                           ? `${c.average_score}%`
                           : "—"}
                       </span>
                       {c.best_score !== null && c.best_score !== undefined && (
-                        <span className="text-[11px] text-slate-500">Best {c.best_score}%</span>
+                        <span className="text-[11px] text-ink-secondary">Best {c.best_score}%</span>
                       )}
                     </td>
                     <td>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-ink-secondary">
                         {new Date(c.created_at).toLocaleDateString()}
                       </span>
                     </td>
@@ -438,7 +438,7 @@ export default function CandidateDirectory() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 pt-4 border-t border-slate-100 text-xs text-slate-600">
+          <div className="flex items-center justify-between mt-4 pt-4 border-t border-line text-xs text-ink-secondary">
             <span>
               Page {page + 1} of {totalPages}
             </span>
@@ -474,9 +474,9 @@ export default function CandidateDirectory() {
         >
           <div className="space-y-5 text-xs max-h-[75vh] overflow-y-auto pr-1">
             {/* Candidate Metadata */}
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 grid grid-cols-2 gap-3">
+            <div className="p-3 bg-surface rounded-lg border border-line grid grid-cols-2 gap-3">
               <div>
-                <span className="text-slate-500 block mb-0.5">Status</span>
+                <span className="text-ink-secondary block mb-0.5">Status</span>
                 <Badge
                   variant={selectedCandidate.status === "active" ? "green" : "amber"}
                 >
@@ -484,8 +484,8 @@ export default function CandidateDirectory() {
                 </Badge>
               </div>
               <div>
-                <span className="text-slate-500 block mb-0.5">Registration</span>
-                <span className="text-slate-700 font-medium">
+                <span className="text-ink-secondary block mb-0.5">Registration</span>
+                <span className="text-ink-primary font-medium">
                   {new Date(selectedCandidate.created_at).toLocaleDateString()}
                 </span>
               </div>
@@ -493,7 +493,7 @@ export default function CandidateDirectory() {
 
             {/* Resumes */}
             <div>
-              <h4 className="font-bold text-slate-900 mb-2 flex items-center gap-1.5">
+              <h4 className="font-bold text-ink-primary mb-2 flex items-center gap-1.5">
                 <FileText size={15} />
                 <span>Uploaded Resumes ({selectedCandidate.resumes?.length || 0})</span>
               </h4>
@@ -502,14 +502,14 @@ export default function CandidateDirectory() {
                   {selectedCandidate.resumes.map((r) => (
                     <div
                       key={r.id}
-                      className="p-3 border border-slate-200 rounded-lg bg-white space-y-2"
+                      className="p-3 border border-line rounded-lg bg-white space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <strong className="block text-slate-800 truncate">
+                          <strong className="block text-ink-primary truncate">
                             {r.filename}
                           </strong>
-                          <span className="text-[11px] text-slate-500">
+                          <span className="text-[11px] text-ink-secondary">
                             {(r.file_size / 1024).toFixed(1)} KB ·{" "}
                             {new Date(r.created_at).toLocaleDateString()}
                             {r.analysis?.experience_level ? ` · ${r.analysis.experience_level}` : ""}
@@ -532,7 +532,7 @@ export default function CandidateDirectory() {
                   ))}
                 </div>
               ) : (
-                <p className="text-slate-500 text-xs italic">
+                <p className="text-ink-secondary text-xs italic">
                   Candidate has not uploaded a resume yet.
                 </p>
               )}
@@ -540,7 +540,7 @@ export default function CandidateDirectory() {
 
             {/* Interviews */}
             <div>
-              <h4 className="font-bold text-slate-900 mb-2 flex items-center gap-1.5">
+              <h4 className="font-bold text-ink-primary mb-2 flex items-center gap-1.5">
                 <Clock size={15} />
                 <span>
                   Interview Sessions ({selectedCandidate.interviews?.length || 0})
@@ -568,14 +568,14 @@ export default function CandidateDirectory() {
                     return (
                       <div
                         key={iv.id}
-                        className="p-3.5 border border-slate-200 rounded-lg bg-white space-y-2.5"
+                        className="p-3.5 border border-line rounded-lg bg-white space-y-2.5"
                       >
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div>
-                            <span className="font-bold text-slate-900 block">
+                            <span className="font-bold text-ink-primary block">
                               {iv.job_role || "Software Engineer"} · {iv.category} Track
                             </span>
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] text-ink-secondary">
                               Difficulty: {iv.difficulty} · Duration:{" "}
                               {Math.floor(iv.duration_seconds / 60)}m{" "}
                               {iv.duration_seconds % 60}s · {iv.question_count} questions
@@ -652,14 +652,14 @@ export default function CandidateDirectory() {
                               return (
                                 <div
                                   key={p.key}
-                                  className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-100 flex items-center justify-between text-[11px]"
+                                  className="px-2.5 py-1.5 rounded bg-surface border border-line flex items-center justify-between text-[11px]"
                                 >
-                                  <span className="text-slate-600 font-medium">{p.label}</span>
+                                  <span className="text-ink-secondary font-medium">{p.label}</span>
                                   <span
                                     className={
                                       avail
-                                        ? "font-bold text-slate-900"
-                                        : "text-slate-400 italic"
+                                        ? "font-bold text-ink-primary"
+                                        : "text-ink-muted italic"
                                     }
                                   >
                                     {avail ? `${val}%` : "Unavailable"}
@@ -683,37 +683,37 @@ export default function CandidateDirectory() {
                         {/* Aggregated Multimodal Summary (No raw audio/video exposed) */}
                         {(speech || vision) && (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                            <div className="p-2 rounded bg-slate-50 border border-slate-100">
-                              <span className="font-semibold text-slate-700 flex items-center gap-1 mb-1">
-                                <Mic size={12} className="text-indigo-600" />
+                            <div className="p-2 rounded bg-surface border border-line">
+                              <span className="font-semibold text-ink-primary flex items-center gap-1 mb-1">
+                                <Mic size={12} className="text-brand-600" />
                                 <span>Speech Delivery</span>
                               </span>
                               {speech?.status === "completed" ? (
-                                <span className="text-slate-600 block">
+                                <span className="text-ink-secondary block">
                                   Pace: {speech.average_wpm ? `${speech.average_wpm} WPM` : "Unavailable"} ·
                                   Fillers: {speech.total_fillers ?? 0} ({speech.filler_rate_percent ?? 0}%)
                                 </span>
                               ) : (
-                                <span className="text-slate-400 italic block">
+                                <span className="text-ink-muted italic block">
                                   Speech metrics unavailable
                                 </span>
                               )}
                             </div>
 
-                            <div className="p-2 rounded bg-slate-50 border border-slate-100">
-                              <span className="font-semibold text-slate-700 flex items-center gap-1 mb-1">
-                                <Eye size={12} className="text-indigo-600" />
+                            <div className="p-2 rounded bg-surface border border-line">
+                              <span className="font-semibold text-ink-primary flex items-center gap-1 mb-1">
+                                <Eye size={12} className="text-brand-600" />
                                 <span>Visual Observations</span>
                               </span>
                               {vision && vision.total_frames > 0 ? (
-                                <span className="text-slate-600 block">
+                                <span className="text-ink-secondary block">
                                   {!isDegradedVision && vision.status === "completed"
                                     ? `Eye contact: ${vision.eye_contact_percentage}% · `
                                     : "Eye contact: Unavailable · "}
                                   Frames: {vision.valid_observation_frames ?? 0}/{vision.total_frames} valid
                                 </span>
                               ) : (
-                                <span className="text-slate-400 italic block">
+                                <span className="text-ink-muted italic block">
                                   Camera observations unavailable
                                 </span>
                               )}
@@ -722,23 +722,23 @@ export default function CandidateDirectory() {
                         )}
 
                         {vision && vision.total_frames > 0 && (
-                          <p className="text-[10px] text-slate-400">
+                          <p className="text-[10px] text-ink-muted">
                             Visual indicators reflect technical camera framing and gaze alignment only, not psychological state or honesty.
                           </p>
                         )}
 
                         {ev?.question_evaluations?.length > 0 ? (
-                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          <div className="mt-2 pt-2 border-t border-line space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted block">
                               Question-Level Evaluations
                             </span>
                             {ev.question_evaluations.map((qe, qIdx) => {
                               const typed = (qe.submitted_answer || "").trim();
                               const spoken = (qe.audio_transcript || "").trim();
                               return (
-                                <div key={qIdx} className="bg-slate-50 p-2.5 rounded text-slate-700 space-y-1">
+                                <div key={qIdx} className="bg-surface p-2.5 rounded text-ink-primary space-y-1">
                                   <div className="flex items-center justify-between gap-2">
-                                    <p className="font-semibold text-slate-800">
+                                    <p className="font-semibold text-ink-primary">
                                       Q{qe.question_order || qIdx + 1}: {qe.question}
                                     </p>
                                     <Badge variant={qe.score >= 7 ? "green" : qe.score > 0 ? "blue" : "slate"}>
@@ -746,12 +746,12 @@ export default function CandidateDirectory() {
                                     </Badge>
                                   </div>
                                   {typed && (
-                                    <p className="text-slate-600 line-clamp-2">
+                                    <p className="text-ink-secondary line-clamp-2">
                                       Typed: {typed}
                                     </p>
                                   )}
                                   {spoken && (
-                                    <p className="text-indigo-800 line-clamp-2">
+                                    <p className="text-brand-800 line-clamp-2">
                                       Spoken: {spoken}
                                     </p>
                                   )}
@@ -771,30 +771,30 @@ export default function CandidateDirectory() {
                           </div>
                         ) : (
                           iv.responses?.length > 0 && (
-                            <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <div className="mt-2 pt-2 border-t border-line space-y-1.5">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
                                 Captured Answers Sample
                               </span>
                               {iv.responses.slice(0, 2).map((ans, idx) => {
                                 const typed = (ans.answer || "").trim();
                                 const spoken = (ans.audio_transcript || "").trim();
                                 return (
-                                  <div key={idx} className="bg-slate-50 p-2 rounded text-slate-700 space-y-0.5">
-                                    <p className="font-semibold text-slate-800">
+                                  <div key={idx} className="bg-surface p-2 rounded text-ink-primary space-y-0.5">
+                                    <p className="font-semibold text-ink-primary">
                                       Q: {ans.question}
                                     </p>
                                     {typed && (
-                                      <p className="text-slate-600 truncate">
+                                      <p className="text-ink-secondary truncate">
                                         Typed: {typed}
                                       </p>
                                     )}
                                     {spoken && (
-                                      <p className="text-indigo-800 truncate">
+                                      <p className="text-brand-800 truncate">
                                         Spoken: {spoken}
                                       </p>
                                     )}
                                     {!typed && !spoken && (
-                                      <p className="text-slate-400 italic">
+                                      <p className="text-ink-muted italic">
                                         (No response recorded)
                                       </p>
                                     )}
@@ -809,13 +809,13 @@ export default function CandidateDirectory() {
                   })}
                 </div>
               ) : (
-                <p className="text-slate-500 text-xs italic">
+                <p className="text-ink-secondary text-xs italic">
                   Candidate has not completed any mock interviews yet.
                 </p>
               )}
             </div>
 
-            <div className="pt-3 border-t border-slate-200 flex justify-end">
+            <div className="pt-3 border-t border-line flex justify-end">
               <button onClick={closeDetail} className="btn-secondary text-xs">
                 Close Profile
               </button>

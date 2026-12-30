@@ -2,687 +2,632 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  BarChart3,
+  Briefcase,
   Check,
+  Clock,
   FileText,
+  GraduationCap,
   Menu,
   MessageSquare,
+  Mic,
   Search,
   ShieldCheck,
   UserCheck,
   X,
-  PlayCircle,
-  Briefcase,
-  GraduationCap,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import BrandLogo from "../components/BrandLogo";
+import heroPortrait from "../assets/hero-interview.jpg";
+
+const rubricPillars = [
+  { name: "Communication", weight: "30%", barWidth: "72%", barClass: "bg-ocean-deep" },
+  { name: "Technical Relevance", weight: "30%", barWidth: "76%", barClass: "bg-ocean-mid" },
+  { name: "Confidence & Pacing", weight: "25%", barWidth: "64%", barClass: "bg-ocean-sky" },
+  { name: "Professionalism", weight: "15%", barWidth: "82%", barClass: "bg-blush-deep" },
+];
 
 export default function Landing() {
   const { user, defaultDashboardPath } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 selection:bg-slate-900 selection:text-white">
-      {/* 1. Navigation Bar */}
-      <nav className="h-16 border-b border-slate-200/80 bg-white/95 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-6 h-full flex items-center justify-between">
-          {/* Brand Mark */}
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded bg-slate-900 text-white flex items-center justify-center font-bold text-xs tracking-wider">
-              SH
-            </div>
-            <span className="font-bold text-sm tracking-tight text-slate-900">
-              SmartHire AI
-            </span>
-          </Link>
-
-          {/* Desktop Navigation Links */}
-          <div className="hidden md:flex items-center gap-8 text-xs font-semibold text-slate-600">
-            <a href="#how-it-works" className="hover:text-slate-900 transition-colors">
-              How it works
-            </a>
-            <a href="#assessment" className="hover:text-slate-900 transition-colors">
-              Interview assessment
-            </a>
-            <a href="#candidates" className="hover:text-slate-900 transition-colors">
-              Candidates
-            </a>
-            <a href="#recruiters" className="hover:text-slate-900 transition-colors">
-              Recruiters
-            </a>
-            <a href="#about" className="hover:text-slate-900 transition-colors">
-              About
-            </a>
-          </div>
-
-          {/* Right Action Buttons */}
-          <div className="hidden sm:flex items-center gap-3">
-            {user ? (
-              <Link
-                to={defaultDashboardPath}
-                className="btn-primary text-xs h-9 px-4 inline-flex items-center gap-2"
-              >
-                <span>Go to Workspace</span>
-                <ArrowRight size={13} />
-              </Link>
-            ) : (
-              <>
-                <Link
-                  to="/auth/login"
-                  className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-3 py-2 transition-colors"
-                >
-                  Sign in
-                </Link>
-                <Link
-                  to="/workspace"
-                  className="btn-primary text-xs h-9 px-4 inline-flex items-center gap-2"
-                >
-                  <span>Start practising</span>
-                  <ArrowRight size={13} />
-                </Link>
-              </>
-            )}
-          </div>
-
-          {/* Mobile Menu Button */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 text-slate-600 hover:text-slate-900"
-            aria-label="Toggle navigation menu"
+    <div className="min-h-screen bg-ocean-canvas text-ink-primary selection:bg-ocean-deep selection:text-white overflow-x-hidden">
+      {/* 1. Hero Atmosphere & Floating Pill Navigation */}
+      <div className="hero-atmosphere border-b border-line">
+        <header className="pt-4 sm:pt-6 px-4 sm:px-6 sticky top-0 z-40">
+          <nav
+            aria-label="Primary navigation"
+            className="max-w-6xl mx-auto h-14 sm:h-16 px-4 sm:px-6 rounded-full bg-white/90 backdrop-blur-md border border-line shadow-card flex items-center justify-between gap-4"
           >
-            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-        </div>
+            <Link to="/" className="focus:outline-none flex-shrink-0">
+              <BrandLogo size="sm" />
+            </Link>
 
-        {/* Mobile Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-b border-slate-200 bg-white px-6 py-4 space-y-3 text-xs font-semibold text-slate-700">
-            <a
-              href="#how-it-works"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-1 hover:text-slate-900"
-            >
-              How it works
-            </a>
-            <a
-              href="#assessment"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-1 hover:text-slate-900"
-            >
-              Interview assessment
-            </a>
-            <a
-              href="#candidates"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-1 hover:text-slate-900"
-            >
-              Candidates
-            </a>
-            <a
-              href="#recruiters"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-1 hover:text-slate-900"
-            >
-              Recruiters
-            </a>
-            <a
-              href="#about"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-1 hover:text-slate-900"
-            >
-              About
-            </a>
+            <div className="hidden md:flex items-center gap-7 text-xs font-semibold text-ink-secondary">
+              <a href="#how-it-works" className="hover:text-ocean-deep transition-colors">
+                How it works
+              </a>
+              <a href="#assessment" className="hover:text-ocean-deep transition-colors">
+                Assessment rubric
+              </a>
+              <a href="#candidates" className="hover:text-ocean-deep transition-colors">
+                Candidates
+              </a>
+              <a href="#recruiters" className="hover:text-ocean-deep transition-colors">
+                Recruiters
+              </a>
+            </div>
 
-            <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
+            <div className="hidden sm:flex items-center gap-2.5 flex-shrink-0">
               {user ? (
-                <Link
-                  to={defaultDashboardPath}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="btn-primary text-xs justify-center"
-                >
-                  Go to Workspace
+                <Link to={defaultDashboardPath} className="btn-primary text-xs py-2 px-4">
+                  <span>Open Workspace</span>
+                  <ArrowRight size={13} />
                 </Link>
               ) : (
                 <>
                   <Link
                     to="/auth/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="btn-secondary text-xs justify-center"
+                    className="btn-quiet text-xs px-3.5 py-2"
                   >
                     Sign in
                   </Link>
+                  <Link to="/workspace" className="btn-primary text-xs py-2 px-4">
+                    <span>Start practising</span>
+                    <ArrowRight size={13} />
+                  </Link>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="md:hidden icon-btn"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+          </nav>
+
+          {mobileMenuOpen && (
+            <div className="md:hidden max-w-6xl mx-auto mt-2 rounded-3xl border border-line bg-white shadow-elevated px-5 py-4 space-y-2.5 text-xs font-semibold text-ink-primary">
+              <a
+                href="#how-it-works"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-1.5 hover:text-ocean-mid"
+              >
+                How it works
+              </a>
+              <a
+                href="#assessment"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-1.5 hover:text-ocean-mid"
+              >
+                Assessment rubric
+              </a>
+              <a
+                href="#candidates"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-1.5 hover:text-ocean-mid"
+              >
+                Candidates
+              </a>
+              <a
+                href="#recruiters"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-1.5 hover:text-ocean-mid"
+              >
+                Recruiters
+              </a>
+              <div className="pt-3 border-t border-line-subtle flex flex-col gap-2">
+                {user ? (
                   <Link
-                    to="/workspace"
+                    to={defaultDashboardPath}
                     onClick={() => setMobileMenuOpen(false)}
                     className="btn-primary text-xs justify-center"
                   >
-                    Start practising
+                    Open Workspace
                   </Link>
-                </>
-              )}
+                ) : (
+                  <>
+                    <Link
+                      to="/auth/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="btn-secondary text-xs justify-center"
+                    >
+                      Sign in
+                    </Link>
+                    <Link
+                      to="/workspace"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="btn-primary text-xs justify-center"
+                    >
+                      Start practising
+                    </Link>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-      </nav>
+          )}
+        </header>
 
-      {/* 2. SECTION 1: HERO (Large, Bold, Dominant Display) */}
-      <section className="pt-20 pb-20 md:pt-28 md:pb-28 border-b border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="max-w-4xl">
-            {/* Understated Category Label */}
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-slate-100 text-[11px] font-bold text-slate-700 tracking-wider uppercase mb-8">
-              <span className="w-1.5 h-1.5 rounded-full bg-slate-900" />
-              <span>INTERVIEW PRACTICE & CANDIDATE EVALUATION</span>
-            </div>
+        {/* Hero Section */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-16 sm:pb-20 lg:pt-20 lg:pb-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* Left Copy */}
+            <div className="lg:col-span-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-line text-[11px] font-bold text-ocean-deep tracking-wider uppercase mb-6 shadow-subtle">
+                <span className="w-2 h-2 rounded-full bg-ocean-mid" />
+                <span>Interview Practice &amp; Evaluation</span>
+              </div>
 
-            {/* Dominant Headline */}
-            <h1 className="text-5xl sm:text-6xl md:text-7xl lg:text-[76px] font-extrabold text-slate-950 tracking-tight leading-[1.03] mb-6">
-              Make Every <br className="hidden sm:inline" />
-              Interview Count.
-            </h1>
+              <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-extrabold text-ocean-deep tracking-tight leading-[1.06] mb-5">
+                Make Every <br className="hidden sm:inline" />
+                Interview Count.
+              </h1>
 
-            {/* Smaller, Secondary Supporting Copy */}
-            <p className="text-lg sm:text-xl text-slate-600 max-w-2xl leading-relaxed mb-10 font-normal">
-              Practise with purpose. Understand your strengths. Walk into your next interview with confidence.
-            </p>
+              <p className="text-base sm:text-lg text-ink-secondary max-w-xl leading-relaxed mb-8">
+                Practise with purpose. Understand your strengths. Walk into your next interview with confidence.
+              </p>
 
-            {/* Primary & Secondary Call to Actions */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-12">
-              {user ? (
-                <Link
-                  to={defaultDashboardPath}
-                  className="btn-primary h-12 px-7 text-sm font-semibold justify-center inline-flex items-center gap-2"
-                >
-                  <span>Open your workspace</span>
-                  <ArrowRight size={15} />
-                </Link>
-              ) : (
-                <>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-9">
+                {user ? (
                   <Link
-                    to="/workspace"
-                    className="btn-primary h-12 px-7 text-sm font-semibold justify-center inline-flex items-center gap-2 shadow-sm"
+                    to={defaultDashboardPath}
+                    className="btn-primary h-12 px-7 text-sm justify-center"
                   >
-                    <span>Start practising</span>
+                    <span>Open Your Workspace</span>
                     <ArrowRight size={15} />
                   </Link>
-                  <Link
-                    to="/workspace"
-                    className="btn-secondary h-12 px-6 text-sm font-semibold justify-center text-slate-700"
-                  >
-                    <span>Explore for recruiters</span>
-                  </Link>
-                </>
-              )}
-            </div>
-
-            {/* Value Statement */}
-            <div className="pt-8 border-t border-slate-100 flex flex-wrap items-center gap-y-2 gap-x-6 text-xs text-slate-500 font-medium">
-              <span className="flex items-center gap-1.5">
-                <Check size={14} className="text-slate-900" />
-                No artificial score inflation
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Check size={14} className="text-slate-900" />
-                Curated interview prompts
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Check size={14} className="text-slate-900" />
-                Private, confidential practice
-              </span>
-            </div>
-          </div>
-
-          {/* Authentic Platform Overview Grid (Genuine Capabilities, No Fabricated Transcripts) */}
-          <div className="mt-16 pt-12 border-t border-slate-200/80 grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-xl border border-slate-200 bg-slate-50/60">
-              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                01 &middot; PRACTICE TRACKS
-              </span>
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Role-Relevant Question Sets
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Practice engineering, leadership, behavioural, and culture alignment questions with configurable question counts and difficulty tiers.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-xl border border-slate-200 bg-slate-50/60">
-              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                02 &middot; INTERACTIVE CHAMBERS
-              </span>
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Realistic Response Environment
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Test audio and video setup, manage question timers, and deliver structured verbal or written answers under realistic pacing.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-xl border border-slate-200 bg-slate-50/60">
-              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                03 &middot; STRUCTURED EVALUATION
-              </span>
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Substantive Communication Feedback
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Review specific feedback on answer structure, technical depth, and delivery clarity — without vanity scores or inflated percentages.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. SECTION 2: THE PROBLEM (Real Candidate Frustrations) */}
-      <section className="py-20 bg-slate-50/70 border-b border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-            {/* Left Narrative */}
-            <div className="lg:col-span-5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
-                THE CHALLENGE
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-4 leading-tight">
-                Interviews are high stakes. Preparation is often unstructured.
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                Most candidates struggle not because they lack capability, but because they rarely get the chance to practice speaking under pressure before the actual conversation.
-              </p>
-              <div className="p-4 bg-white border border-slate-200 rounded-lg text-xs text-slate-600 leading-relaxed">
-                <strong className="text-slate-900 block mb-1">
-                  Preparation vs. Performance
-                </strong>
-                Reading guides and memorizing notes is passive. Communicating clearly in front of an interviewer requires structure, timing, and composure.
-              </div>
-            </div>
-
-            {/* Right: The 4 Concrete Problems */}
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-xs font-bold font-mono text-slate-400 mb-2">01</div>
-                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
-                  Structuring answers under pressure
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Knowing the material is different from organizing an answer into a coherent explanation within two minutes without rambling.
-                </p>
+                ) : (
+                  <>
+                    <Link
+                      to="/workspace"
+                      className="btn-primary h-12 px-7 text-sm justify-center"
+                    >
+                      <span>Start practising</span>
+                      <ArrowRight size={15} />
+                    </Link>
+                    <Link
+                      to="/workspace"
+                      className="btn-secondary h-12 px-6 text-sm justify-center"
+                    >
+                      <span>Explore for recruiters</span>
+                    </Link>
+                  </>
+                )}
               </div>
 
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-xs font-bold font-mono text-slate-400 mb-2">02</div>
-                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
-                  Limited realistic practice
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Practicing in front of a mirror or re-reading notes does not replicate the cadence, timing, or constraints of a real interview.
-                </p>
-              </div>
-
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-xs font-bold font-mono text-slate-400 mb-2">03</div>
-                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
-                  Ambiguous feedback
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Standard rejection emails rarely explain why an answer fell short or how to articulate technical decisions more effectively.
-                </p>
-              </div>
-
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-xs font-bold font-mono text-slate-400 mb-2">04</div>
-                <h3 className="text-sm font-bold text-slate-900 mb-1.5">
-                  Uncertainty about expectations
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Candidates struggle to gauge whether their technical depth and delivery match what hiring teams actually look for in a target role.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. SECTION 3: THE SMARTHIRE EXPERIENCE (Workflow) */}
-      <section id="how-it-works" className="py-20 border-b border-slate-200/80 bg-white">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="max-w-2xl mb-14">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
-              HOW IT WORKS
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-3">
-              A structured workflow designed for measurable improvement.
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              SmartHire AI provides a deliberate practice loop: select your track, respond under realistic conditions, and review actionable feedback.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="border-t-2 border-slate-900 pt-5">
-              <span className="text-xs font-mono font-bold text-slate-900 block mb-2">
-                STEP 01
-              </span>
-              <h3 className="text-base font-bold text-slate-900 mb-2">
-                Choose what to practise
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed mb-4">
-                Select a discipline aligned with your target role: Software Engineering, Behavioural & Leadership, HR & Culture, or Problem Solving. Set question counts and difficulty tiers.
-              </p>
-              <div className="text-[11px] font-semibold text-slate-500">
-                &bull; Curated question tracks
-              </div>
-            </div>
-
-            <div className="border-t-2 border-slate-900 pt-5">
-              <span className="text-xs font-mono font-bold text-slate-900 block mb-2">
-                STEP 02
-              </span>
-              <h3 className="text-base font-bold text-slate-900 mb-2">
-                Answer structured questions
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed mb-4">
-                Step into the mock room. Speak your answers or write them out under realistic timing constraints. Each response is captured verbatim for objective review.
-              </p>
-              <div className="text-[11px] font-semibold text-slate-500">
-                &bull; Timed practice chamber
-              </div>
-            </div>
-
-            <div className="border-t-2 border-slate-900 pt-5">
-              <span className="text-xs font-mono font-bold text-slate-900 block mb-2">
-                STEP 03
-              </span>
-              <h3 className="text-base font-bold text-slate-900 mb-2">
-                Review interview feedback
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed mb-4">
-                Review your answers, see what worked, and understand what to improve before your next interview. Inspect pacing, answer structure, and technical depth.
-              </p>
-              <div className="text-[11px] font-semibold text-slate-500">
-                &bull; Actionable review summaries
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. SECTION 4: INTERVIEW ASSESSMENT */}
-      <section id="assessment" className="py-20 bg-slate-50/70 border-b border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="max-w-2xl mb-14">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
-              EVALUATION CRITERIA
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-3">
-              Feedback grounded in clear communication criteria.
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              We do not generate arbitrary scores or vanity percentages. Every assessment evaluates concrete communication and technical criteria that interviewers care about.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className="p-6 bg-white border border-slate-200 rounded-lg">
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Answer Structure
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Evaluates whether your response follows a logical progression — defining context, outlining decisions and trade-offs, and concluding with concrete results.
-              </p>
-            </div>
-
-            <div className="p-6 bg-white border border-slate-200 rounded-lg">
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Communication Clarity
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Examines conciseness, precision of technical vocabulary, and whether your explanation is direct and free of unnecessary filler.
-              </p>
-            </div>
-
-            <div className="p-6 bg-white border border-slate-200 rounded-lg">
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Technical Relevance
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Assesses whether your answer directly addresses the core engineering or domain constraints of the prompt rather than giving generic statements.
-              </p>
-            </div>
-
-            <div className="p-6 bg-white border border-slate-200 rounded-lg">
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Response Duration
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Tracks response timing to help you calibrate answer length — avoiding rushed 20-second surface replies and overly long 8-minute monologues.
-              </p>
-            </div>
-
-            <div className="p-6 bg-white border border-slate-200 rounded-lg">
-              <h3 className="text-sm font-bold text-slate-900 mb-2">
-                Actionable Next Steps
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Provides concrete suggestions on what specific details, trade-offs, or real-world caveats would elevate your response in an actual hiring panel.
-              </p>
-            </div>
-
-            <div className="p-6 bg-slate-900 text-white rounded-lg flex flex-col justify-between">
-              <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">
-                  PRACTICE PRINCIPLE
+              <div className="pt-6 border-t border-line/80 flex flex-wrap items-center gap-y-2 gap-x-6 text-xs text-ink-secondary font-medium">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} className="text-ocean-mid flex-shrink-0" />
+                  <span>Four-pillar weighted rubric</span>
                 </span>
-                <h3 className="text-sm font-bold mb-2">
-                  No artificial vanity scores
-                </h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Real hiring decisions depend on structured reasoning and clear communication. Our feedback focuses on substance, not superficial numbers.
-                </p>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} className="text-ocean-mid flex-shrink-0" />
+                  <span>Written &amp; spoken response modes</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={14} className="text-ocean-mid flex-shrink-0" />
+                  <span>Private workspace controls</span>
+                </span>
               </div>
-              <div className="text-[11px] text-slate-400 font-mono mt-4">
-                SmartHire Assessment Standard
+            </div>
+
+            {/* Right Asymmetric Product Preview Composition */}
+            <div className="lg:col-span-6">
+              <div className="relative bg-white/95 border border-line rounded-3xl p-4 sm:p-5 shadow-hero">
+                <div className="relative rounded-2xl overflow-hidden bg-ocean-mist aspect-[16/10]">
+                  <img
+                    src={heroPortrait}
+                    alt="Candidate preparing calmly during a structured mock interview session"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-ocean-deep/65 via-transparent to-transparent" />
+                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 text-white">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-ocean-deep/80 backdrop-blur-sm text-[11px] font-semibold">
+                      <Mic size={12} className="text-ocean-sky" />
+                      <span>Consent-governed interview room</span>
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-white/90 text-ocean-deep text-[10px] font-bold uppercase tracking-wider">
+                      Illustrative View
+                    </span>
+                  </div>
+                </div>
+
+                {/* Below Portrait: Genuine Rubric Weight Overview Cards */}
+                <div className="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-stretch">
+                  <div className="sm:col-span-7 rounded-2xl border border-line bg-ocean-canvas p-4">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="text-xs font-bold text-ocean-deep">
+                        Assessment Weights
+                      </span>
+                      <span className="badge badge-blue">4 Pillars</span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {rubricPillars.map((pillar) => (
+                        <div key={pillar.name}>
+                          <div className="flex items-center justify-between text-[11px] mb-1">
+                            <span className="font-medium text-ink-primary">{pillar.name}</span>
+                            <span className="font-mono font-semibold text-ink-secondary">
+                              {pillar.weight}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-line-subtle overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${pillar.barClass}`}
+                              style={{ width: pillar.barWidth }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-5 rounded-2xl border border-blush-border bg-blush-soft p-4 flex flex-col justify-between">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-blush-deep block mb-1.5">
+                        Honest Scoring
+                      </span>
+                      <p className="text-xs font-bold text-ocean-deep leading-snug mb-1.5">
+                        Missing metrics stay transparent
+                      </p>
+                      <p className="text-[11px] text-ink-secondary leading-relaxed">
+                        Written-only sessions remain fully supported. Unavailable audio or visual signals are never scored as zero.
+                      </p>
+                    </div>
+                    <div className="mt-3 pt-2.5 border-t border-blush-border/70 text-[10px] font-semibold text-blush-deep">
+                      Actual reports reflect your real answers
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      {/* 6. SECTION 5: FOR CANDIDATES */}
-      <section id="candidates" className="py-20 border-b border-slate-200/80 bg-white">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
-                FOR CANDIDATES
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-4 leading-tight">
-                Build interview fluency in a private, focused environment.
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                Interviewing is a distinct skill from day-to-day work. SmartHire AI gives you a safe space to practice difficult questions, review your transcripts, and build confidence before talking to hiring managers.
-              </p>
-              <Link
-                to="/workspace"
-                className="btn-primary text-xs h-10 px-5 inline-flex items-center gap-2"
-              >
-                <span>Start candidate practice</span>
-                <ArrowRight size={14} />
-              </Link>
-            </div>
+      {/* 2. Platform Capabilities Bento */}
+      <section className="py-16 sm:py-20 bg-white border-b border-line">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="max-w-2xl mb-10">
+            <span className="eyebrow block mb-2">PLATFORM ARCHITECTURE</span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ocean-deep mb-3">
+              Designed for purposeful preparation and clear evidence.
+            </h2>
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Every module works together inside a single preparation loop — from parsing your background to generating printable feedback reports.
+            </p>
+          </div>
 
-            <div className="lg:col-span-7 space-y-6">
-              <div className="pb-6 border-b border-slate-200">
-                <h3 className="text-base font-bold text-slate-900 mb-1.5">
-                  Interview practice
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Practice role-relevant prompts across software engineering, behavioural scenarios, and culture alignment. Control session length and calibrate difficulty to match your target interview stage.
-                </p>
-              </div>
-
-              <div className="pb-6 border-b border-slate-200">
-                <h3 className="text-base font-bold text-slate-900 mb-1.5">
-                  Resume management
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Store and manage your PDF resume. Resumes provide context for tailored practice and allow recruiters in the directory to evaluate your background alongside your interview practice records.
-                </p>
-              </div>
-
-              <div className="pb-6 border-b border-slate-200">
-                <h3 className="text-base font-bold text-slate-900 mb-1.5">
-                  Your practice history
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Every completed session is archived with your recorded responses and timestamps. Re-read your previous answers to see how your explanations and conciseness develop over time.
-                </p>
-              </div>
-
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+            <div className="md:col-span-7 rounded-3xl border border-line bg-ocean-mist/60 p-6 sm:p-7 flex flex-col justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-900 mb-1.5">
-                  Performance improvement
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <span className="badge badge-blue">
+                    <FileText size={12} />
+                    <span>Resume Intelligence</span>
+                  </span>
+                  <span className="text-[11px] font-semibold text-ink-secondary">PDF &amp; DOCX</span>
+                </div>
+                <h3 className="text-lg font-bold text-ocean-deep mb-2">
+                  Questions tailored to what you have actually built
                 </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Track cumulative practice time and completed questions. Focus on identifying recurring communication patterns and refining your answers between attempts.
+                <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed max-w-xl">
+                  Upload your resume to extract verified skills, role experience, and growth opportunities, then configure mock interviews directly around your background.
                 </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-line flex flex-wrap gap-2">
+                {["Technical", "Behavioral", "System Design", "Mixed"].map((track) => (
+                  <span key={track} className="badge badge-slate">
+                    {track}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="md:col-span-5 rounded-3xl border border-blush-border bg-blush-soft p-6 sm:p-7 flex flex-col justify-between">
+              <div>
+                <span className="badge badge-blush mb-4">
+                  <Mic size={12} />
+                  <span>Consent Controls</span>
+                </span>
+                <h3 className="text-lg font-bold text-ocean-deep mb-2">
+                  Spoken or written, on your terms
+                </h3>
+                <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
+                  Enable microphone and optional camera checks per session, review spoken transcripts separately from typed answers, or revoke monitoring at any point without losing progress.
+                </p>
+              </div>
+              <div className="mt-5 text-[11px] font-semibold text-blush-deep">
+                Written-only interviews supported end to end
+              </div>
+            </div>
+
+            <div className="md:col-span-5 rounded-3xl border border-line bg-white p-6 sm:p-7 shadow-card">
+              <span className="badge badge-slate mb-4">
+                <Clock size={12} />
+                <span>Pacing &amp; Delivery</span>
+              </span>
+              <h3 className="text-base font-bold text-ocean-deep mb-2">
+                Clear communication metrics
+              </h3>
+              <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
+                Track speaking pace, filler-word patterns, answer structure, and question timing without reducing complex answers to misleading shortcuts.
+              </p>
+            </div>
+
+            <div className="md:col-span-7 rounded-3xl border border-line bg-white p-6 sm:p-7 shadow-card">
+              <span className="badge badge-blue mb-4">
+                <BarChart3 size={12} />
+                <span>Longitudinal Progress</span>
+              </span>
+              <h3 className="text-base font-bold text-ocean-deep mb-2">
+                Readiness trends, reminders, and A4 PDF reports
+              </h3>
+              <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
+                Follow score progression across attempts, schedule practice reminders in your timezone, and export structured A4 reports with question-by-question feedback.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. How It Works */}
+      <section id="how-it-works" className="py-16 sm:py-20 bg-ocean-canvas border-b border-line">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="max-w-2xl mb-12">
+            <span className="eyebrow block mb-2">HOW IT WORKS</span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ocean-deep mb-3">
+              Three focused stages from resume upload to review.
+            </h2>
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Every session saves progress continuously so you can complete full practice rounds reliably.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[
+              {
+                step: "01",
+                title: "Configure your session",
+                body: "Select your parsed resume, target role, difficulty tier, and track — Technical, Behavioral, System Design, or Mixed.",
+                tag: "Personalized prompts",
+              },
+              {
+                step: "02",
+                title: "Respond under realistic pacing",
+                body: "Type structured answers, record spoken explanations, or enable optional delivery insights with explicit permission.",
+                tag: "Timed practice room",
+              },
+              {
+                step: "03",
+                title: "Inspect actionable feedback",
+                body: "Review question-level feedback, four-pillar coverage, communication metrics, and benchmark answer guidance.",
+                tag: "Printable A4 report",
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="bg-white border border-line rounded-3xl p-6 sm:p-7 shadow-card flex flex-col justify-between"
+              >
+                <div>
+                  <span className="inline-flex items-center justify-center h-9 px-3 rounded-full bg-ocean-ice/75 text-ocean-deep font-mono text-xs font-bold mb-4">
+                    Step {item.step}
+                  </span>
+                  <h3 className="text-base font-bold text-ocean-deep mb-2">{item.title}</h3>
+                  <p className="text-xs sm:text-sm text-ink-secondary leading-relaxed">
+                    {item.body}
+                  </p>
+                </div>
+                <div className="mt-5 pt-4 border-t border-line-subtle text-[11px] font-semibold text-ocean-mid">
+                  {item.tag}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Assessment Standard */}
+      <section id="assessment" className="py-16 sm:py-20 bg-white border-b border-line">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="max-w-2xl mb-12">
+            <span className="eyebrow block mb-2">EVALUATION CRITERIA</span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ocean-deep mb-3">
+              Transparent weights across four core competencies.
+            </h2>
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Every evaluation separates substantive answer reasoning from delivery signals and displays effective coverage whenever a modality is omitted.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[
+              {
+                title: "Communication Clarity (30%)",
+                text: "Examines conciseness, structural clarity, and spoken pace or filler-word discipline when audio is recorded.",
+              },
+              {
+                title: "Technical Relevance (30%)",
+                text: "Assesses whether responses directly address core domain requirements, trade-offs, and practical engineering details.",
+              },
+              {
+                title: "Confidence & Engagement (25%)",
+                text: "Evaluates observable pacing and delivery cues without inferring psychological states or internal traits.",
+              },
+              {
+                title: "Professionalism (15%)",
+                text: "Considers thoughtful tone, clarity of ownership, and balanced explanation of decisions and outcomes.",
+              },
+              {
+                title: "Separate Typed & Spoken Paths",
+                text: "Manually edited written responses and spoken audio transcripts remain distinct so nothing is overwritten or double-counted.",
+              },
+            ].map((card) => (
+              <div key={card.title} className="rounded-2xl border border-line bg-ocean-canvas p-6">
+                <h3 className="text-sm font-bold text-ocean-deep mb-2">{card.title}</h3>
+                <p className="text-xs text-ink-secondary leading-relaxed">{card.text}</p>
+              </div>
+            ))}
+
+            <div className="rounded-2xl bg-ocean-deep text-white p-6 flex flex-col justify-between">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-ocean-sky block mb-2">
+                  REPORTING STANDARD
+                </span>
+                <h3 className="text-sm font-bold mb-2">No fabricated scores</h3>
+                <p className="text-xs text-ocean-ice/90 leading-relaxed">
+                  Unavailable signals stay explicitly labelled as unavailable, and automated hiring ranking from facial or gaze cues is strictly prohibited.
+                </p>
+              </div>
+              <div className="text-[11px] text-ocean-sky font-semibold mt-4">
+                Human-centered evaluation design
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 7. SECTION 6: FOR RECRUITERS */}
-      <section id="recruiters" className="py-20 bg-slate-50/70 border-b border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
-                FOR RECRUITERS & HIRING TEAMS
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-4 leading-tight">
-                Evaluate genuine candidate readiness, not just resume keywords.
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed mb-6">
-                Move beyond resumes alone. SmartHire AI gives hiring managers and talent teams verified candidate practice records, answer transcripts, and structured evaluations to make screening more objective.
-              </p>
-              <div className="space-y-3 mb-8">
-                <div className="p-3 bg-white border border-slate-200 rounded text-xs text-slate-600">
-                  <strong className="text-slate-900 block mb-0.5">
-                    Verified Recruiter Governance
-                  </strong>
-                  Recruiter workspaces require platform administrative review to protect candidate privacy and ensure verified organizational access.
-                </div>
+      {/* 5. Candidates & Recruiters */}
+      <section id="candidates" className="py-16 sm:py-20 bg-ocean-canvas border-b border-line">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="bg-white border border-line rounded-3xl p-7 sm:p-9 shadow-card flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <span className="badge badge-blue">
+                  <GraduationCap size={13} />
+                  <span>For Candidates</span>
+                </span>
+                <span className="text-xs font-semibold text-ink-muted">Self-paced</span>
               </div>
-              <Link
-                to="/workspace"
-                className="btn-secondary text-xs h-10 px-5 inline-flex items-center gap-2 text-slate-900 font-semibold"
-              >
-                <span>Explore recruiter workspace</span>
+              <h2 className="text-2xl font-bold text-ocean-deep tracking-tight mb-3">
+                Build interview fluency before speaking with hiring teams.
+              </h2>
+              <p className="text-sm text-ink-secondary leading-relaxed mb-6">
+                Practice difficult prompts in private, compare answers against strong benchmarks, and see concrete growth areas across sessions.
+              </p>
+              <ul className="space-y-2.5 text-xs text-ink-primary mb-8">
+                <li className="flex items-center gap-2">
+                  <Check size={14} className="text-ocean-mid" />
+                  <span>Resume-grounded question sets across difficulty levels</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check size={14} className="text-ocean-mid" />
+                  <span>Full session history with saved responses &amp; timestamps</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check size={14} className="text-ocean-mid" />
+                  <span>Practice reminders and exportable assessment reports</span>
+                </li>
+              </ul>
+            </div>
+            <div>
+              <Link to="/workspace" className="btn-primary text-xs h-10 px-6">
+                <span>Start Candidate Practice</span>
                 <ArrowRight size={14} />
               </Link>
             </div>
+          </div>
 
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-slate-900 font-bold text-sm mb-1.5 flex items-center gap-2">
-                  <Search size={15} />
-                  <span>Candidate discovery</span>
-                </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Search and filter registered candidates who have completed practice interviews across technical and behavioural tracks.
-                </p>
+          <div
+            id="recruiters"
+            className="bg-white border border-line rounded-3xl p-7 sm:p-9 shadow-card flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <span className="badge badge-blush">
+                  <Briefcase size={13} />
+                  <span>For Recruiters</span>
+                </span>
+                <span className="text-xs font-semibold text-ink-muted">Admin approved</span>
               </div>
-
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-slate-900 font-bold text-sm mb-1.5 flex items-center gap-2">
-                  <UserCheck size={15} />
-                  <span>Candidate profiles</span>
+              <h2 className="text-2xl font-bold text-ocean-deep tracking-tight mb-3">
+                Review verified readiness beyond surface resume keywords.
+              </h2>
+              <p className="text-sm text-ink-secondary leading-relaxed mb-6">
+                Discover qualified candidates, review technical competency breakdowns cleanly, and access resumes and PDF assessments inside governed access controls.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-8">
+                <div className="p-3.5 rounded-2xl bg-ocean-canvas border border-line">
+                  <div className="text-xs font-bold text-ocean-deep mb-1 flex items-center gap-1.5">
+                    <Search size={13} className="text-ocean-mid" />
+                    <span>Candidate discovery</span>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary leading-relaxed">
+                    Filter across tracks, difficulty tiers, and verified rubric benchmarks.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Inspect candidate registration dates, account status, attached resumes, and number of completed practice sessions.
-                </p>
-              </div>
-
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-slate-900 font-bold text-sm mb-1.5 flex items-center gap-2">
-                  <MessageSquare size={15} />
-                  <span>Assessment information</span>
+                <div className="p-3.5 rounded-2xl bg-ocean-canvas border border-line">
+                  <div className="text-xs font-bold text-ocean-deep mb-1 flex items-center gap-1.5">
+                    <UserCheck size={13} className="text-ocean-mid" />
+                    <span>Governed access</span>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary leading-relaxed">
+                    Recruiter permissions require administrator verification to safeguard privacy.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Read candidates' actual responses to standardized engineering questions with captured duration and word count data.
-                </p>
-              </div>
-
-              <div className="p-5 bg-white border border-slate-200 rounded-lg">
-                <div className="text-slate-900 font-bold text-sm mb-1.5 flex items-center gap-2">
-                  <ShieldCheck size={15} />
-                  <span>Evidence-based review</span>
+                <div className="p-3.5 rounded-2xl bg-ocean-canvas border border-line">
+                  <div className="text-xs font-bold text-ocean-deep mb-1 flex items-center gap-1.5">
+                    <MessageSquare size={13} className="text-ocean-mid" />
+                    <span>Question context</span>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary leading-relaxed">
+                    Review technical responses and strengths alongside resume records.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Base early screening conversations on documented candidate communication and problem-solving rather than subjective impressions.
-                </p>
+                <div className="p-3.5 rounded-2xl bg-ocean-canvas border border-line">
+                  <div className="text-xs font-bold text-ocean-deep mb-1 flex items-center gap-1.5">
+                    <ShieldCheck size={13} className="text-ocean-mid" />
+                    <span>Privacy boundaries</span>
+                  </div>
+                  <p className="text-[11px] text-ink-secondary leading-relaxed">
+                    Raw practice audio and video frames remain strictly unexposed.
+                  </p>
+                </div>
               </div>
+            </div>
+            <div>
+              <Link to="/workspace" className="btn-secondary text-xs h-10 px-6">
+                <span>Explore Recruiter Console</span>
+                <ArrowRight size={14} />
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 8. SECTION 7: ABOUT THE PLATFORM */}
-      <section id="about" className="py-20 bg-white border-b border-slate-200/80">
-        <div className="max-w-4xl mx-auto px-6">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2 text-center">
-            ABOUT SMARTHIRE AI
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 mb-6 text-center">
-            Bridging candidate preparation and hiring evaluation.
-          </h2>
-          <p className="text-sm text-slate-600 leading-relaxed text-center max-w-2xl mx-auto mb-10">
-            An interview practice and candidate evaluation platform for people preparing for their next opportunity and teams assessing talent. We believe that better interviews start with better practice, and that hiring decisions should be grounded in authentic demonstrations of ability.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-8 border-t border-slate-200 text-xs">
-            <div>
-              <strong className="text-slate-900 block mb-1">Authentic Practice</strong>
-              <p className="text-slate-500 leading-relaxed">
-                Realistic interview questions that reflect actual technical and leadership conversations.
-              </p>
-            </div>
-            <div>
-              <strong className="text-slate-900 block mb-1">Objective Criteria</strong>
-              <p className="text-slate-500 leading-relaxed">
-                Feedback focused on structure, clarity, and relevance rather than vanity scores.
-              </p>
-            </div>
-            <div>
-              <strong className="text-slate-900 block mb-1">Role-Governed Privacy</strong>
-              <p className="text-slate-500 leading-relaxed">
-                Candidate practice records are private and protected with verified recruiter access controls.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 9. SECTION 8: FINAL CALL TO ACTION */}
-      <section className="py-20 bg-slate-900 text-white">
-        <div className="max-w-4xl mx-auto px-6 text-center">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-4">
+      {/* 6. Final CTA Banner */}
+      <section className="py-16 sm:py-20 bg-ocean-deep text-white relative overflow-hidden">
+        <div
+          className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-ocean-mid/35 blur-3xl pointer-events-none"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-blush/15 blur-3xl pointer-events-none"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center">
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mb-4">
             Start preparing for your next interview today.
           </h2>
-          <p className="text-sm text-slate-400 max-w-xl mx-auto mb-8 leading-relaxed">
-            Choose your workspace to practice questions, review feedback, or evaluate candidate performance.
+          <p className="text-sm text-ocean-ice/90 max-w-xl mx-auto mb-8 leading-relaxed">
+            Choose your workspace to practise role-specific questions, inspect structured assessments, or evaluate candidate readiness.
           </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
             <Link
               to="/workspace"
-              className="w-full sm:w-auto h-11 px-7 bg-white text-slate-900 hover:bg-slate-100 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full sm:w-auto h-11 px-7 rounded-full bg-white text-ocean-deep hover:bg-ocean-ice text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-subtle"
             >
               <span>Start as Candidate</span>
               <ArrowRight size={14} />
             </Link>
             <Link
               to="/workspace"
-              className="w-full sm:w-auto h-11 px-6 border border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full sm:w-auto h-11 px-6 rounded-full border border-white/25 hover:border-white/50 hover:bg-white/10 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <span>Continue as Recruiter</span>
             </Link>
@@ -690,42 +635,37 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* 10. SECTION 9: FOOTER */}
-      <footer className="py-14 bg-white border-t border-slate-200 text-xs text-slate-500">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-slate-100">
-            <div className="md:col-span-1 space-y-3">
-              <div className="flex items-center gap-2 font-bold text-slate-900">
-                <div className="h-6 w-6 rounded bg-slate-900 text-white flex items-center justify-center text-xs">
-                  SH
-                </div>
-                <span>SmartHire AI</span>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                An interview practice and candidate evaluation platform for people preparing for their next opportunity and teams assessing talent.
+      {/* 7. Footer */}
+      <footer className="py-12 bg-white border-t border-line text-xs text-ink-secondary">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 pb-10 border-b border-line-subtle">
+            <div className="space-y-3">
+              <BrandLogo size="sm" />
+              <p className="text-xs text-ink-secondary leading-relaxed">
+                Structured interview preparation and transparent candidate skill evaluation.
               </p>
             </div>
 
             <div>
-              <span className="font-bold text-slate-900 block mb-3 text-xs">Platform</span>
-              <ul className="space-y-2 text-xs">
+              <span className="font-bold text-ocean-deep block mb-3 text-xs">Platform</span>
+              <ul className="space-y-2">
                 <li>
-                  <a href="#how-it-works" className="hover:text-slate-900 transition-colors">
+                  <a href="#how-it-works" className="hover:text-ocean-deep transition-colors">
                     How it works
                   </a>
                 </li>
                 <li>
-                  <a href="#assessment" className="hover:text-slate-900 transition-colors">
-                    Interview assessment
+                  <a href="#assessment" className="hover:text-ocean-deep transition-colors">
+                    Assessment rubric
                   </a>
                 </li>
                 <li>
-                  <Link to="/workspace" className="hover:text-slate-900 transition-colors">
+                  <Link to="/workspace" className="hover:text-ocean-deep transition-colors">
                     Candidate workspace
                   </Link>
                 </li>
                 <li>
-                  <Link to="/workspace" className="hover:text-slate-900 transition-colors">
+                  <Link to="/workspace" className="hover:text-ocean-deep transition-colors">
                     Recruiter console
                   </Link>
                 </li>
@@ -733,42 +673,40 @@ export default function Landing() {
             </div>
 
             <div>
-              <span className="font-bold text-slate-900 block mb-3 text-xs">Practice Tracks</span>
-              <ul className="space-y-2 text-xs">
-                <li className="text-slate-600">Software Engineering</li>
-                <li className="text-slate-600">Behavioural & Leadership</li>
-                <li className="text-slate-600">HR & Culture Alignment</li>
-                <li className="text-slate-600">Problem Solving & Logic</li>
+              <span className="font-bold text-ocean-deep block mb-3 text-xs">Tracks</span>
+              <ul className="space-y-2 text-ink-secondary">
+                <li>Technical Engineering</li>
+                <li>System Design</li>
+                <li>Behavioral &amp; Leadership</li>
+                <li>Mixed Interviews</li>
               </ul>
             </div>
 
             <div>
-              <span className="font-bold text-slate-900 block mb-3 text-xs">Access</span>
-              <ul className="space-y-2 text-xs">
+              <span className="font-bold text-ocean-deep block mb-3 text-xs">Access</span>
+              <ul className="space-y-2">
                 <li>
-                  <Link to="/workspace" className="hover:text-slate-900 transition-colors">
+                  <Link to="/workspace" className="hover:text-ocean-deep transition-colors">
                     Choose workspace
                   </Link>
                 </li>
                 <li>
-                  <Link to="/auth/login" className="hover:text-slate-900 transition-colors">
-                    Sign in to account
+                  <Link to="/auth/login" className="hover:text-ocean-deep transition-colors">
+                    Sign in
                   </Link>
                 </li>
                 <li>
-                  <Link to="/auth/register" className="hover:text-slate-900 transition-colors">
-                    Create candidate profile
+                  <Link to="/auth/register" className="hover:text-ocean-deep transition-colors">
+                    Create account
                   </Link>
                 </li>
               </ul>
             </div>
           </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px]">
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-ink-muted">
             <span>&copy; {new Date().getFullYear()} SmartHire AI. All rights reserved.</span>
-            <span className="text-slate-400">
-              Built with disciplined typography and genuine platform data.
-            </span>
+            <span>Genuine feedback built on transparent rubric weights.</span>
           </div>
         </div>
       </footer>

@@ -121,7 +121,7 @@ export default function Analytics() {
                 id="cand-date-range"
                 value={dateRange}
                 onChange={(e) => setDateRange(e.target.value)}
-                className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+                className="h-9 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
               >
                 {DATE_RANGES.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -139,7 +139,7 @@ export default function Analytics() {
                 id="cand-category-filter"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+                className="h-9 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
               >
                 <option value="all">All Tracks</option>
                 <option value="Technical">Technical</option>
@@ -157,7 +157,7 @@ export default function Analytics() {
                 id="cand-difficulty-filter"
                 value={difficultyFilter}
                 onChange={(e) => setDifficultyFilter(e.target.value)}
-                className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+                className="h-9 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
               >
                 <option value="all">All Difficulty Levels</option>
                 <option value="Beginner">Beginner</option>
@@ -206,7 +206,7 @@ export default function Analytics() {
       )}
 
       {loading ? (
-        <div className="py-20 text-center text-xs text-slate-500">
+        <div className="py-20 text-center text-xs text-ink-secondary">
           Loading your practice and evaluation analytics...
         </div>
       ) : totalSessions > 0 ? (
@@ -285,21 +285,21 @@ export default function Analytics() {
                   ariaLabel="Assessment score progression line chart"
                 />
               ) : trends.length === 1 ? (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
+                <div className="p-4 rounded-xl bg-surface border border-line text-xs text-ink-secondary space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">
+                    <span className="font-semibold text-ink-primary">
                       1 evaluated session recorded ({trends[0].job_role} — {trends[0].overall_score}%)
                     </span>
                     <Badge variant={trends[0].is_complete_assessment ? "green" : "amber"}>
                       {Math.round((trends[0].available_weight_coverage || 0.75) * 100)}% coverage
                     </Badge>
                   </div>
-                  <p className="text-slate-500">
+                  <p className="text-ink-secondary">
                     Complete at least one more evaluated interview to plot a multi-session trendline.
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-slate-500 italic py-6">
+                <p className="text-xs text-ink-secondary italic py-6">
                   No evaluated sessions match your selected filters yet.
                 </p>
               )}
@@ -326,7 +326,7 @@ export default function Analytics() {
                       ? "emerald"
                       : c.key === "professionalism"
                         ? "slate"
-                        : "indigo",
+                        : "blue",
                 }))}
                 emptyText="No competency scores recorded yet."
               />
@@ -349,7 +349,7 @@ export default function Analytics() {
               <SectionTitle
                 title="Skill & Topic Performance"
                 subtitle="Derived strictly from answered prompts and evaluated rubric scores"
-                action={<Target size={16} className="text-slate-400" />}
+                action={<Target size={16} className="text-ink-muted" />}
               />
 
               {skills.length > 0 ? (
@@ -360,11 +360,11 @@ export default function Analytics() {
                     value: sk.average_score_pct,
                     valueLabel: `${sk.average_score_10}/10`,
                     meta: `${sk.attempts} prompt(s)`,
-                    tone: sk.average_score_10 >= 7.5 ? "emerald" : "indigo",
+                    tone: sk.average_score_10 >= 7.5 ? "emerald" : "blue",
                   }))}
                 />
               ) : (
-                <p className="text-xs text-slate-500 italic py-4">
+                <p className="text-xs text-ink-secondary italic py-4">
                   Answer questions across sessions to see per-skill breakdowns.
                 </p>
               )}
@@ -379,22 +379,22 @@ export default function Analytics() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary block mb-2">
                       By Interview Track
                     </span>
                     <div className="space-y-2">
                       {categoryBreakdown.map((cat) => (
                         <div
                           key={cat.name}
-                          className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                          className="p-2.5 rounded-lg bg-surface border border-line flex items-center justify-between text-xs"
                         >
                           <div>
-                            <strong className="text-slate-800 block">{cat.name}</strong>
-                            <span className="text-[11px] text-slate-500">
+                            <strong className="text-ink-primary block">{cat.name}</strong>
+                            <span className="text-[11px] text-ink-secondary">
                               {cat.completed_sessions}/{cat.total_sessions} completed
                             </span>
                           </div>
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-ink-primary">
                             {cat.average_score !== null ? `${cat.average_score}%` : "Not assessed"}
                           </span>
                         </div>
@@ -403,22 +403,22 @@ export default function Analytics() {
                   </div>
 
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary block mb-2">
                       By Difficulty Tier
                     </span>
                     <div className="space-y-2">
                       {difficultyBreakdown.map((diff) => (
                         <div
                           key={diff.name}
-                          className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                          className="p-2.5 rounded-lg bg-surface border border-line flex items-center justify-between text-xs"
                         >
                           <div>
-                            <strong className="text-slate-800 block">{diff.name}</strong>
-                            <span className="text-[11px] text-slate-500">
+                            <strong className="text-ink-primary block">{diff.name}</strong>
+                            <span className="text-[11px] text-ink-secondary">
                               {diff.evaluated_sessions} evaluated
                             </span>
                           </div>
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-ink-primary">
                             {diff.average_score !== null ? `${diff.average_score}%` : "Not assessed"}
                           </span>
                         </div>
@@ -436,37 +436,37 @@ export default function Analytics() {
               <SectionTitle
                 title="Communication & Speech Trends"
                 subtitle="Speaking pace and hesitation filler metrics from consented spoken sessions"
-                action={<Mic size={16} className="text-indigo-600" />}
+                action={<Mic size={16} className="text-brand-600" />}
               />
 
               {speechTimeline.length > 0 ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-3 gap-2.5 text-center">
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    <div className="p-3 rounded-lg bg-surface border border-line">
+                      <span className="text-[10px] font-bold uppercase text-ink-secondary block">
                         Avg Pace
                       </span>
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-ink-primary">
                         {speechTrends.average_wpm !== null
                           ? `${speechTrends.average_wpm} WPM`
                           : "Unavailable"}
                       </span>
                     </div>
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    <div className="p-3 rounded-lg bg-surface border border-line">
+                      <span className="text-[10px] font-bold uppercase text-ink-secondary block">
                         Filler Rate
                       </span>
-                      <span className="text-sm font-bold text-slate-900">
+                      <span className="text-sm font-bold text-ink-primary">
                         {speechTrends.average_filler_rate_percent !== null
                           ? `${speechTrends.average_filler_rate_percent}%`
                           : "Unavailable"}
                       </span>
                     </div>
-                    <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                      <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    <div className="p-3 rounded-lg bg-surface border border-line">
+                      <span className="text-[10px] font-bold uppercase text-ink-secondary block">
                         Pronunciation
                       </span>
-                      <span className="text-xs font-medium text-slate-500">Unavailable</span>
+                      <span className="text-xs font-medium text-ink-secondary">Unavailable</span>
                     </div>
                   </div>
 
@@ -487,12 +487,12 @@ export default function Analytics() {
                     {speechTimeline.slice(-3).map((item, idx) => (
                       <div
                         key={idx}
-                        className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                        className="p-2.5 rounded-lg bg-surface border border-line flex items-center justify-between text-xs"
                       >
-                        <span className="font-medium text-slate-800">
+                        <span className="font-medium text-ink-primary">
                           {item.job_role} ({new Date(item.date).toLocaleDateString()})
                         </span>
-                        <span className="text-slate-600">
+                        <span className="text-ink-secondary">
                           {item.average_wpm ? `${item.average_wpm} WPM` : "Pace unavailable"} •{" "}
                           {item.total_fillers} filler(s) ({item.filler_rate_percent}%)
                         </span>
@@ -501,14 +501,14 @@ export default function Analytics() {
                   </div>
                 </div>
               ) : (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1.5">
-                  <strong className="text-slate-800 block">Spoken delivery metrics unavailable</strong>
+                <div className="p-4 rounded-xl bg-surface border border-line text-xs text-ink-secondary space-y-1.5">
+                  <strong className="text-ink-primary block">Spoken delivery metrics unavailable</strong>
                   <p>
                     No consented audio recordings were captured in this filter window. Record
                     spoken answers during an interview to measure speaking pace, grammar, clarity,
                     and hesitation filler frequency.
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-ink-secondary">
                     Pronunciation accuracy: Unavailable with current speech service.
                   </p>
                 </div>
@@ -519,7 +519,7 @@ export default function Analytics() {
               <SectionTitle
                 title="Evidence-Based Recommendations"
                 subtitle="Concrete next preparation actions grounded in your actual session data"
-                action={<TrendingUp size={16} className="text-slate-400" />}
+                action={<TrendingUp size={16} className="text-ink-muted" />}
               />
 
               {recommendations.length > 0 ? (
@@ -527,21 +527,21 @@ export default function Analytics() {
                   {recommendations.map((rec, idx) => (
                     <div
                       key={idx}
-                      className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs space-y-1"
+                      className="p-3.5 rounded-lg bg-surface border border-line/80 text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <strong className="text-slate-900">{rec.title}</strong>
+                        <strong className="text-ink-primary">{rec.title}</strong>
                         <Badge variant={rec.priority === "high" ? "amber" : "blue"}>
                           {rec.area}
                         </Badge>
                       </div>
-                      <p className="text-slate-600 leading-relaxed">{rec.detail}</p>
-                      <span className="text-[11px] text-slate-500 block">{rec.evidence}</span>
+                      <p className="text-ink-secondary leading-relaxed">{rec.detail}</p>
+                      <span className="text-[11px] text-ink-secondary block">{rec.evidence}</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-slate-500 italic py-4">
+                <p className="text-xs text-ink-secondary italic py-4">
                   Your evaluated metrics are strong across all measured pillars. Continue practicing
                   advanced tracks to sustain consistency.
                 </p>
@@ -573,20 +573,20 @@ export default function Analytics() {
                     {[...trends].reverse().slice(0, 8).map((row) => (
                       <tr key={row.session_id}>
                         <td>
-                          <span className="font-semibold text-slate-900 block">{row.job_role}</span>
-                          <span className="text-[11px] text-slate-500">{row.category}</span>
+                          <span className="font-semibold text-ink-primary block">{row.job_role}</span>
+                          <span className="text-[11px] text-ink-secondary">{row.category}</span>
                         </td>
                         <td>
                           <Badge variant="slate">{row.difficulty}</Badge>
                         </td>
-                        <td className="font-bold text-slate-900">{row.overall_score}%</td>
+                        <td className="font-bold text-ink-primary">{row.overall_score}%</td>
                         <td>
                           <Badge variant={row.is_complete_assessment ? "green" : "amber"}>
                             {Math.round((row.available_weight_coverage || 0) * 100)}%
                           </Badge>
                         </td>
-                        <td className="text-xs text-slate-600">{formatDuration(row.duration_seconds)}</td>
-                        <td className="text-xs text-slate-500">
+                        <td className="text-xs text-ink-secondary">{formatDuration(row.duration_seconds)}</td>
+                        <td className="text-xs text-ink-secondary">
                           {new Date(row.date).toLocaleDateString()}
                         </td>
                         <td className="text-right">

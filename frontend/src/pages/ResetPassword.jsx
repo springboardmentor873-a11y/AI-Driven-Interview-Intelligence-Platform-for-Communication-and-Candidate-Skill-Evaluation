@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowRight, CheckCircle2, KeyRound, Lock } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Lock } from "lucide-react";
 import { authApi } from "../lib/api";
+import BrandLogo from "../components/BrandLogo";
 
 export default function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -44,27 +45,35 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-12 text-slate-900">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="h-8 w-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
-            SH
-          </div>
-          <span className="font-bold text-sm tracking-tight text-slate-900">SmartHire AI</span>
+    <div className="min-h-screen auth-atmosphere flex flex-col justify-center items-center px-4 py-12 text-ink-primary">
+      <div className="w-full max-w-md bg-white border border-line rounded-3xl p-8 sm:p-9 shadow-hero">
+        <div className="flex items-center justify-between mb-6">
+          <Link to="/" className="focus:outline-none">
+            <BrandLogo size="sm" />
+          </Link>
+          <Link
+            to="/auth/login"
+            className="text-xs font-medium text-ink-secondary hover:text-ocean-deep inline-flex items-center gap-1 transition-colors"
+          >
+            <ArrowLeft size={13} />
+            <span>Sign in</span>
+          </Link>
         </div>
 
-        <h1 className="text-xl font-bold text-slate-900 mb-1">Choose a new password</h1>
-        <p className="text-xs text-slate-500 mb-6">
+        <h1 className="text-2xl font-bold tracking-tight text-ocean-deep mb-1.5">
+          Choose a new password
+        </h1>
+        <p className="text-xs sm:text-sm text-ink-secondary mb-6 leading-relaxed">
           Enter a strong password (at least 10 characters) for your SmartHire AI account.
         </p>
 
         {done ? (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2">
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2.5">
               <CheckCircle2 size={16} className="mt-0.5 flex-shrink-0" />
               <span>Your password has been updated. Please sign in with your new credentials.</span>
             </div>
-            <Link to="/auth/login" className="btn-primary w-full justify-center text-xs">
+            <Link to="/auth/login" className="btn-primary w-full justify-center h-11 text-sm">
               <span>Sign In</span>
               <ArrowRight size={14} />
             </Link>
@@ -72,7 +81,10 @@ export default function ResetPassword() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {errorMsg && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+              <div
+                role="alert"
+                className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start gap-2"
+              >
                 <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -117,7 +129,7 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={submitting}
-              className="btn-primary w-full justify-center text-xs py-2.5"
+              className="btn-primary w-full justify-center h-11 text-sm mt-2"
             >
               {submitting ? "Updating Password..." : "Update Password"}
             </button>

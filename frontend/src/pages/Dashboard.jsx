@@ -92,16 +92,16 @@ export default function CandidateDashboard() {
 
       {/* Unfinished / In-Progress Interview Resume Banner */}
       {inProgressInterview && (
-        <div className="panel mb-6 border-indigo-200 bg-indigo-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="panel mb-6 border-brand-200 bg-brand-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center flex-shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-brand-600 text-white flex items-center justify-center flex-shrink-0">
               <Clock size={18} />
             </div>
             <div>
-              <div className="font-bold text-xs text-indigo-900">
+              <div className="font-bold text-xs text-brand-900">
                 You have an interview in progress: {inProgressInterview.job_role} ({inProgressInterview.category})
               </div>
-              <div className="text-[11px] text-indigo-700 mt-0.5">
+              <div className="text-[11px] text-brand-700 mt-0.5">
                 Started {new Date(inProgressInterview.created_at).toLocaleDateString()} • {inProgressInterview.question_count} questions
               </div>
             </div>
@@ -118,45 +118,45 @@ export default function CandidateDashboard() {
 
       {/* First-Time Onboarding Experience for New Users */}
       {isNewCandidate && !loading && (
-        <div className="panel mb-7 border-indigo-200 bg-gradient-to-r from-indigo-50/50 via-white to-slate-50 p-6">
-          <div className="flex items-center gap-2 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-2">
+        <div className="panel mb-7 border-brand-200 bg-gradient-to-r from-brand-50/50 via-white to-surface p-6">
+          <div className="flex items-center gap-2 text-brand-700 text-xs font-bold uppercase tracking-wider mb-2">
             <Sparkles size={14} />
             <span>Getting Started Checklist</span>
           </div>
-          <h2 className="text-lg font-bold text-slate-900 tracking-tight mb-1">
+          <h2 className="text-lg font-bold text-ink-primary tracking-tight mb-1">
             Complete your preparation foundation
           </h2>
-          <p className="text-xs text-slate-500 max-w-xl leading-relaxed mb-6">
+          <p className="text-xs text-ink-secondary max-w-xl leading-relaxed mb-6">
             Take these initial steps to set up your profile, submit your resume,
             and begin your first mock interview practice.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 bg-white border border-slate-200 rounded-xl">
+            <div className="p-4 bg-white border border-line rounded-xl">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-slate-400">Step 1</span>
+                <span className="text-xs font-bold text-ink-muted">Step 1</span>
                 <Badge variant="green" icon={CheckCircle2}>
                   Active
                 </Badge>
               </div>
-              <h3 className="font-bold text-sm text-slate-900 mb-1">
+              <h3 className="font-bold text-sm text-ink-primary mb-1">
                 Account Registration
               </h3>
-              <p className="text-xs text-slate-500 leading-relaxed mb-3">
+              <p className="text-xs text-ink-secondary leading-relaxed mb-3">
                 Your profile is active as {user?.email}.
               </p>
             </div>
 
-            <div className="p-4 bg-white border border-slate-200 rounded-xl flex flex-col justify-between">
+            <div className="p-4 bg-white border border-line rounded-xl flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-slate-400">Step 2</span>
+                  <span className="text-xs font-bold text-ink-muted">Step 2</span>
                   <Badge variant="amber">Recommended</Badge>
                 </div>
-                <h3 className="font-bold text-sm text-slate-900 mb-1">
+                <h3 className="font-bold text-sm text-ink-primary mb-1">
                   Upload Resume
                 </h3>
-                <p className="text-xs text-slate-500 leading-relaxed mb-3">
+                <p className="text-xs text-ink-secondary leading-relaxed mb-3">
                   Upload your PDF or DOCX resume to extract technical skills and personalize interview questions.
                 </p>
               </div>
@@ -166,16 +166,16 @@ export default function CandidateDashboard() {
               </Link>
             </div>
 
-            <div className="p-4 bg-white border border-slate-200 rounded-xl flex flex-col justify-between">
+            <div className="p-4 bg-white border border-line rounded-xl flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-slate-400">Step 3</span>
+                  <span className="text-xs font-bold text-ink-muted">Step 3</span>
                   <Badge variant="blue">Core</Badge>
                 </div>
-                <h3 className="font-bold text-sm text-slate-900 mb-1">
+                <h3 className="font-bold text-sm text-ink-primary mb-1">
                   First Mock Interview
                 </h3>
-                <p className="text-xs text-slate-500 leading-relaxed mb-3">
+                <p className="text-xs text-ink-secondary leading-relaxed mb-3">
                   Select a category (Technical, Behavioral, HR) and practice AI-generated responses.
                 </p>
               </div>
@@ -238,22 +238,22 @@ export default function CandidateDashboard() {
 
       {/* Active Resume Status Card (if user has uploaded a resume) */}
       {latestResume && (
-        <div className="panel p-5 mb-7 bg-white border border-slate-200">
+        <div className="panel p-5 mb-7 bg-white border border-line">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-ocean-mist text-ink-primary flex items-center justify-center flex-shrink-0">
                 <FileText size={20} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-xs text-slate-900">
+                  <span className="font-bold text-xs text-ink-primary">
                     Active Resume: {latestResume.filename}
                   </span>
                   <Badge variant={latestResume.status === "parsed" ? "green" : "slate"}>
                     {formatStatus(latestResume.status)}
                   </Badge>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
+                <div className="text-[11px] text-ink-secondary mt-0.5">
                   Uploaded {new Date(latestResume.created_at).toLocaleDateString()} • {latestResume.extracted_skills?.length || 0} skills detected
                 </div>
               </div>
@@ -262,7 +262,7 @@ export default function CandidateDashboard() {
               to="/app/resume"
               className="btn-secondary text-xs whitespace-nowrap self-start sm:self-center"
             >
-              <Sparkles size={13} className="text-indigo-600" />
+              <Sparkles size={13} className="text-brand-600" />
               <span>View Profile & AI Analysis</span>
             </Link>
           </div>
@@ -282,7 +282,7 @@ export default function CandidateDashboard() {
             recentInterviews.length > 0 && (
               <Link
                 to="/app/history"
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1"
               >
                 <span>View all history</span>
                 <ChevronRight size={14} />
@@ -292,7 +292,7 @@ export default function CandidateDashboard() {
         />
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-500">
+          <div className="py-12 text-center text-xs text-ink-secondary">
             Loading session records...
           </div>
         ) : recentInterviews.length > 0 ? (
@@ -313,10 +313,10 @@ export default function CandidateDashboard() {
                 {recentInterviews.map((iv) => (
                   <tr key={iv.id}>
                     <td>
-                      <div className="font-semibold text-slate-900">
+                      <div className="font-semibold text-ink-primary">
                         {iv.job_role || "Software Engineer"}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-ink-secondary">
                         {iv.category} Track
                       </div>
                     </td>
@@ -329,12 +329,12 @@ export default function CandidateDashboard() {
                       {iv.status === "in_progress" ? (
                         <Badge variant="amber">In Progress</Badge>
                       ) : iv.score !== null && iv.score !== undefined ? (
-                        <span className="font-bold text-slate-900">{iv.score}%</span>
+                        <span className="font-bold text-ink-primary">{iv.score}%</span>
                       ) : (
                         <Badge variant="slate">Not assessed</Badge>
                       )}
                     </td>
-                    <td className="text-xs text-slate-500">
+                    <td className="text-xs text-ink-secondary">
                       {new Date(iv.created_at).toLocaleDateString()}
                     </td>
                     <td className="text-right">
@@ -384,7 +384,7 @@ export default function CandidateDashboard() {
               action={
                 <Link
                   to="/app/analytics"
-                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                  className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1"
                 >
                   <span>Full analytics</span>
                   <ChevronRight size={14} />
@@ -397,14 +397,14 @@ export default function CandidateDashboard() {
                 return (
                   <div
                     key={comp.key}
-                    className="p-3 rounded-lg bg-slate-50 border border-slate-100"
+                    className="p-3 rounded-lg bg-surface border border-line"
                   >
-                    <span className="text-[11px] font-semibold text-slate-600 block">
+                    <span className="text-[11px] font-semibold text-ink-secondary block">
                       {comp.label} ({Math.round((comp.nominal_weight || 0) * 100)}%)
                     </span>
                     <span
                       className={`text-base font-bold mt-1 block ${
-                        avail ? "text-slate-900" : "text-slate-400 italic text-xs font-medium"
+                        avail ? "text-ink-primary" : "text-ink-muted italic text-xs font-medium"
                       }`}
                     >
                       {avail ? `${comp.average_score}%` : "Unavailable"}
@@ -425,21 +425,21 @@ export default function CandidateDashboard() {
                 {topRecommendations.slice(0, 2).map((rec, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs"
+                    className="p-3 rounded-lg bg-surface border border-line text-xs"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <strong className="text-slate-900">{rec.title}</strong>
+                      <strong className="text-ink-primary">{rec.title}</strong>
                       <Badge variant={rec.priority === "high" ? "amber" : "blue"}>
                         {rec.area}
                       </Badge>
                     </div>
-                    <p className="text-slate-600 leading-relaxed">{rec.detail}</p>
-                    <span className="text-[11px] text-slate-500 block mt-1">{rec.evidence}</span>
+                    <p className="text-ink-secondary leading-relaxed">{rec.detail}</p>
+                    <span className="text-[11px] text-ink-secondary block mt-1">{rec.evidence}</span>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-500 italic py-4">
+              <p className="text-xs text-ink-secondary italic py-4">
                 Complete an assessment to unlock targeted recommendations.
               </p>
             )}
@@ -455,47 +455,47 @@ export default function CandidateDashboard() {
         />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-          <div className="p-4 border border-slate-200 rounded-xl bg-slate-50/50">
+          <div className="p-4 border border-line rounded-xl bg-surface/50">
             <Badge variant="blue" className="mb-2">
               Engineering
             </Badge>
-            <h4 className="font-bold text-sm text-slate-900 mb-1">
+            <h4 className="font-bold text-sm text-ink-primary mb-1">
               Technical Engineering
             </h4>
-            <p className="text-xs text-slate-500 leading-relaxed mb-3">
+            <p className="text-xs text-ink-secondary leading-relaxed mb-3">
               Core software engineering, architecture tradeoffs, query optimization, and resilient API design.
             </p>
-            <Link to="/app/interview?track=Technical" className="text-xs font-semibold text-indigo-600 hover:underline">
+            <Link to="/app/interview?track=Technical" className="text-xs font-semibold text-brand-600 hover:underline">
               Practice Technical &rarr;
             </Link>
           </div>
 
-          <div className="p-4 border border-slate-200 rounded-xl bg-slate-50/50">
+          <div className="p-4 border border-line rounded-xl bg-surface/50">
             <Badge variant="purple" className="mb-2">
               Soft Skills
             </Badge>
-            <h4 className="font-bold text-sm text-slate-900 mb-1">
+            <h4 className="font-bold text-sm text-ink-primary mb-1">
               Behavioral & Leadership
             </h4>
-            <p className="text-xs text-slate-500 leading-relaxed mb-3">
+            <p className="text-xs text-ink-secondary leading-relaxed mb-3">
               Team collaboration, conflict resolution, technical ownership, and project deliverables.
             </p>
-            <Link to="/app/interview?track=Behavioral" className="text-xs font-semibold text-indigo-600 hover:underline">
+            <Link to="/app/interview?track=Behavioral" className="text-xs font-semibold text-brand-600 hover:underline">
               Practice Behavioral &rarr;
             </Link>
           </div>
 
-          <div className="p-4 border border-slate-200 rounded-xl bg-slate-50/50">
+          <div className="p-4 border border-line rounded-xl bg-surface/50">
             <Badge variant="slate" className="mb-2">
               Culture
             </Badge>
-            <h4 className="font-bold text-sm text-slate-900 mb-1">
+            <h4 className="font-bold text-sm text-ink-primary mb-1">
               HR & Culture Alignment
             </h4>
-            <p className="text-xs text-slate-500 leading-relaxed mb-3">
+            <p className="text-xs text-ink-secondary leading-relaxed mb-3">
               Professional background, career motivations, strengths, and situational communication.
             </p>
-            <Link to="/app/interview?track=HR" className="text-xs font-semibold text-indigo-600 hover:underline">
+            <Link to="/app/interview?track=HR" className="text-xs font-semibold text-brand-600 hover:underline">
               Practice HR &rarr;
             </Link>
           </div>

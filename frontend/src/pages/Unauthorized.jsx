@@ -1,23 +1,27 @@
 import { Link } from "react-router-dom";
-import { ShieldAlert, ArrowLeft, Home } from "lucide-react";
+import { Home, ShieldAlert } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import BrandLogo from "../components/BrandLogo";
 
 export default function Unauthorized() {
   const { user, defaultDashboardPath } = useAuth();
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-      <div className="panel max-w-md w-full text-center p-8 shadow-elevated">
-        <div className="h-12 w-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4 border border-red-100">
-          <ShieldAlert size={24} />
+    <div className="min-h-screen auth-atmosphere flex flex-col items-center justify-center p-6 text-ink-primary">
+      <div className="mb-6">
+        <BrandLogo size="md" />
+      </div>
+      <div className="bg-white border border-line rounded-3xl max-w-md w-full text-center p-8 sm:p-9 shadow-hero">
+        <div className="h-14 w-14 rounded-2xl bg-blush border border-blush-border text-blush-deep flex items-center justify-center mx-auto mb-5">
+          <ShieldAlert size={26} />
         </div>
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight mb-2">
+        <h1 className="text-xl font-bold text-ocean-deep tracking-tight mb-2">
           Access Restricted
         </h1>
-        <p className="text-sm text-slate-500 leading-relaxed mb-6">
+        <p className="text-sm text-ink-secondary leading-relaxed mb-6">
           You do not have the required role permissions to view this section of
           the platform. Your account is currently authorized as{" "}
-          <strong className="text-slate-700">
+          <strong className="text-ink-primary capitalize">
             {user?.roles?.join(", ") || "guest"}
           </strong>
           .
@@ -35,4 +39,3 @@ export default function Unauthorized() {
     </div>
   );
 }
-

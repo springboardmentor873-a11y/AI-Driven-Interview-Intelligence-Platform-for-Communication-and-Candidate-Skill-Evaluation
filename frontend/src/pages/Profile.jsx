@@ -190,15 +190,15 @@ export default function Profile() {
             <img
               src={user.avatar_url}
               alt={user.full_name}
-              className="h-20 w-20 rounded-full object-cover border-2 border-slate-200 mb-3"
+              className="h-20 w-20 rounded-full object-cover border-2 border-line mb-3"
             />
           ) : (
-            <div className="h-20 w-20 rounded-full bg-slate-900 text-white flex items-center justify-center text-2xl font-bold mb-3">
+            <div className="h-20 w-20 rounded-full bg-ocean-deep text-white flex items-center justify-center text-2xl font-bold mb-3">
               {(user?.full_name || "U").charAt(0).toUpperCase()}
             </div>
           )}
-          <h2 className="text-base font-bold text-slate-900">{user?.full_name}</h2>
-          <p className="text-xs text-slate-500 mb-4">{user?.email}</p>
+          <h2 className="text-base font-bold text-ink-primary">{user?.full_name}</h2>
+          <p className="text-xs text-ink-secondary mb-4">{user?.email}</p>
           <div className="flex flex-wrap gap-1.5 justify-center">
             {user?.roles?.map((r) => (
               <Badge key={r} variant={r === "admin" ? "slate" : r === "recruiter" ? "purple" : "blue"}>
@@ -215,11 +215,11 @@ export default function Profile() {
             subtitle="Verified identity parameters stored on the platform"
           />
 
-          <div className="divide-y divide-slate-100 text-xs">
+          <div className="divide-y divide-line text-xs">
             <div className="py-3 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Email Address</span>
+              <span className="text-ink-secondary font-medium">Email Address</span>
               <div className="flex items-center gap-2">
-                <span className="font-medium text-slate-800">{user?.email}</span>
+                <span className="font-medium text-ink-primary">{user?.email}</span>
                 {user?.email_verified && (
                   <Badge variant="green" icon={CheckCircle2}>
                     Verified
@@ -228,8 +228,8 @@ export default function Profile() {
               </div>
             </div>
             <div className="py-3 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Authentication Provider</span>
-              <span className="font-semibold text-slate-800 capitalize">
+              <span className="text-ink-secondary font-medium">Authentication Provider</span>
+              <span className="font-semibold text-ink-primary capitalize">
                 {user?.auth_provider === "google"
                   ? "Google Account"
                   : user?.auth_provider === "google+local"
@@ -238,20 +238,20 @@ export default function Profile() {
               </span>
             </div>
             <div className="py-3 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Google Sign-In</span>
+              <span className="text-ink-secondary font-medium">Google Sign-In</span>
               <Badge variant={isGoogleConnected ? "green" : "slate"}>
                 {isGoogleConnected ? "Connected" : "Not connected"}
               </Badge>
             </div>
             <div className="py-3 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Account Status</span>
+              <span className="text-ink-secondary font-medium">Account Status</span>
               <Badge variant={user?.status === "active" ? "green" : "amber"}>
                 {user?.status === "active" ? "Active" : "Suspended"}
               </Badge>
             </div>
             <div className="py-3 flex items-center justify-between">
-              <span className="text-slate-500 font-medium">Member Since</span>
-              <span className="text-slate-700">
+              <span className="text-ink-secondary font-medium">Member Since</span>
+              <span className="text-ink-primary">
                 {user?.created_at
                   ? new Date(user.created_at).toLocaleDateString(undefined, {
                       year: "numeric",
@@ -294,13 +294,13 @@ export default function Profile() {
         )}
 
         {isGoogleConnected ? (
-          <div className="p-3.5 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600">
+          <div className="p-3.5 bg-surface rounded-lg border border-line text-xs text-ink-secondary">
             {user?.auth_provider === "google+local"
               ? "Your Google account is connected. You can sign in using either Google Sign-In or your email and password."
               : "Your account uses Google Sign-In."}
           </div>
         ) : !connectOpen ? (
-          <div className="space-y-3 text-xs text-slate-600">
+          <div className="space-y-3 text-xs text-ink-secondary">
             <p>
               For account security, matching Google emails do not link automatically. Verify your
               current password and sign in with your matching Google account ({user?.email}) to
@@ -320,7 +320,7 @@ export default function Profile() {
                 <span>Connect Google Account</span>
               </button>
             ) : (
-              <p className="text-slate-500">
+              <p className="text-ink-secondary">
                 Google Sign-In is not configured on this server.
               </p>
             )}
@@ -347,7 +347,7 @@ export default function Profile() {
                     placeholder="Enter current password to verify ownership"
                   />
                 </div>
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-[11px] text-ink-secondary">
                   Enter your current password above, then continue with Google ({user?.email}).
                 </p>
               </div>
@@ -355,7 +355,7 @@ export default function Profile() {
 
             <div className="flex flex-col items-start gap-3">
               {linkBusy ? (
-                <div className="inline-flex items-center gap-2 text-xs text-slate-600 py-2">
+                <div className="inline-flex items-center gap-2 text-xs text-ink-secondary py-2">
                   <Loader2 size={15} className="animate-spin" />
                   <span>Verifying and connecting Google account...</span>
                 </div>
@@ -455,12 +455,12 @@ export default function Profile() {
             </button>
           </form>
         ) : (
-          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-600 space-y-2 mt-4">
+          <div className="p-4 bg-surface rounded-lg border border-line text-xs text-ink-secondary space-y-2 mt-4">
             <p>
               You signed in using Google Single Sign-On. Your password and two-factor
               authentication are securely handled by your Google account.
             </p>
-            <p className="text-slate-500">
+            <p className="text-ink-secondary">
               To change your login credentials, manage them directly within your
               Google Account security settings.
             </p>

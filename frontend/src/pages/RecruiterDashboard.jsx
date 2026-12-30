@@ -125,7 +125,7 @@ export default function RecruiterDashboard() {
               aria-label="Filter analytics by track"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-9 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Interview Tracks</option>
               <option value="Technical">Technical</option>
@@ -138,7 +138,7 @@ export default function RecruiterDashboard() {
               aria-label="Filter analytics by difficulty"
               value={difficultyFilter}
               onChange={(e) => setDifficultyFilter(e.target.value)}
-              className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-9 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="all">All Difficulty Levels</option>
               <option value="Beginner">Beginner</option>
@@ -150,7 +150,7 @@ export default function RecruiterDashboard() {
               aria-label="Minimum score threshold"
               value={minScoreFilter}
               onChange={(e) => setMinScoreFilter(e.target.value)}
-              className="h-9 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-700 outline-none focus:border-indigo-600"
+              className="h-9 px-3 border border-line rounded-lg text-xs bg-white text-ink-primary outline-none focus:border-brand-600"
             >
               <option value="">Any Score</option>
               <option value="60">60%+ Average</option>
@@ -248,7 +248,7 @@ export default function RecruiterDashboard() {
           <SectionTitle
             title="Pool Competency Benchmarks"
             subtitle="Nominal weights: Communication 30% • Technical 30% • Confidence 25% • Professionalism 15%"
-            action={<Target size={16} className="text-slate-400" />}
+            action={<Target size={16} className="text-ink-muted" />}
           />
 
           <HorizontalBarList
@@ -263,7 +263,7 @@ export default function RecruiterDashboard() {
                   ? "emerald"
                   : b.key === "professionalism"
                     ? "slate"
-                    : "indigo",
+                    : "blue",
             }))}
             emptyText="No evaluated candidate competency benchmarks available for the selected filters."
           />
@@ -277,7 +277,7 @@ export default function RecruiterDashboard() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary block mb-2">
                 Interview Tracks
               </span>
               {categoryBreakdown.length > 0 ? (
@@ -285,27 +285,27 @@ export default function RecruiterDashboard() {
                   {categoryBreakdown.map((cat) => (
                     <div
                       key={cat.name}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                      className="p-2.5 rounded-lg bg-surface border border-line flex items-center justify-between text-xs"
                     >
                       <div>
-                        <strong className="text-slate-800 block">{cat.name}</strong>
-                        <span className="text-[11px] text-slate-500">
+                        <strong className="text-ink-primary block">{cat.name}</strong>
+                        <span className="text-[11px] text-ink-secondary">
                           {cat.evaluated_sessions} evaluated
                         </span>
                       </div>
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-ink-primary">
                         {cat.average_score !== null ? `${cat.average_score}%` : "Not assessed"}
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400 italic">No track data in range.</p>
+                <p className="text-xs text-ink-muted italic">No track data in range.</p>
               )}
             </div>
 
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-secondary block mb-2">
                 Difficulty Levels
               </span>
               {difficultyBreakdown.length > 0 ? (
@@ -313,22 +313,22 @@ export default function RecruiterDashboard() {
                   {difficultyBreakdown.map((diff) => (
                     <div
                       key={diff.name}
-                      className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between text-xs"
+                      className="p-2.5 rounded-lg bg-surface border border-line flex items-center justify-between text-xs"
                     >
                       <div>
-                        <strong className="text-slate-800 block">{diff.name}</strong>
-                        <span className="text-[11px] text-slate-500">
+                        <strong className="text-ink-primary block">{diff.name}</strong>
+                        <span className="text-[11px] text-ink-secondary">
                           {diff.evaluated_sessions} evaluated
                         </span>
                       </div>
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-ink-primary">
                         {diff.average_score !== null ? `${diff.average_score}%` : "Not assessed"}
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-slate-400 italic">No difficulty data in range.</p>
+                <p className="text-xs text-ink-muted italic">No difficulty data in range.</p>
               )}
             </div>
           </div>
@@ -343,7 +343,7 @@ export default function RecruiterDashboard() {
           action={
             <Link
               to="/recruiter/candidates"
-              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+              className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1"
             >
               <span>Filter & inspect all candidates</span>
               <ArrowRight size={13} />
@@ -352,7 +352,7 @@ export default function RecruiterDashboard() {
         />
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-500">
+          <div className="py-12 text-center text-xs text-ink-secondary">
             Loading candidate comparisons...
           </div>
         ) : candidateComparisons.length > 0 ? (
@@ -374,10 +374,10 @@ export default function RecruiterDashboard() {
                 {candidateComparisons.map((c) => (
                   <tr key={c.candidate_id}>
                     <td>
-                      <div className="font-semibold text-slate-900">{c.full_name}</div>
-                      <div className="text-xs text-slate-500">{c.email}</div>
+                      <div className="font-semibold text-ink-primary">{c.full_name}</div>
+                      <div className="text-xs text-ink-secondary">{c.email}</div>
                     </td>
-                    <td className="text-xs font-medium text-slate-700">
+                    <td className="text-xs font-medium text-ink-primary">
                       {c.evaluated_interviews} session(s)
                     </td>
                     <td>
@@ -385,17 +385,17 @@ export default function RecruiterDashboard() {
                         {c.average_score !== null ? `${c.average_score}%` : "Not assessed"}
                       </Badge>
                     </td>
-                    <td className="text-xs font-semibold text-slate-800">
+                    <td className="text-xs font-semibold text-ink-primary">
                       {c.technical_relevance_avg !== null ? `${c.technical_relevance_avg}%` : "Unavailable"}
                     </td>
-                    <td className="text-xs text-slate-700">
+                    <td className="text-xs text-ink-primary">
                       {c.communication_avg !== null ? `${c.communication_avg}%` : "Unavailable"}
                     </td>
-                    <td className="text-xs text-slate-700">
+                    <td className="text-xs text-ink-primary">
                       {c.professionalism_avg !== null ? `${c.professionalism_avg}%` : "Unavailable"}
                     </td>
                     <td className="text-xs">
-                      <span className="text-slate-600">
+                      <span className="text-ink-secondary">
                         {c.complete_assessments} complete • {c.partial_assessments} partial
                       </span>
                     </td>
@@ -434,7 +434,7 @@ export default function RecruiterDashboard() {
         />
 
         {loading ? (
-          <div className="py-10 text-center text-xs text-slate-500">
+          <div className="py-10 text-center text-xs text-ink-secondary">
             Loading candidate records...
           </div>
         ) : recentCandidates.length > 0 ? (
@@ -455,8 +455,8 @@ export default function RecruiterDashboard() {
                 {recentCandidates.map((c) => (
                   <tr key={c.id}>
                     <td>
-                      <div className="font-semibold text-slate-900">{c.full_name}</div>
-                      <div className="text-xs text-slate-500">{c.email}</div>
+                      <div className="font-semibold text-ink-primary">{c.full_name}</div>
+                      <div className="text-xs text-ink-secondary">{c.email}</div>
                     </td>
                     <td>
                       <Badge variant={c.status === "active" ? "green" : "amber"}>
@@ -464,29 +464,29 @@ export default function RecruiterDashboard() {
                       </Badge>
                     </td>
                     <td>
-                      <span className="text-xs text-slate-700">
+                      <span className="text-xs text-ink-primary">
                         {c.resume_count > 0 ? (
                           <span className="text-emerald-700 font-medium flex items-center gap-1">
                             <CheckCircle2 size={13} />
                             <span>{c.resume_count} uploaded</span>
                           </span>
                         ) : (
-                          <span className="text-slate-400">None</span>
+                          <span className="text-ink-muted">None</span>
                         )}
                       </span>
                     </td>
                     <td>
-                      <span className="font-semibold text-slate-800">{c.interview_count}</span>
+                      <span className="font-semibold text-ink-primary">{c.interview_count}</span>
                     </td>
                     <td>
-                      <span className="font-medium text-slate-700">
+                      <span className="font-medium text-ink-primary">
                         {c.average_score !== null && c.average_score !== undefined
                           ? `${c.average_score}%`
                           : "—"}
                       </span>
                     </td>
                     <td>
-                      <span className="text-xs text-slate-500">
+                      <span className="text-xs text-ink-secondary">
                         {new Date(c.created_at).toLocaleDateString()}
                       </span>
                     </td>
@@ -518,10 +518,10 @@ export default function RecruiterDashboard() {
       </div>
 
       {/* Privacy & Responsible Evaluation Notice */}
-      <div className="p-4 bg-slate-100/70 border border-slate-200 rounded-xl flex items-start gap-3 text-xs text-slate-600">
-        <ShieldCheck className="text-indigo-600 flex-shrink-0 mt-0.5" size={16} />
+      <div className="p-4 bg-ocean-mist/70 border border-line rounded-xl flex items-start gap-3 text-xs text-ink-secondary">
+        <ShieldCheck className="text-brand-600 flex-shrink-0 mt-0.5" size={16} />
         <div>
-          <strong className="text-slate-800 block mb-0.5">Responsible Assessment Governance</strong>
+          <strong className="text-ink-primary block mb-0.5">Responsible Assessment Governance</strong>
           {analytics?.privacy_notice ||
             "Candidate comparison scores evaluate technical relevance, structured communication, and response professionalism. Raw audio/video recordings are never stored, and optional camera presentation metrics never generate hiring or rejection decisions."}
         </div>
