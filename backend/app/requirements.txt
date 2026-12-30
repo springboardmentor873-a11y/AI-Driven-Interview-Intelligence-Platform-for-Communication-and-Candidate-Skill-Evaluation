@@ -46,3 +46,4 @@ httpx>=0.28.1
 python-dateutil>=2.9.0
 
 mediapipe==1.4.0
+psycopg[binary]>=3.2.0
