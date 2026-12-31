@@ -1,4 +1,5 @@
 # Render Cloud Blueprint for SmartHire AI
+# Deploys the FastAPI backend + Stitch UI frontend + PostgreSQL + Persistent Upload Disk.
 databases:
   - name: smarthire-postgres
     plan: starter
@@ -12,6 +13,11 @@ services:
     dockerfilePath: ./Dockerfile
     plan: starter
     healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: smarthire-uploads
+      mountPath: /var/data/uploads
+      sizeGB: 5
     envVars:
       - key: ENVIRONMENT
         value: production
@@ -21,6 +27,8 @@ services:
         value: INFO
       - key: ENABLE_DOCS
         value: "false"
+      - key: WEB_CONCURRENCY
+        value: "2"
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
@@ -29,11 +37,35 @@ services:
           property: connectionString
       - key: CORS_ORIGINS
         value: https://smarthire-ai.onrender.com
+      - key: UPLOAD_DIR
+        value: /var/data/uploads/resumes
+      - key: AUDIO_UPLOAD_DIR
+        value: /var/data/uploads/audio
+      - key: AI_PROVIDER
+        value: auto
+      - key: AI_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
       - key: STT_PROVIDER
         value: auto
       - key: WHISPER_MODEL
         value: whisper-1
-      - key: OPENAI_API_KEY
+      - key: WHISPER_LANGUAGE
+        value: en
+      - key: EMAIL_ENABLED
+        value: "false"
+      - key: SMTP_HOST
         sync: false
-      - key: GEMINI_API_KEY
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
         sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        value: noreply@smarthire.ai
+      - key: SMTP_USE_TLS
+        value: "true"

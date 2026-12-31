@@ -114,116 +114,198 @@
           </div>
         </div>
 
-        <!-- SECTION 2: Recruiter and Candidate Statistics Strip -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1">
-            <span class="text-xs font-bold uppercase tracking-wider text-muted">Total Registered Users</span>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-2xl font-extrabold text-text total-users-stat">4,820</span>
-              <span class="text-xs text-muted">accounts</span>
+        <!-- SECTION 2: Live Platform User Statistics Strip (6 KPI Cards) -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1.5 hover:border-blue-200 transition-colors">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Total Users</span>
+              <span class="material-symbols-outlined text-[18px] text-primary">groups</span>
             </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="admin-total-users" class="text-2xl font-extrabold text-text total-users-stat">0</span>
+            </div>
+            <span class="text-[11px] text-muted block">Registered accounts</span>
           </div>
 
-          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1">
-            <span class="text-xs font-bold uppercase tracking-wider text-muted">Candidates Enrolled</span>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-2xl font-extrabold text-text">3,940</span>
-              <span class="text-xs text-muted">active pool</span>
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1.5 hover:border-blue-200 transition-colors">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Candidates</span>
+              <span class="material-symbols-outlined text-[18px] text-blue-600">person_search</span>
             </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="admin-candidates-stat" class="text-2xl font-extrabold text-blue-700">0</span>
+            </div>
+            <span class="text-[11px] text-muted block">Candidate accounts</span>
           </div>
 
-          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1">
-            <span class="text-xs font-bold uppercase tracking-wider text-muted">Recruiter Licenses</span>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-2xl font-extrabold text-text">865</span>
-              <span class="text-xs text-muted">verified</span>
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1.5 hover:border-purple-200 transition-colors">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Recruiters</span>
+              <span class="material-symbols-outlined text-[18px] text-purple-600">badge</span>
             </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="admin-recruiters-stat" class="text-2xl font-extrabold text-purple-700">0</span>
+            </div>
+            <span class="text-[11px] text-muted block">Recruiter accounts</span>
           </div>
 
-          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1">
-            <span class="text-xs font-bold uppercase tracking-wider text-muted">Active Retention</span>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-2xl font-extrabold text-emerald-600 active-users-stat">4,510</span>
-              <span class="text-xs text-emerald-700 font-semibold">93.5%</span>
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1.5 hover:border-slate-300 transition-colors">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Admins</span>
+              <span class="material-symbols-outlined text-[18px] text-slate-700">shield_person</span>
             </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="admin-admins-stat" class="text-2xl font-extrabold text-slate-800">0</span>
+            </div>
+            <span class="text-[11px] text-muted block">Platform admins</span>
+          </div>
+
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1.5 hover:border-emerald-200 transition-colors">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Active Users</span>
+              <span class="material-symbols-outlined text-[18px] text-emerald-600">check_circle</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="admin-active-users" class="text-2xl font-extrabold text-emerald-600 active-users-stat">0</span>
+              <span id="admin-retention-pct" class="text-[11px] text-emerald-700 font-semibold">—</span>
+            </div>
+            <span class="text-[11px] text-muted block">Currently active</span>
+          </div>
+
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs space-y-1.5 hover:border-amber-200 transition-colors">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted">Inactive Users</span>
+              <span class="material-symbols-outlined text-[18px] text-amber-600">pause_circle</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="admin-inactive-users" class="text-2xl font-extrabold text-amber-600">0</span>
+            </div>
+            <span class="text-[11px] text-muted block">Inactive / suspended</span>
           </div>
         </section>
 
-        <!-- 2-Column Main Layout -->
+        <!-- SECTION 1: Full-Width Professional User Management Directory -->
+        <section class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-blue-50 text-primary flex items-center justify-center border border-blue-100">
+                <span class="material-symbols-outlined text-[19px]">manage_accounts</span>
+              </div>
+              <div>
+                <h2 class="text-sm font-bold text-text">User Management Directory</h2>
+                <p class="text-[11px] text-muted">Search, inspect profiles, activate/deactivate accounts, and manage user roles.</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 self-start sm:self-auto">
+              <span id="admin-user-count" class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                Loading users…
+              </span>
+              <button type="button" id="admin-create-user-open-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-colors shadow-xs">
+                <span class="material-symbols-outlined text-[16px]">person_add</span>
+                <span>Create User</span>
+              </button>
+              <a href="/admin-analytics" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition-colors shadow-xs">
+                <span class="material-symbols-outlined text-[16px]">analytics</span>
+                <span>Platform Analytics</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Role Filter Tabs + Search Toolbar -->
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div id="admin-role-tabs" class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 border border-border self-start" role="tablist" aria-label="Filter users by role">
+              <button type="button" data-role-tab="all" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-primary shadow-xs transition-all">
+                All Users
+              </button>
+              <button type="button" data-role-tab="candidate" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-text transition-all">
+                Candidates
+              </button>
+              <button type="button" data-role-tab="recruiter" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-text transition-all">
+                Recruiters
+              </button>
+              <button type="button" data-role-tab="admin" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-text transition-all">
+                Admins
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2 w-full lg:w-auto">
+              <div class="relative flex-1 lg:w-72">
+                <span class="material-symbols-outlined text-[18px] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+                <input
+                  id="admin-user-search"
+                  type="text"
+                  placeholder="Search by name, email, or role..."
+                  class="w-full pl-9 pr-8 py-2 text-xs rounded-xl border border-border bg-slate-50 text-text placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary focus:bg-white transition-all"
+                />
+                <button
+                  type="button"
+                  id="admin-search-clear"
+                  class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-text"
+                  title="Clear search"
+                >
+                  <span class="material-symbols-outlined text-[16px]">close</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                id="admin-refresh-users"
+                class="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-border bg-white text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+                title="Refresh user directory"
+              >
+                <span class="material-symbols-outlined text-[16px]">refresh</span>
+                <span class="hidden sm:inline">Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto w-full rounded-xl border border-border">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/90 border-b border-border text-muted font-bold uppercase tracking-wider text-[10px]">
+                  <th class="py-3 px-3 whitespace-nowrap">User ID</th>
+                  <th class="py-3 px-3 whitespace-nowrap">Name</th>
+                  <th class="py-3 px-3 whitespace-nowrap">Email</th>
+                  <th class="py-3 px-3 whitespace-nowrap">Current Role</th>
+                  <th class="py-3 px-3 whitespace-nowrap">Account Status</th>
+                  <th class="py-3 px-3 whitespace-nowrap">Registration Date</th>
+                  <th class="py-3 px-3 whitespace-nowrap">Last Login</th>
+                  <th class="py-3 px-3 text-right whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border text-text bg-white" id="admin-user-table-body">
+                <tr>
+                  <td colspan="8" class="py-10 text-center text-muted text-xs">
+                    <span class="inline-flex items-center gap-2">
+                      <span class="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></span>
+                      Loading registered users…
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Secondary 2-Column Main Layout -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-          <!-- Left Column (7 cols): User Management & Administrative Actions -->
+          <!-- Left Column (7 cols): Role Audit Log & Administrative Actions -->
           <div class="lg:col-span-7 space-y-6">
 
-            <!-- SECTION 1: User Management Directory -->
-            <section class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-4">
+            <!-- SECTION: Recent Role Changes Audit Log -->
+            <section class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-3">
               <div class="flex items-center justify-between pb-1 border-b border-border">
                 <div class="flex items-center gap-2">
-                  <span class="material-symbols-outlined text-[20px] text-primary">manage_accounts</span>
-                  <h2 class="text-sm font-bold text-text">User Management Directory</h2>
+                  <span class="material-symbols-outlined text-[20px] text-primary">history</span>
+                  <h3 class="text-sm font-bold text-text">Recent Role Changes</h3>
                 </div>
-                <span class="text-xs font-semibold text-muted">Live Directory</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-primary">Audit Log</span>
               </div>
 
-              <div class="overflow-x-auto w-full">
-                <table class="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr class="border-b border-border text-muted font-bold uppercase tracking-wider text-[11px]">
-                      <th class="py-2.5 px-3">User & Name</th>
-                      <th class="py-2.5 px-3">Email</th>
-                      <th class="py-2.5 px-3">Role</th>
-                      <th class="py-2.5 px-3">Status</th>
-                      <th class="py-2.5 px-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-border text-text" id="admin-user-table-body">
-                    <tr class="hover:bg-slate-50 transition-colors">
-                      <td class="py-3 px-3">
-                        <div class="flex items-center gap-2">
-                          <div class="w-7 h-7 rounded-full bg-blue-100 text-primary font-bold flex items-center justify-center text-[11px] border border-blue-200">
-                            EV
-                          </div>
-                          <span class="font-bold text-text">Elena Vance</span>
-                        </div>
-                      </td>
-                      <td class="py-3 px-3 text-muted">elena.vance@example.com</td>
-                      <td class="py-3 px-3">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-primary">Candidate</span>
-                      </td>
-                      <td class="py-3 px-3">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">Active</span>
-                      </td>
-                      <td class="py-3 px-3 text-right">
-                        <button type="button" class="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition-colors shadow-xs">
-                          Suspend
-                        </button>
-                      </td>
-                    </tr>
-
-                    <tr class="hover:bg-slate-50 transition-colors">
-                      <td class="py-3 px-3">
-                        <div class="flex items-center gap-2">
-                          <div class="w-7 h-7 rounded-full bg-purple-100 text-purple-700 font-bold flex items-center justify-center text-[11px] border border-purple-200">
-                            MV
-                          </div>
-                          <span class="font-bold text-text">Marcus Vance</span>
-                        </div>
-                      </td>
-                      <td class="py-3 px-3 text-muted">marcus.vance@example.com</td>
-                      <td class="py-3 px-3">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700">Recruiter</span>
-                      </td>
-                      <td class="py-3 px-3">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">Active</span>
-                      </td>
-                      <td class="py-3 px-3 text-right">
-                        <button type="button" class="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition-colors shadow-xs">
-                          Suspend
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div id="admin-role-audit-list" class="space-y-2 text-xs text-muted max-h-72 overflow-y-auto pr-1">
+                <div class="p-3 rounded-xl bg-slate-50 border border-border text-center text-[11px]">
+                  No role changes recorded yet.
+                </div>
               </div>
             </section>
 
@@ -238,19 +320,19 @@
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button type="button" onclick="alert('Audit logs exported successfully.')" class="p-3 rounded-xl border border-border bg-slate-50 hover:bg-slate-100 text-left transition-all shadow-xs flex items-center gap-3">
+                <button type="button" id="admin-export-audit-btn" class="p-3 rounded-xl border border-border bg-slate-50 hover:bg-slate-100 text-left transition-all shadow-xs flex items-center gap-3">
                   <span class="material-symbols-outlined text-[20px] text-primary">download</span>
                   <div>
                     <span class="text-xs font-bold text-text block">Export Audit Log</span>
-                    <span class="text-[11px] text-muted">Download platform security events</span>
+                    <span class="text-[11px] text-muted">Download role change audit JSON</span>
                   </div>
                 </button>
 
-                <button type="button" onclick="alert('Auth token cache cleared.')" class="p-3 rounded-xl border border-border bg-slate-50 hover:bg-slate-100 text-left transition-all shadow-xs flex items-center gap-3">
+                <button type="button" id="admin-refresh-all-btn" class="p-3 rounded-xl border border-border bg-slate-50 hover:bg-slate-100 text-left transition-all shadow-xs flex items-center gap-3">
                   <span class="material-symbols-outlined text-[20px] text-primary">cached</span>
                   <div>
-                    <span class="text-xs font-bold text-text block">Flush Auth Cache</span>
-                    <span class="text-[11px] text-muted">Invalidate revoked JWT tokens</span>
+                    <span class="text-xs font-bold text-text block">Sync Directory Data</span>
+                    <span class="text-[11px] text-muted">Reload stats, users &amp; audit log</span>
                   </div>
                 </button>
               </div>
@@ -291,7 +373,7 @@
                   </span>
                 </div>
                 <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-border">
-                  <span class="font-medium text-text">Resume OCR & Text Parser</span>
+                  <span class="font-medium text-text">Resume OCR &amp; Text Parser</span>
                   <span class="text-emerald-700 font-bold flex items-center gap-1">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
                   </span>
@@ -332,6 +414,174 @@
       </div>
     </main>
   </div>
+
+  <!-- View User Profile Modal -->
+  <div id="view-profile-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="view-profile-modal-title">
+    <div class="bg-card w-full max-w-md rounded-2xl border border-border shadow-xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[20px] text-primary">person</span>
+          <h3 id="view-profile-modal-title" class="text-sm font-bold text-text">User Profile Details</h3>
+        </div>
+        <button type="button" id="view-profile-close-btn" class="text-slate-400 hover:text-text transition-colors" aria-label="Close profile modal">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+
+      <div id="view-profile-body" class="p-6 space-y-4 text-xs">
+        <div class="py-6 text-center text-muted">Loading profile…</div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 px-6 py-4 bg-slate-50 border-t border-border">
+        <button type="button" id="view-profile-dismiss-btn" class="px-4 py-2 rounded-xl border border-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Role Modal -->
+  <div id="edit-role-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="edit-role-modal-title">
+    <div class="bg-card w-full max-w-md rounded-2xl border border-border shadow-xl overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[20px] text-primary">admin_panel_settings</span>
+          <h3 id="edit-role-modal-title" class="text-sm font-bold text-text">Edit User Role</h3>
+        </div>
+        <button type="button" id="edit-role-close-btn" class="text-slate-400 hover:text-text transition-colors" aria-label="Close modal">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted font-medium">User Name</span>
+            <span id="edit-role-user-name" class="font-bold text-text">—</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted font-medium">Email</span>
+            <span id="edit-role-user-email" class="text-slate-700">—</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted font-medium">Current Role</span>
+            <span id="edit-role-current-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-primary capitalize">—</span>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="edit-role-new-select" class="block text-xs font-bold text-text">Select New Role</label>
+          <select
+            id="edit-role-new-select"
+            class="w-full px-3 py-2.5 text-xs font-medium rounded-xl border border-border bg-white text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+          >
+            <option value="candidate">Candidate</option>
+            <option value="recruiter">Recruiter</option>
+          </select>
+        </div>
+
+        <div class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] leading-relaxed">
+          <span class="material-symbols-outlined text-[16px] shrink-0 mt-0.5">shield</span>
+          <span>Changing a role logs an audit entry and invalidates the user's active sessions so they receive updated permissions on next sign-in.</span>
+        </div>
+
+        <div id="edit-role-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 px-6 py-4 bg-slate-50 border-t border-border">
+        <button type="button" id="edit-role-cancel-btn" class="px-4 py-2 rounded-xl border border-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+          Cancel
+        </button>
+        <button type="button" id="edit-role-continue-btn" class="px-4 py-2 rounded-xl bg-primary text-xs font-semibold text-white hover:bg-primary-hover transition-colors shadow-xs">
+          Save Changes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog -->
+  <div id="confirm-role-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-role-modal-title">
+    <div class="bg-card w-full max-w-sm rounded-2xl border border-border shadow-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-border flex items-center gap-2">
+        <span class="material-symbols-outlined text-[20px] text-amber-600">warning</span>
+        <h3 id="confirm-role-modal-title" class="text-sm font-bold text-text">Confirm Role Change</h3>
+      </div>
+
+      <div class="p-6 space-y-3">
+        <p id="confirm-role-summary" class="text-xs text-slate-700 leading-relaxed"></p>
+        <p class="text-[11px] text-muted">
+          The change will be saved permanently in the database and recorded in the admin audit log.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 px-6 py-4 bg-slate-50 border-t border-border">
+        <button type="button" id="confirm-role-back-btn" class="px-4 py-2 rounded-xl border border-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+          Back
+        </button>
+        <button type="button" id="confirm-role-submit-btn" class="px-4 py-2 rounded-xl bg-primary text-xs font-semibold text-white hover:bg-primary-hover transition-colors shadow-xs">
+          Confirm Change
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <!-- Create User Modal -->
+  <div id="create-user-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl border border-border shadow-xl max-w-md w-full p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between border-b border-border pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-text">Create New User</h3>
+          <p class="text-[11px] text-muted">Passwords are hashed with bcrypt and never displayed in plaintext.</p>
+        </div>
+        <button type="button" id="create-user-close-btn" class="text-slate-400 hover:text-text">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+      <div id="create-user-error" class="hidden p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 font-medium"></div>
+      <form id="create-user-form" class="space-y-3">
+        <div>
+          <label class="text-[11px] font-semibold text-muted block mb-1" for="cu-name">Full Name</label>
+          <input id="cu-name" type="text" required class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text" placeholder="Jane Doe" />
+        </div>
+        <div>
+          <label class="text-[11px] font-semibold text-muted block mb-1" for="cu-email">Email Address</label>
+          <input id="cu-email" type="email" required class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text" placeholder="jane@company.com" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-semibold text-muted block mb-1" for="cu-role">Role</label>
+            <select id="cu-role" class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium">
+              <option value="candidate">Candidate</option>
+              <option value="recruiter">Recruiter</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-muted block mb-1" for="cu-status">Status</label>
+            <select id="cu-status" class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-[11px] font-semibold text-muted block mb-1" for="cu-password">Temporary Password</label>
+          <input id="cu-password" type="password" required minlength="8" class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text" placeholder="Min 8 chars, A-z, 0-9, symbol" />
+        </div>
+        <div>
+          <label class="text-[11px] font-semibold text-muted block mb-1" for="cu-confirm-password">Confirm Password</label>
+          <input id="cu-confirm-password" type="password" required minlength="8" class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text" placeholder="Re-enter password" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="create-user-cancel-btn" class="px-4 py-2 rounded-xl border border-border text-slate-700 font-semibold hover:bg-slate-50">Cancel</button>
+          <button type="submit" id="create-user-submit-btn" class="px-4 py-2 rounded-xl bg-primary text-white font-semibold hover:bg-primary-hover">Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="admin-toast" class="hidden fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 transition-all"></div>
 
 </body>
 </html>

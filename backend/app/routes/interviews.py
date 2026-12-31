@@ -17,6 +17,7 @@ from app.models.interview import (
     VocalEmotionAnalysis,
     EyeContactAnalysis,
     InterviewEvaluation,
+    QuestionAnswerEvaluation,
 )
 from app.models.resume import Resume
 from app.schemas.interview import (
@@ -56,6 +57,9 @@ from app.services.filler_word_service import FillerWordDetectionService
 from app.services.vocal_emotion_service import VocalEmotionAnalysisService, VOCAL_DISCLAIMER
 from app.services.eye_contact_service import EyeContactTrackingService, EYE_CONTACT_PRIVACY_NOTE
 from app.services.evaluation_engine import InterviewEvaluationEngine
+from app.services.question_evaluator_service import QuestionAnswerEvaluatorService
+from app.services.performance_analytics_service import PerformanceAnalyticsService
+from app.services.progress_tracking_service import InterviewProgressTrackingService
 from app.services.pdf_report_service import PDFReportService
 from app.services.notification_service import NotificationService
 from app.core.dependencies import (
@@ -164,19 +168,31 @@ def generate_interview(
             Resume.user_id == target_candidate_id
         ).order_by(Resume.is_primary.desc(), Resume.uploaded_at.desc()).first()
 
-    # 3. Extract candidate profile/resume attributes
+    # 3. Extract full candidate profile/resume attributes (skills, projects, work experience, internships, domain)
     candidate_skills: List[str] = []
     candidate_projects: List[Dict[str, Any]] = []
     candidate_achievements: List[str] = []
+    candidate_work_experience: List[Dict[str, Any]] = []
+    candidate_internships: List[Dict[str, Any]] = []
+    candidate_domain: Optional[str] = None
     candidate_experience_years = 0.0
     resume_filename = None
 
     if resume:
         resume_filename = resume.original_filename
         candidate_experience_years = resume.experience_years or 0.0
+        candidate_domain = resume.detected_role
         try:
             skills_dict = json.loads(resume.extracted_skills or "{}")
-            candidate_skills = skills_dict.get("all_skills", [])
+            # Combine strongest/all skills preserving priority order
+            merged = list(skills_dict.get("strongest_skills", [])) + list(skills_dict.get("all_skills", []))
+            seen = set()
+            for sk in merged:
+                if sk and sk.lower() not in seen:
+                    seen.add(sk.lower())
+                    candidate_skills.append(sk)
+            if not candidate_domain:
+                candidate_domain = skills_dict.get("primary_domain")
         except Exception:
             candidate_skills = []
 
@@ -189,6 +205,14 @@ def generate_interview(
             candidate_achievements = json.loads(resume.achievements or "[]")
         except Exception:
             candidate_achievements = []
+
+        try:
+            analysis = json.loads(getattr(resume, "analysis_json", None) or "{}")
+            candidate_work_experience = analysis.get("work_experience", []) or []
+            candidate_internships = analysis.get("internships", []) or []
+        except Exception:
+            candidate_work_experience = []
+            candidate_internships = []
 
     # 4. Generate questions via AIInterviewGeneratorService (with automatic fallback on failure)
     try:
@@ -203,6 +227,9 @@ def generate_interview(
             candidate_projects=candidate_projects,
             candidate_experience_years=candidate_experience_years,
             candidate_achievements=candidate_achievements,
+            candidate_work_experience=candidate_work_experience,
+            candidate_internships=candidate_internships,
+            candidate_domain=candidate_domain,
             resume_filename=resume_filename,
         )
     except Exception as exc:
@@ -971,6 +998,14 @@ def complete_interview(
     # Run comprehensive weighted Evaluation Engine & persist to DB
     eval_row = _compute_and_store_evaluation(db, session)
     eval_payload = _serialize_evaluation(eval_row).model_dump(mode="json")
+
+    # Automatically run Question-Wise Answer Evaluation so Performance Analytics &
+    # Progress Tracking are populated immediately after interview completion
+    try:
+        evaluate_session_answers_question_wise(session.id, current_user, db)
+    except Exception as qe_exc:
+        db.rollback()
+        logger.warning(f"Question-wise auto-evaluation notice for session {session.id}: {qe_exc}")
 
     # Notify candidate about completion & assessment availability
     NotificationService.notify_interview_completed(db, session)
@@ -2568,17 +2603,82 @@ def get_candidate_analytics(
     skill_trend: List[Dict[str, Any]] = []
     session_list: List[Dict[str, Any]] = []
 
+    def _performance_rating(score: float) -> str:
+        if score >= 90:
+            return "Excellent"
+        if score >= 75:
+            return "Good"
+        if score >= 60:
+            return "Average"
+        if score >= 40:
+            return "Needs Improvement"
+        return "Poor"
+
+    def _compute_pillars_for_session(s: InterviewSession, ev: Optional[InterviewEvaluation], vocal: Optional[VocalEmotionAnalysis]):
+        if ev:
+            comm = round((ev.communication_clarity_score * 0.45) + (ev.speech_pace_score * 0.30) + (ev.filler_word_control_score * 0.25), 1)
+            conf_base = (ev.answer_completeness_score * 0.55) + (ev.speech_pace_score * 0.45)
+            conf = round((conf_base * 0.65) + (vocal.speaking_confidence_indicator * 0.35), 1) if vocal else round(conf_base, 1)
+            tech = round((ev.answer_relevance_score * 0.55) + (ev.keyword_skill_score * 0.45), 1)
+            prof = round((ev.filler_word_control_score * 0.45) + (ev.communication_clarity_score * 0.35) + (ev.answer_completeness_score * 0.20), 1)
+        else:
+            comm = round(float(s.clarity_score or 0.0), 1)
+            conf = round(float(vocal.speaking_confidence_indicator if vocal else (s.star_score or s.overall_score or 0.0)), 1)
+            tech = round(float(s.technical_score or s.overall_score or 0.0), 1)
+            prof = round(float(s.clarity_score or s.overall_score or 0.0), 1)
+        overall_w = round((comm * 0.30) + (conf * 0.25) + (tech * 0.30) + (prof * 0.15), 1)
+        return {
+            "communication": comm,
+            "confidence": conf,
+            "technical_relevance": tech,
+            "professionalism": prof,
+            "overall": overall_w,
+            "rating": _performance_rating(overall_w),
+        }
+
+    # Fetch consented vocal estimates for Confidence pillar context if available
+    vocal_by_session: Dict[str, VocalEmotionAnalysis] = {}
+    if session_ids:
+        v_rows = db.query(VocalEmotionAnalysis).filter(
+            VocalEmotionAnalysis.session_id.in_(session_ids),
+            VocalEmotionAnalysis.analysis_scope == "session",
+            VocalEmotionAnalysis.consent_granted == 1,
+        ).all()
+        vocal_by_session = {v.session_id: v for v in v_rows}
+
+    pillar_comm_list: List[float] = []
+    pillar_conf_list: List[float] = []
+    pillar_tech_list: List[float] = []
+    pillar_prof_list: List[float] = []
+    pillar_overall_list: List[float] = []
+    matched_skill_counter: Counter = Counter()
+    missing_skill_counter: Counter = Counter()
+    rec_seen: List[str] = []
+
     for s in filtered_sessions:
         date_label = (s.completed_at or s.created_at).strftime("%Y-%m-%d") if (s.completed_at or s.created_at) else ""
         ev = eval_by_session.get(s.id)
         fw = fw_by_session.get(s.id)
+        vocal = vocal_by_session.get(s.id)
+        pillars = _compute_pillars_for_session(s, ev, vocal)
 
         if s.status == "completed":
+            pillar_comm_list.append(pillars["communication"])
+            pillar_conf_list.append(pillars["confidence"])
+            pillar_tech_list.append(pillars["technical_relevance"])
+            pillar_prof_list.append(pillars["professionalism"])
+            pillar_overall_list.append(pillars["overall"])
+
             score_trend.append({
                 "session_id": s.id,
                 "date": date_label,
                 "role_title": s.role_title,
-                "overall_score": round(s.overall_score, 1),
+                "overall_score": pillars["overall"],
+                "communication_score": pillars["communication"],
+                "confidence_score": pillars["confidence"],
+                "technical_relevance_score": pillars["technical_relevance"],
+                "professionalism_score": pillars["professionalism"],
+                "performance_rating": pillars["rating"],
                 "clarity_score": round(s.clarity_score, 1),
                 "cadence_wpm": round(s.cadence_wpm, 1),
             })
@@ -2594,19 +2694,128 @@ def get_candidate_analytics(
                 "speech_pace": round(ev.speech_pace_score, 1),
                 "filler_word_control": round(ev.filler_word_control_score, 1),
             })
+            try:
+                for qev in json.loads(ev.question_evaluations or "[]"):
+                    for sk in (qev.get("matched_skills") or []):
+                        matched_skill_counter[sk] += 1
+                    for sk in (qev.get("missing_skills") or []):
+                        missing_skill_counter[sk] += 1
+            except Exception:
+                pass
+            try:
+                for r_txt in json.loads(ev.recommendations or "[]"):
+                    if r_txt and r_txt not in rec_seen:
+                        rec_seen.append(r_txt)
+            except Exception:
+                pass
 
         session_list.append({
             "session_id": s.id,
             "date": date_label,
             "title": s.title or f"{s.role_title} Interview",
             "role_title": s.role_title,
+            "interview_type": s.interview_type or "mixed",
             "difficulty": s.difficulty,
             "status": s.status,
-            "overall_score": round(s.overall_score, 1),
+            "overall_score": pillars["overall"] if s.status == "completed" else round(s.overall_score, 1),
+            "performance_rating": pillars["rating"] if s.status == "completed" else None,
+            "communication_score": pillars["communication"] if s.status == "completed" else None,
+            "confidence_score": pillars["confidence"] if s.status == "completed" else None,
+            "technical_relevance_score": pillars["technical_relevance"] if s.status == "completed" else None,
+            "professionalism_score": pillars["professionalism"] if s.status == "completed" else None,
             "cadence_wpm": round(s.cadence_wpm, 1),
             "filler_words_count": int(fw.total_filler_words) if fw else int(s.filler_words_count or 0),
             "filler_percentage": round(fw.filler_percentage, 2) if fw else 0.0,
         })
+
+    # Compute overall weighted pillars across completed sessions
+    n_comp = len(pillar_overall_list)
+    avg_comm_p = round(sum(pillar_comm_list) / n_comp, 1) if n_comp else 0.0
+    avg_conf_p = round(sum(pillar_conf_list) / n_comp, 1) if n_comp else 0.0
+    avg_tech_p = round(sum(pillar_tech_list) / n_comp, 1) if n_comp else 0.0
+    avg_prof_p = round(sum(pillar_prof_list) / n_comp, 1) if n_comp else 0.0
+    avg_overall_p = round((avg_comm_p * 0.30) + (avg_conf_p * 0.25) + (avg_tech_p * 0.30) + (avg_prof_p * 0.15), 1) if n_comp else 0.0
+    overall_rating = _performance_rating(avg_overall_p) if n_comp else "No Data"
+    weighted_delta = round(pillar_overall_list[-1] - pillar_overall_list[0], 1) if n_comp >= 2 else 0.0
+    weighted_best = round(max(pillar_overall_list, default=0.0), 1)
+
+    # Strongest & Weakest skills derived from real DB data
+    strongest_skills = [sk for sk, _ in matched_skill_counter.most_common(5)]
+    weakest_skills = [sk for sk, _ in missing_skill_counter.most_common(5) if sk not in matched_skill_counter]
+    if not strongest_skills and eval_rows:
+        cat_label_map = {
+            "answer_relevance": "Answer Relevance",
+            "keyword_skill_match": "Technical Skill Match",
+            "answer_completeness": "Answer Completeness",
+            "communication_clarity": "Communication Clarity",
+            "speech_pace": "Speech Pace",
+            "filler_word_control": "Filler-Word Control",
+        }
+        sorted_cats = sorted(category_averages.items(), key=lambda x: x[1], reverse=True)
+        strongest_skills = [cat_label_map[k] for k, v in sorted_cats[:3] if v > 0]
+        weakest_skills = [cat_label_map[k] for k, v in sorted_cats[-2:] if v > 0 and k not in dict(sorted_cats[:3])]
+
+    # Performance Distribution across exact project rating rubric
+    rating_distribution: Dict[str, int] = {
+        "Excellent": 0,
+        "Good": 0,
+        "Average": 0,
+        "Needs Improvement": 0,
+        "Poor": 0,
+    }
+    for sc in pillar_overall_list:
+        rating_distribution[_performance_rating(sc)] += 1
+
+    # Performance Comparison: Previous Average vs Latest Interview
+    comparison: Dict[str, Any] = {"has_previous": False, "previous_avg": {}, "latest": {}}
+    if n_comp >= 1:
+        comparison["latest"] = {
+            "overall": pillar_overall_list[-1],
+            "communication": pillar_comm_list[-1],
+            "confidence": pillar_conf_list[-1],
+            "technical_relevance": pillar_tech_list[-1],
+            "professionalism": pillar_prof_list[-1],
+        }
+    if n_comp >= 2:
+        prev_n = n_comp - 1
+        comparison["has_previous"] = True
+        comparison["previous_avg"] = {
+            "overall": round(sum(pillar_overall_list[:-1]) / prev_n, 1),
+            "communication": round(sum(pillar_comm_list[:-1]) / prev_n, 1),
+            "confidence": round(sum(pillar_conf_list[:-1]) / prev_n, 1),
+            "technical_relevance": round(sum(pillar_tech_list[:-1]) / prev_n, 1),
+            "professionalism": round(sum(pillar_prof_list[:-1]) / prev_n, 1),
+        }
+
+    # Communication Analysis breakdown (0-100 scale, real DB data)
+    comm_clarity_val = category_averages.get("communication_clarity", 0.0) or avg_clarity
+    comm_grammar_val = round((comm_clarity_val * 0.6) + (category_averages.get("answer_completeness", 0.0) * 0.4), 1) if eval_rows else comm_clarity_val
+    comm_filler_ctrl = category_averages.get("filler_word_control", 0.0) if eval_rows else (round(max(0.0, 100.0 - (avg_filler_pct * 10.0)), 1) if total_words > 0 else 0.0)
+    comm_pace_val = category_averages.get("speech_pace", 0.0) if eval_rows else 0.0
+    communication_analysis = {
+        "speech_clarity": round(comm_clarity_val, 1),
+        "grammar_quality": round(comm_grammar_val, 1),
+        "filler_control": round(comm_filler_ctrl, 1),
+        "speaking_pace": round(comm_pace_val, 1),
+    }
+
+    # Confidence Analysis breakdown (uses ONLY real consented vocal/eye-contact data when present)
+    eye_rows: List[EyeContactAnalysis] = []
+    if session_ids:
+        eye_rows = db.query(EyeContactAnalysis).filter(
+            EyeContactAnalysis.session_id.in_(session_ids),
+            EyeContactAnalysis.consent_granted == 1,
+        ).all()
+    vocal_vals = [v.speaking_confidence_indicator for v in vocal_by_session.values()]
+    eye_vals = [e.eye_contact_percentage for e in eye_rows]
+    hesitation_ctrl = round(max(0.0, min(100.0, 100.0 - (avg_filler_pct * 11.0))), 1) if total_words > 0 else 0.0
+    confidence_analysis = {
+        "confidence_indicator": round(sum(vocal_vals) / len(vocal_vals), 1) if vocal_vals else avg_conf_p,
+        "has_vocal_data": len(vocal_vals) > 0,
+        "eye_contact_consistency": round(sum(eye_vals) / len(eye_vals), 1) if eye_vals else None,
+        "has_eye_contact_data": len(eye_vals) > 0,
+        "hesitation_control": hesitation_ctrl,
+    }
 
     # Reverse session list for newest-first table display
     session_list.reverse()
@@ -2619,9 +2828,24 @@ def get_candidate_analytics(
             "total_sessions": total_sessions,
             "total_completed": total_completed,
             "completion_rate": completion_rate,
-            "average_score": avg_score,
-            "best_score": best_score,
-            "score_improvement": score_delta,
+            "average_score": avg_overall_p if n_comp else avg_score,
+            "best_score": weighted_best if n_comp else best_score,
+            "score_improvement": weighted_delta if n_comp >= 2 else score_delta,
+            "performance_rating": overall_rating,
+        },
+        weighted_pillars={
+            "communication_score": avg_comm_p,
+            "confidence_score": avg_conf_p,
+            "technical_relevance_score": avg_tech_p,
+            "professionalism_score": avg_prof_p,
+            "overall_weighted_score": avg_overall_p,
+            "performance_rating": overall_rating,
+            "weights": {
+                "communication": 0.30,
+                "confidence": 0.25,
+                "technical_relevance": 0.30,
+                "professionalism": 0.15,
+            },
         },
         communication={
             "average_wpm": avg_wpm,
@@ -2630,6 +2854,10 @@ def get_candidate_analytics(
             "average_clarity": avg_clarity,
             "average_star": avg_star,
         },
+        communication_analysis=communication_analysis,
+        confidence_analysis=confidence_analysis,
+        comparison=comparison,
+        rating_distribution=rating_distribution,
         filler_stats={
             "total_filler_words": total_fillers,
             "total_words_analyzed": total_words,
@@ -2637,6 +2865,9 @@ def get_candidate_analytics(
             "top_filler_words": top_fillers,
         },
         category_averages=category_averages,
+        strongest_skills=strongest_skills,
+        weakest_skills=weakest_skills,
+        recommendations=rec_seen[:6],
         score_trend=score_trend,
         skill_trend=skill_trend,
         sessions=session_list,
@@ -2690,6 +2921,60 @@ def download_assessment_report_pdf(
 
     report_obj = get_assessment_report(session_id=session_id, current_user=current_user, db=db)
     report_dict = report_obj.model_dump(mode="json")
+
+    session = db.query(InterviewSession).filter(InterviewSession.id == session_id).first()
+    if session:
+        cand_user = db.query(User).filter(User.id == session.user_id).first()
+        report_dict["candidate_email"] = cand_user.email if cand_user else ""
+        report_dict["interview_type"] = session.interview_type or "mixed"
+
+        ev = db.query(InterviewEvaluation).filter(InterviewEvaluation.session_id == session.id).first()
+        vocal = db.query(VocalEmotionAnalysis).filter(
+            VocalEmotionAnalysis.session_id == session.id,
+            VocalEmotionAnalysis.analysis_scope == "session",
+            VocalEmotionAnalysis.consent_granted == 1,
+        ).first()
+        if ev:
+            comm = round((ev.communication_clarity_score * 0.45) + (ev.speech_pace_score * 0.30) + (ev.filler_word_control_score * 0.25), 1)
+            conf_base = (ev.answer_completeness_score * 0.55) + (ev.speech_pace_score * 0.45)
+            conf = round((conf_base * 0.65) + (vocal.speaking_confidence_indicator * 0.35), 1) if vocal else round(conf_base, 1)
+            tech = round((ev.answer_relevance_score * 0.55) + (ev.keyword_skill_score * 0.45), 1)
+            prof = round((ev.filler_word_control_score * 0.45) + (ev.communication_clarity_score * 0.35) + (ev.answer_completeness_score * 0.20), 1)
+        else:
+            comm = round(float(session.clarity_score or 0.0), 1)
+            conf = round(float(vocal.speaking_confidence_indicator if vocal else (session.star_score or session.overall_score or 0.0)), 1)
+            tech = round(float(session.technical_score or session.overall_score or 0.0), 1)
+            prof = round(float(session.clarity_score or session.overall_score or 0.0), 1)
+        overall_w = round((comm * 0.30) + (conf * 0.25) + (tech * 0.30) + (prof * 0.15), 1)
+        rating = "Excellent" if overall_w >= 90 else ("Good" if overall_w >= 75 else ("Average" if overall_w >= 60 else ("Needs Improvement" if overall_w >= 40 else "Poor")))
+        report_dict["weighted_pillars"] = {
+            "communication_score": comm,
+            "confidence_score": conf,
+            "technical_relevance_score": tech,
+            "professionalism_score": prof,
+            "overall_weighted_score": overall_w,
+            "performance_rating": rating,
+        }
+
+        # Derive recommended practice topics from real session skills & weaknesses
+        topics: List[str] = []
+        try:
+            for sk in json.loads(session.required_skills or "[]")[:3]:
+                topics.append(f"{sk} — core concepts, trade-offs, and practical examples")
+        except Exception:
+            pass
+        if prof < 75:
+            topics.append("Concise STAR storytelling and filler-word reduction drills")
+        if comm < 75:
+            topics.append("Measured speaking cadence practice (target: 115–160 WPM)")
+        if tech < 75:
+            topics.append("Structured technical deep-dives tailored to your target role")
+        if not topics:
+            topics.append("Advanced system design trade-offs and quantified business impact")
+        report_dict["recommended_practice_topics"] = topics
+
+        NotificationService.notify_report_generated(db, session)
+
     pdf_bytes = PDFReportService.generate_assessment_pdf(report_dict)
     safe_role = "".join(c if c.isalnum() else "_" for c in (report_obj.role_title or "Interview"))[:30]
     filename = f"SmartHire_Report_{safe_role}_{session_id[:8]}.pdf"
@@ -2702,4 +2987,276 @@ def download_assessment_report_pdf(
             "Content-Length": str(len(pdf_bytes)),
         },
     )
+
+
+# =====================================================================
+# Question-Wise AI Interview Answer Evaluation Endpoints
+# =====================================================================
+
+def _serialize_q_eval(row: QuestionAnswerEvaluation) -> Dict[str, Any]:
+    def _jload(raw, default):
+        try:
+            return json.loads(raw) if raw else default
+        except Exception:
+            return default
+
+    return {
+        "id": row.id,
+        "session_id": row.session_id,
+        "question_index": row.question_index,
+        "question_key": row.question_key,
+        "question_text": row.question_text,
+        "category": row.category,
+        "difficulty": row.difficulty,
+        "related_skill": row.related_skill,
+        "candidate_answer": row.candidate_answer,
+        "evaluation_status": row.evaluation_status,
+        "score_out_of_10": row.score_out_of_10,
+        "criteria_scores": _jload(row.criteria_scores, {}),
+        "what_went_well": _jload(row.what_went_well, []),
+        "what_was_missing": _jload(row.what_was_missing, []),
+        "technical_mistakes": _jload(row.technical_mistakes, []),
+        "required_concepts": _jload(row.required_concepts, []),
+        "improved_sample_answer": row.improved_sample_answer,
+        "improvement_suggestions": _jload(row.improvement_suggestions, []),
+        "evaluation_source": row.evaluation_source,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+@router.post(
+    "/sessions/{session_id}/evaluate-answers",
+    summary="Evaluate All Interview Answers Question-by-Question",
+)
+def evaluate_session_answers_question_wise(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Evaluates every question asked in the session against the candidate's actual submitted
+    transcript/answers. Unanswered questions always receive `Unanswered` and `0.0 / 10`.
+    Saves all question-wise evaluations in `question_answer_evaluations`.
+    """
+    session = db.query(InterviewSession).filter(InterviewSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found.")
+
+    if current_user.role == UserRole.CANDIDATE.value and session.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this interview session.")
+
+    try:
+        generated_questions = json.loads(session.generated_questions or "[]")
+    except Exception:
+        generated_questions = []
+
+    answers = (
+        db.query(InterviewAnswer)
+        .filter(InterviewAnswer.session_id == session_id)
+        .order_by(InterviewAnswer.created_at.asc())
+        .all()
+    )
+    transcriptions = (
+        db.query(InterviewTranscription)
+        .filter(InterviewTranscription.session_id == session_id)
+        .order_by(InterviewTranscription.created_at.asc())
+        .all()
+    )
+
+    # Index actual answers/transcriptions by normalized question text or key
+    ans_by_text: Dict[str, str] = {}
+    for a in answers:
+        key = (a.question_text or "").strip().lower()
+        if key and (a.transcript or "").strip():
+            ans_by_text[key] = a.transcript.strip()
+    for t in transcriptions:
+        key = (t.question_text or "").strip().lower()
+        if key and key not in ans_by_text and (t.transcript_text or "").strip():
+            ans_by_text[key] = t.transcript_text.strip()
+
+    # Build unified question list (use generated_questions; if empty, evaluate recorded answers)
+    eval_inputs: List[Dict[str, Any]] = []
+    if generated_questions:
+        for idx, q in enumerate(generated_questions):
+            q_text = q.get("question_text") or ""
+            actual_answer = ans_by_text.get(q_text.strip().lower(), "")
+            eval_inputs.append({
+                "question_index": idx,
+                "question_key": q.get("id"),
+                "question_text": q_text,
+                "category": q.get("category") or "Technical",
+                "difficulty": q.get("difficulty") or session.difficulty or "Intermediate",
+                "related_skill": q.get("related_skill") or "",
+                "expected_answer_points": q.get("expected_answer_points") or [],
+                "candidate_answer": actual_answer,
+            })
+    else:
+        for idx, a in enumerate(answers):
+            eval_inputs.append({
+                "question_index": idx,
+                "question_key": a.question_id,
+                "question_text": a.question_text,
+                "category": a.category or "Technical",
+                "difficulty": session.difficulty or "Intermediate",
+                "related_skill": "",
+                "expected_answer_points": [],
+                "candidate_answer": a.transcript or "",
+            })
+
+    if not eval_inputs:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No interview questions or answers found to evaluate for this session.",
+        )
+
+    # Remove previous evaluation rows for this session so re-evaluating stays idempotent
+    db.query(QuestionAnswerEvaluation).filter(
+        QuestionAnswerEvaluation.session_id == session_id
+    ).delete(synchronize_session=False)
+
+    saved_rows: List[QuestionAnswerEvaluation] = []
+    for item in eval_inputs:
+        res = QuestionAnswerEvaluatorService.evaluate_question(
+            question_index=item["question_index"],
+            question_key=item["question_key"],
+            question_text=item["question_text"],
+            candidate_answer=item["candidate_answer"],
+            category=item["category"],
+            difficulty=item["difficulty"],
+            related_skill=item["related_skill"],
+            expected_answer_points=item["expected_answer_points"],
+        )
+        row = QuestionAnswerEvaluation(
+            session_id=session_id,
+            user_id=session.user_id,
+            question_index=res["question_index"],
+            question_key=res.get("question_key"),
+            question_text=res["question_text"],
+            category=res["category"],
+            difficulty=res["difficulty"],
+            related_skill=res.get("related_skill"),
+            candidate_answer=res["candidate_answer"],
+            evaluation_status=res["evaluation_status"],
+            score_out_of_10=float(res["score_out_of_10"]),
+            criteria_scores=json.dumps(res["criteria_scores"]),
+            what_went_well=json.dumps(res["what_went_well"]),
+            what_was_missing=json.dumps(res["what_was_missing"]),
+            technical_mistakes=json.dumps(res["technical_mistakes"]),
+            required_concepts=json.dumps(res["required_concepts"]),
+            improved_sample_answer=res["improved_sample_answer"],
+            improvement_suggestions=json.dumps(res["improvement_suggestions"]),
+            evaluation_source=res["evaluation_source"],
+        )
+        db.add(row)
+        saved_rows.append(row)
+
+    db.commit()
+    for row in saved_rows:
+        db.refresh(row)
+
+    avg_score_10 = round(sum(r.score_out_of_10 for r in saved_rows) / len(saved_rows), 2)
+    status_counts = {"Correct": 0, "Partially Correct": 0, "Incorrect": 0, "Unanswered": 0}
+    for r in saved_rows:
+        status_counts[r.evaluation_status] = status_counts.get(r.evaluation_status, 0) + 1
+
+    provider_info = QuestionAnswerEvaluatorService.get_provider_status()
+
+    return {
+        "session_id": session_id,
+        "total_questions": len(saved_rows),
+        "average_score_out_of_10": avg_score_10,
+        "average_score_percentage": round(avg_score_10 * 10, 1),
+        "status_counts": status_counts,
+        "ai_provider": provider_info["active_provider"],
+        "external_ai_configured": provider_info["external_ai_configured"],
+        "ai_provider_notice": provider_info["notice"],
+        "evaluations": [_serialize_q_eval(r) for r in saved_rows],
+    }
+
+
+@router.get(
+    "/sessions/{session_id}/question-evaluations",
+    summary="Retrieve Saved Question-Wise Evaluations",
+)
+def get_session_question_evaluations(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns previously persisted question-wise evaluations for an interview session."""
+    session = db.query(InterviewSession).filter(InterviewSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Interview session not found.")
+
+    if current_user.role == UserRole.CANDIDATE.value and session.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this interview session.")
+
+    rows = (
+        db.query(QuestionAnswerEvaluation)
+        .filter(QuestionAnswerEvaluation.session_id == session_id)
+        .order_by(QuestionAnswerEvaluation.question_index.asc())
+        .all()
+    )
+    provider_info = QuestionAnswerEvaluatorService.get_provider_status()
+    avg_10 = round(sum(r.score_out_of_10 for r in rows) / len(rows), 2) if rows else 0.0
+
+    return {
+        "session_id": session_id,
+        "total_questions": len(rows),
+        "average_score_out_of_10": avg_10,
+        "ai_provider": provider_info["active_provider"],
+        "external_ai_configured": provider_info["external_ai_configured"],
+        "ai_provider_notice": provider_info["notice"],
+        "evaluations": [_serialize_q_eval(r) for r in rows],
+    }
+
+
+@router.get(
+    "/analytics/performance-summary",
+    summary="5-Category Performance Analytics Summary",
+)
+def get_performance_analytics_summary(
+    candidate_id: Optional[str] = Query(None, description="Optional target candidate ID (Recruiter/Admin only)"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns the complete 5-category Performance Analytics report (30/25/20/15/10 weighting)
+    computed strictly from actual completed mock interviews and question-wise evaluations.
+    """
+    target_id = current_user.id
+    if candidate_id and candidate_id != current_user.id:
+        if current_user.role not in (UserRole.RECRUITER.value, UserRole.ADMIN.value):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Candidates can only view their own performance analytics.",
+            )
+        target_id = candidate_id
+
+    return PerformanceAnalyticsService.build_candidate_report(db, target_id)
+
+
+@router.get(
+    "/analytics/progress-tracking",
+    summary="Interview Progress Tracking Across Completed Sessions",
+)
+def get_interview_progress_tracking(
+    candidate_id: Optional[str] = Query(None, description="Optional target candidate ID (Recruiter/Admin only)"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Compares actual completed mock interviews with valid question-wise evaluation records.
+    Does not create sample history or fabricate improvement percentages.
+    """
+    target_id = current_user.id
+    if candidate_id and candidate_id != current_user.id:
+        if current_user.role not in (UserRole.RECRUITER.value, UserRole.ADMIN.value):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Candidates can only view their own interview progress.",
+            )
+        target_id = candidate_id
+
+    return InterviewProgressTrackingService.build_progress_report(db, target_id)
 

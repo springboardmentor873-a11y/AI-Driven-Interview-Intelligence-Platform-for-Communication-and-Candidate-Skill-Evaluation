@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Platform Analytics — SmartHire AI Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#2563EB',
+            'primary-hover': '#1D4ED8',
+            background: '#F8FAFC',
+            card: '#FFFFFF',
+            border: '#E2E8F0',
+            text: '#0F172A',
+            muted: '#64748B',
+          },
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F172A; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-white border-b border-border px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+    <div class="flex items-center gap-3">
+      <a href="/admin-dashboard" class="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-hover px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-100">
+        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+        <span>Admin Dashboard</span>
+      </a>
+      <div>
+        <h1 class="text-sm font-extrabold text-text">Platform Analytics Dashboard</h1>
+        <p class="text-[11px] text-muted">Live database metrics, trends &amp; downloadable reports.</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" id="pa-export-csv" class="px-3 py-1.5 rounded-xl border border-border bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 inline-flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px]">table_view</span>
+        <span>Download CSV</span>
+      </button>
+      <button type="button" id="pa-export-pdf" class="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 inline-flex items-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+        <span>Download PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div id="pa-error" class="hidden p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold"></div>
+
+    <!-- Filters Bar -->
+    <section class="bg-card rounded-2xl border border-border shadow-xs p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4 text-xs">
+      <div class="flex flex-wrap items-end gap-3">
+        <div>
+          <label for="pa-start-date" class="text-[10px] font-bold uppercase text-muted block mb-1">Start Date</label>
+          <input id="pa-start-date" type="date" class="px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium" />
+        </div>
+        <div>
+          <label for="pa-end-date" class="text-[10px] font-bold uppercase text-muted block mb-1">End Date</label>
+          <input id="pa-end-date" type="date" class="px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium" />
+        </div>
+        <div>
+          <label for="pa-granularity" class="text-[10px] font-bold uppercase text-muted block mb-1">Granularity</label>
+          <select id="pa-granularity" class="px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium">
+            <option value="daily" selected>Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </div>
+        <button type="button" id="pa-apply-btn" class="px-4 py-2 rounded-xl bg-primary text-white font-semibold hover:bg-primary-hover">Apply Filters</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-[10px] font-bold uppercase text-muted mr-1">Quick Range:</span>
+        <button type="button" data-pa-preset="7" class="px-2.5 py-1.5 rounded-lg border border-border bg-white hover:bg-slate-50 font-semibold">7D</button>
+        <button type="button" data-pa-preset="30" class="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-primary font-semibold">30D</button>
+        <button type="button" data-pa-preset="90" class="px-2.5 py-1.5 rounded-lg border border-border bg-white hover:bg-slate-50 font-semibold">90D</button>
+        <button type="button" data-pa-preset="365" class="px-2.5 py-1.5 rounded-lg border border-border bg-white hover:bg-slate-50 font-semibold">1Y</button>
+      </div>
+    </section>
+
+    <!-- 11 KPI Cards -->
+    <section id="pa-kpi-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3.5">
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Registered Users</div>
+        <div id="kpi-total-users" class="text-2xl font-extrabold text-text mt-1">—</div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Candidates</div>
+        <div id="kpi-candidates" class="text-2xl font-extrabold text-blue-700 mt-1">—</div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Recruiters</div>
+        <div id="kpi-recruiters" class="text-2xl font-extrabold text-purple-700 mt-1">—</div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Administrators</div>
+        <div id="kpi-admins" class="text-2xl font-extrabold text-slate-800 mt-1">—</div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Active Users</div>
+        <div id="kpi-active-users" class="text-2xl font-extrabold text-emerald-600 mt-1">—</div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">New Registrations</div>
+        <div class="flex items-baseline justify-between gap-2 mt-1">
+          <span id="kpi-new-reg" class="text-2xl font-extrabold text-indigo-600">—</span>
+          <span id="chg-new-reg" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">N/A</span>
+        </div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Total Job Postings</div>
+        <div class="flex items-baseline justify-between gap-2 mt-1">
+          <span id="kpi-total-jobs" class="text-2xl font-extrabold text-text">—</span>
+          <span id="chg-jobs" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">N/A</span>
+        </div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Active Job Postings</div>
+        <div id="kpi-active-jobs" class="text-2xl font-extrabold text-emerald-700 mt-1">—</div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Total Applications</div>
+        <div class="flex items-baseline justify-between gap-2 mt-1">
+          <span id="kpi-total-apps" class="text-2xl font-extrabold text-blue-600">—</span>
+          <span id="chg-apps" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">N/A</span>
+        </div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs">
+        <div class="text-[10px] font-bold uppercase text-muted">Completed Mock Interviews</div>
+        <div class="flex items-baseline justify-between gap-2 mt-1">
+          <span id="kpi-mock-iv" class="text-2xl font-extrabold text-indigo-700">—</span>
+          <span id="chg-mock-iv" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">N/A</span>
+        </div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-4 shadow-xs xl:col-span-2">
+        <div class="text-[10px] font-bold uppercase text-muted">Completed Recruiter Interviews</div>
+        <div class="flex items-baseline justify-between gap-2 mt-1">
+          <span id="kpi-rec-iv" class="text-2xl font-extrabold text-purple-700">—</span>
+          <span id="chg-rec-iv" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">N/A</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 Charts Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="bg-card rounded-2xl border border-border p-5 shadow-xs space-y-2">
+        <h2 class="text-sm font-bold text-text">1. User Registration Trends</h2>
+        <div class="relative h-64"><canvas id="chart-registrations"></canvas></div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-5 shadow-xs space-y-2">
+        <h2 class="text-sm font-bold text-text">2. Candidate vs Recruiter Distribution</h2>
+        <div class="relative h-64"><canvas id="chart-distribution"></canvas></div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-5 shadow-xs space-y-2">
+        <h2 class="text-sm font-bold text-text">3. Job Posting Trends</h2>
+        <div class="relative h-64"><canvas id="chart-jobs"></canvas></div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-5 shadow-xs space-y-2">
+        <h2 class="text-sm font-bold text-text">4. Application Trends</h2>
+        <div class="relative h-64"><canvas id="chart-applications"></canvas></div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-5 shadow-xs space-y-2">
+        <h2 class="text-sm font-bold text-text">5. Interview Completion Trends</h2>
+        <div class="relative h-64"><canvas id="chart-interviews"></canvas></div>
+      </div>
+      <div class="bg-card rounded-2xl border border-border p-5 shadow-xs space-y-2">
+        <h2 class="text-sm font-bold text-text">6. User Activity Trends (Sessions)</h2>
+        <div class="relative h-64"><canvas id="chart-activity"></canvas></div>
+      </div>
+    </section>
+
+    <p id="pa-meta" class="text-[11px] text-muted text-right"></p>
+  </main>
+</body>
+</html>

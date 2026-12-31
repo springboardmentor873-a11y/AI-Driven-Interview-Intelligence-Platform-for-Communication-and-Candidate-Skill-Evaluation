@@ -5,11 +5,32 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 
 class ExtractedSkillsCategory(BaseModel):
-    technical_skills: List[str] = Field(default_factory=list)
     programming_languages: List[str] = Field(default_factory=list)
+    frontend_technologies: List[str] = Field(default_factory=list)
+    backend_technologies: List[str] = Field(default_factory=list)
+    databases: List[str] = Field(default_factory=list)
+    ai_ml: List[str] = Field(default_factory=list)
+    tools_and_platforms: List[str] = Field(default_factory=list)
+    technical_skills: List[str] = Field(default_factory=list)
     frameworks_and_tools: List[str] = Field(default_factory=list)
     soft_skills: List[str] = Field(default_factory=list)
     all_skills: List[str] = Field(default_factory=list)
+    # Skill intelligence insights
+    primary_domain: Optional[str] = None
+    strongest_skills: List[str] = Field(default_factory=list)
+    experience_level: Optional[str] = None
+    project_skills: List[str] = Field(default_factory=list)
+    skills_to_improve: List[str] = Field(default_factory=list)
+
+
+class ResumeSkillsUpdateRequest(BaseModel):
+    programming_languages: Optional[List[str]] = None
+    frontend_technologies: Optional[List[str]] = None
+    backend_technologies: Optional[List[str]] = None
+    databases: Optional[List[str]] = None
+    ai_ml: Optional[List[str]] = None
+    tools_and_platforms: Optional[List[str]] = None
+    soft_skills: Optional[List[str]] = None
 
 
 class ExtractedEducationItem(BaseModel):
@@ -60,6 +81,17 @@ class ResumeResponse(BaseModel):
     certification_items: List[str] = Field(default_factory=list)
     achievement_items: List[str] = Field(default_factory=list)
 
+    # Extended AI analysis fields
+    candidate_name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    summary: Optional[str] = None
+    work_experience: List[Dict[str, Any]] = Field(default_factory=list)
+    internships: List[Dict[str, Any]] = Field(default_factory=list)
+    word_count: int = 0
+    page_count: int = 0
+    ats_breakdown: Dict[str, Any] = Field(default_factory=dict)
+
     @computed_field
     @property
     def file_name(self) -> str:
@@ -94,3 +126,12 @@ class ResumeSkillExtractResponse(BaseModel):
     achievements: List[str]
     ats_score: float
     detected_role: str
+    candidate_name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    summary: Optional[str] = None
+    work_experience: List[Dict[str, Any]] = Field(default_factory=list)
+    internships: List[Dict[str, Any]] = Field(default_factory=list)
+    word_count: int = 0
+    page_count: int = 0
+    ats_breakdown: Dict[str, Any] = Field(default_factory=dict)

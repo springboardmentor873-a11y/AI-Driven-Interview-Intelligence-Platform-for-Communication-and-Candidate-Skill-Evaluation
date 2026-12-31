@@ -117,13 +117,235 @@
     <main class="w-full pt-20 pb-12 px-4 sm:px-8 min-h-[calc(100vh-4rem)]">
       <div class="max-w-6xl mx-auto space-y-6">
 
-        <!-- Title & Date Filters -->
-        <section class="bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-text">Interview Performance Analytics</h1>
-            <p class="text-xs text-muted mt-1" id="analytics-subtitle">Real-time insights aggregated from your completed mock interviews.</p>
+        <!-- ========================================================= -->
+        <!-- 5-CATEGORY PERFORMANCE ANALYTICS (LIVE BACKEND POWERED)   -->
+        <!-- ========================================================= -->
+        <div id="pa-error-banner" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-medium"></div>
+        <div id="pa-notice-banner" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium"></div>
+
+        <!-- 1. PERFORMANCE OVERVIEW -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-text flex items-center gap-2">
+              <span class="material-symbols-outlined text-[19px] text-primary">insights</span>
+              Performance Overview
+            </h2>
+            <span id="pa-rating-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">Loading…</span>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Overall Score</span>
+              <div id="pa-overall-score" class="text-2xl font-extrabold text-primary mt-1">—</div>
+              <span class="text-[10px] text-muted">Weighted / 100</span>
+            </div>
+            <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Completed</span>
+              <div id="pa-total-completed" class="text-2xl font-extrabold text-text mt-1">0</div>
+              <span class="text-[10px] text-muted">Mock interviews</span>
+            </div>
+            <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Average Score</span>
+              <div id="pa-avg-score" class="text-2xl font-extrabold text-text mt-1">—</div>
+              <span class="text-[10px] text-muted">Across sessions</span>
+            </div>
+            <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Latest Score</span>
+              <div id="pa-latest-score" class="text-2xl font-extrabold text-emerald-600 mt-1">—</div>
+              <span class="text-[10px] text-muted">Most recent</span>
+            </div>
+            <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Highest Score</span>
+              <div id="pa-highest-score" class="text-2xl font-extrabold text-purple-600 mt-1">—</div>
+              <span class="text-[10px] text-muted">Personal best</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. SKILL ANALYSIS (Interactive Radar Chart) & 4. PERFORMANCE CHARTS -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">Skill Analysis (5-Pillar Radar)</h2>
+              <span class="text-[10px] font-semibold text-muted">30 / 25 / 20 / 15 / 10</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="paRadarChart"></canvas>
+              <div id="paRadarEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">No completed mock interview data yet.</div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">Interview Score Trend</h2>
+              <span class="text-[10px] font-semibold text-muted">Over Time</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="paTrendChart"></canvas>
+              <div id="paTrendEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">Score trend appears after completed interviews.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 bg-card rounded-2xl p-5 border border-border shadow-xs space-y-3">
+            <h2 class="text-sm font-bold text-text">Category-Wise Performance</h2>
+            <div class="relative h-56 w-full">
+              <canvas id="paCategoryBarChart"></canvas>
+              <div id="paCategoryEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center">No data yet.</div>
+            </div>
+          </div>
+          <div class="lg:col-span-4 bg-card rounded-2xl p-5 border border-border shadow-xs space-y-3">
+            <h2 class="text-sm font-bold text-text">Question-Wise Score Comparison</h2>
+            <div class="relative h-56 w-full">
+              <canvas id="paQuestionBarChart"></canvas>
+              <div id="paQuestionEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center">No evaluated questions yet.</div>
+            </div>
+          </div>
+          <div class="lg:col-span-4 bg-card rounded-2xl p-5 border border-border shadow-xs space-y-3">
+            <h2 class="text-sm font-bold text-text">Technical Skill Analysis</h2>
+            <div class="relative h-56 w-full">
+              <canvas id="paTopicBarChart"></canvas>
+              <div id="paTopicEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center">No topic breakdown yet.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. QUESTION-WISE ANALYSIS TABLE -->
+        <section class="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
+          <div class="p-5 sm:p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-text">Question-Wise Analysis</h2>
+              <p class="text-xs text-muted">Click any question row to view the candidate answer, mistakes, missing concepts, and sample answer.</p>
+            </div>
+            <span id="pa-question-count" class="text-xs font-semibold text-muted">0 questions</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-border text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <th class="py-3 px-4 w-24">Q #</th>
+                  <th class="py-3 px-4">Question</th>
+                  <th class="py-3 px-4 w-36">Candidate Score</th>
+                  <th class="py-3 px-4 w-40">Evaluation Status</th>
+                </tr>
+              </thead>
+              <tbody id="pa-questions-tbody" class="divide-y divide-border">
+                <tr><td colspan="4" class="py-8 text-center text-muted">Loading evaluated questions…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 5. STRENGTHS & WEAKNESSES + 6. AI IMPROVEMENT PLAN -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-6 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-4">
+            <h2 class="text-sm font-bold text-text flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px] text-primary">balance</span>
+              Strengths &amp; Weaknesses
+            </h2>
+            <div id="pa-strengths-weaknesses" class="space-y-3 text-xs text-muted">
+              <p>Complete an evaluated mock interview to reveal your strongest and weakest areas.</p>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-4">
+            <h2 class="text-sm font-bold text-text flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px] text-primary">lightbulb</span>
+              AI Improvement Plan
+            </h2>
+            <ul id="pa-recommendations" class="space-y-2 text-xs text-slate-700 list-disc pl-4">
+              <li class="text-muted list-none -ml-4">Personalized recommendations appear after evaluated interviews.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- INTERVIEW PROGRESS TRACKING (ACROSS COMPLETED SESSIONS) -->
+        <section id="pa-progress-section" class="bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border">
+            <div>
+              <h2 class="text-sm font-bold text-text flex items-center gap-2">
+                <span class="material-symbols-outlined text-[19px] text-primary">trending_up</span>
+                Interview Progress Tracking
+              </h2>
+              <p id="pa-progress-status" class="text-xs text-muted mt-0.5">Comparing actual completed mock interviews with valid assessments.</p>
+            </div>
+            <span id="pa-overall-delta-badge" class="hidden px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto"></span>
+          </div>
+
+          <div id="pa-progress-kpis" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs"></div>
+
+          <div class="relative h-64 w-full">
+            <canvas id="paProgressChart"></canvas>
+            <div id="paProgressEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+              Complete at least 2 evaluated mock interviews to compare your progress across sessions.
+            </div>
+          </div>
+
+          <div id="pa-progress-insights" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
+        </section>
+
+        <!-- 7. RECENT INTERVIEW HISTORY -->
+        <section class="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
+          <div class="p-5 sm:p-6 border-b border-border">
+            <h2 class="text-base font-bold text-text">Recent Interview History</h2>
+            <p class="text-xs text-muted">Actual completed mock interviews with category, difficulty, score, and rating.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-border text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <th class="py-3 px-4">Interview Date</th>
+                  <th class="py-3 px-4">Category</th>
+                  <th class="py-3 px-4">Difficulty</th>
+                  <th class="py-3 px-4">Overall Score</th>
+                  <th class="py-3 px-4">Performance Rating</th>
+                </tr>
+              </thead>
+              <tbody id="pa-recent-history-tbody" class="divide-y divide-border">
+                <tr><td colspan="5" class="py-8 text-center text-muted">Loading recent interviews…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Question Detail Evaluation Modal -->
+        <div id="pa-question-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <div class="bg-card w-full max-w-2xl max-h-[88vh] rounded-2xl border border-border shadow-xl flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+              <h3 id="pa-modal-title" class="text-sm font-bold text-text">Question Evaluation Details</h3>
+              <button type="button" id="pa-modal-close" class="text-slate-400 hover:text-text">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div id="pa-modal-body" class="p-6 overflow-y-auto space-y-4 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- TOP SECTION: Welcome Banner & Date Filters -->
+        <section class="bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-primary border border-blue-100 mb-2">
+                <span class="material-symbols-outlined text-[13px]">auto_awesome</span>
+                <span>SmartHire AI Assessment Analytics</span>
+              </span>
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-text" id="analytics-welcome-heading">Welcome back!</h1>
+              <p class="text-xs text-muted mt-1" id="analytics-subtitle">Real-time insights aggregated from your completed mock interviews.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="download-latest-pdf-btn" class="hidden px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-primary text-xs font-semibold hover:bg-blue-100 transition-all inline-flex items-center gap-1.5 shadow-xs">
+                <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+                <span>Download Latest Report</span>
+              </button>
+              <a href="/live-mock-interview" class="px-4 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-all inline-flex items-center gap-1.5 shadow-xs">
+                <span class="material-symbols-outlined text-[16px]">play_arrow</span>
+                <span>New Mock Interview</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
+            <span class="text-[11px] font-semibold text-muted mr-1">Date Range:</span>
             <button type="button" data-range="7" class="range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all">7D</button>
             <button type="button" data-range="30" class="range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all">30D</button>
             <button type="button" data-range="90" class="range-btn px-3 py-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-text hover:bg-slate-50 transition-all">90D</button>
@@ -144,9 +366,21 @@
           <a href="/login" class="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary-hover transition-all shrink-0 text-center">Log In</a>
         </div>
 
-        <!-- KPI Summary Row -->
+        <!-- Loading Banner -->
+        <div id="analytics-loading-banner" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center gap-3 text-xs text-primary font-semibold">
+          <span class="material-symbols-outlined text-[18px] animate-spin">refresh</span>
+          <span>Loading your real interview analytics from the database...</span>
+        </div>
+
+        <!-- Error Banner -->
+        <div id="analytics-error-banner" class="hidden bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="text-xs text-red-700 font-medium" id="analytics-error-text">Failed to load analytics data.</div>
+          <button type="button" id="analytics-retry-btn" class="px-3.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-all self-start sm:self-auto">Retry</button>
+        </div>
+
+        <!-- TOP KPI Summary Row -->
         <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs hover:shadow-sm hover:border-blue-200 transition-all space-y-1">
             <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Interviews Completed</span>
             <div class="flex items-baseline gap-2">
               <span class="text-3xl font-extrabold text-text" id="kpi-completed">0</span>
@@ -157,8 +391,11 @@
             </div>
           </div>
 
-          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Average Interview Score</span>
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs hover:shadow-sm hover:border-blue-200 transition-all space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Avg Overall Score</span>
+              <span id="kpi-rating-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">—</span>
+            </div>
             <div class="flex items-baseline gap-1.5">
               <span class="text-3xl font-extrabold text-primary" id="kpi-avg-score">—</span>
               <span class="text-xs text-muted">/ 100</span>
@@ -166,7 +403,16 @@
             <span class="text-[11px] font-semibold block" id="kpi-score-trend">No trend data yet</span>
           </div>
 
-          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs hover:shadow-sm hover:border-blue-200 transition-all space-y-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Latest Interview Score</span>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-3xl font-extrabold text-text" id="kpi-latest-score">—</span>
+              <span class="text-xs text-muted">/ 100</span>
+            </div>
+            <span class="text-[11px] text-muted font-medium block" id="kpi-latest-date">No completed interview yet</span>
+          </div>
+
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs hover:shadow-sm hover:border-blue-200 transition-all space-y-1">
             <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Communication Cadence</span>
             <div class="flex items-baseline gap-1.5">
               <span class="text-3xl font-extrabold text-text" id="kpi-avg-wpm">—</span>
@@ -174,22 +420,84 @@
             </div>
             <span class="text-[11px] text-primary font-semibold block" id="kpi-avg-clarity">Clarity: —</span>
           </div>
+        </section>
 
-          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-1">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Filler-Word Statistics</span>
-            <div class="flex items-baseline gap-1.5">
-              <span class="text-3xl font-extrabold text-text" id="kpi-total-fillers">0</span>
-              <span class="text-xs text-muted" id="kpi-filler-pct">(0% rate)</span>
+        <!-- Secondary Live Filler Summary Strip -->
+        <section class="bg-card rounded-2xl px-5 py-3.5 border border-border shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-[18px] text-amber-500">record_voice_over</span>
+            <span class="font-bold text-text">Filler-Word Summary:</span>
+            <span class="text-muted"><strong id="kpi-total-fillers" class="text-text">0</strong> detected</span>
+            <span id="kpi-filler-pct" class="text-muted">(0% rate)</span>
+          </div>
+          <span class="text-muted font-medium" id="kpi-top-filler">Top filler: None</span>
+        </section>
+
+        <!-- Weighted Scoring Breakdown (30 / 25 / 30 / 15) -->
+        <section class="bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border">
+            <div>
+              <h2 class="text-sm font-bold text-text">Weighted Performance Breakdown</h2>
+              <p class="text-[11px] text-muted">Overall = (Communication × 0.30) + (Confidence × 0.25) + (Technical Relevance × 0.30) + (Professionalism × 0.15)</p>
             </div>
-            <span class="text-[11px] text-muted font-medium block" id="kpi-top-filler">Top filler: None</span>
+            <span id="pillar-rating-pill" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 self-start sm:self-auto">No Data</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="p-4 rounded-xl bg-slate-50 border border-border space-y-2">
+              <div class="flex items-center justify-between text-xs"><span class="font-bold text-text">Communication</span><span class="text-[10px] font-semibold text-primary">30%</span></div>
+              <div class="text-2xl font-extrabold text-text" id="pillar-comm">—</div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden"><div id="bar-pillar-comm" class="h-full bg-primary rounded-full transition-all duration-300" style="width:0%;"></div></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-border space-y-2">
+              <div class="flex items-center justify-between text-xs"><span class="font-bold text-text">Confidence</span><span class="text-[10px] font-semibold text-indigo-600">25%</span></div>
+              <div class="text-2xl font-extrabold text-text" id="pillar-conf">—</div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden"><div id="bar-pillar-conf" class="h-full bg-indigo-500 rounded-full transition-all duration-300" style="width:0%;"></div></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-border space-y-2">
+              <div class="flex items-center justify-between text-xs"><span class="font-bold text-text">Technical Relevance</span><span class="text-[10px] font-semibold text-emerald-700">30%</span></div>
+              <div class="text-2xl font-extrabold text-text" id="pillar-tech">—</div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden"><div id="bar-pillar-tech" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width:0%;"></div></div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-border space-y-2">
+              <div class="flex items-center justify-between text-xs"><span class="font-bold text-text">Professionalism</span><span class="text-[10px] font-semibold text-sky-700">15%</span></div>
+              <div class="text-2xl font-extrabold text-text" id="pillar-prof">—</div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden"><div id="bar-pillar-prof" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width:0%;"></div></div>
+            </div>
           </div>
         </section>
 
-        <!-- Charts Row 1: Score Trend + Category Breakdown -->
+        <!-- Strongest Skills, Weakest Skills & Recommendations -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px]">verified</span>
+              <span>Strongest Skills</span>
+            </h3>
+            <div id="strongest-skills-list" class="flex flex-wrap gap-1.5 text-xs text-muted">No skill data yet.</div>
+          </div>
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px]">trending_up</span>
+              <span>Weakest Skills</span>
+            </h3>
+            <div id="weakest-skills-list" class="flex flex-wrap gap-1.5 text-xs text-muted">No skill gaps identified yet.</div>
+          </div>
+          <div class="bg-card rounded-2xl p-5 border border-border shadow-xs space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px]">tips_and_updates</span>
+              <span>Personalized Recommendations</span>
+            </h3>
+            <ul id="recommendations-list" class="space-y-1.5 text-xs text-text leading-relaxed">
+              <li class="text-muted">Complete an interview to receive personalized recommendations.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Charts Row 1: Overall Performance (Line) + Skill Assessment (Radar) -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div class="lg:col-span-7 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-bold text-text">Interview Score &amp; Clarity Progress</h2>
+              <h2 class="text-sm font-bold text-text">1. Overall Performance Over Time</h2>
               <span class="text-[11px] text-muted font-medium">Line Chart</span>
             </div>
             <div class="relative h-64 w-full">
@@ -202,19 +510,77 @@
 
           <div class="lg:col-span-5 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
             <div class="flex items-center justify-between">
-              <h2 class="text-sm font-bold text-text">Category-Wise Averages</h2>
-              <span class="text-[11px] text-muted font-medium">Bar Chart</span>
+              <h2 class="text-sm font-bold text-text">2. Skill Assessment Profile</h2>
+              <span class="text-[11px] text-muted font-medium">Radar Chart</span>
             </div>
             <div class="relative h-64 w-full">
-              <canvas id="categoryBarChart"></canvas>
-              <div id="categoryBarEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
-                Complete an evaluated interview to see category scores.
+              <canvas id="skillRadarChart"></canvas>
+              <div id="skillRadarEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Complete an interview to populate your 4-pillar radar.
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Charts Row 2: Skill Improvement Over Time + Filler Words -->
+        <!-- Charts Row 2: Performance Comparison + Performance Distribution -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">3. Performance Comparison (Previous Avg vs Latest)</h2>
+              <span class="text-[11px] text-muted font-medium">Grouped Bar Chart</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="comparisonBarChart"></canvas>
+              <div id="comparisonBarEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Complete at least 2 interviews to compare previous average vs latest.
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">7. Performance Distribution</h2>
+              <span class="text-[11px] text-muted font-medium">Doughnut Chart</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="ratingDistChart"></canvas>
+              <div id="ratingDistEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Rating distribution appears after completing an interview.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Charts Row 3: Communication Analysis + Confidence Analysis -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-6 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">4. Communication Analysis</h2>
+              <span class="text-[11px] text-muted font-medium">Clarity • Grammar • Fillers • Pace</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="commAnalysisChart"></canvas>
+              <div id="commAnalysisEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                Complete an evaluated interview to inspect communication metrics.
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-text">5. Confidence Analysis</h2>
+              <span class="text-[11px] text-muted font-medium" id="confidence-chart-note">Indicators • Eye-Contact • Hesitation</span>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="confAnalysisChart"></canvas>
+              <div id="confAnalysisEmpty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-muted text-center px-4">
+                No confidence or hesitation data recorded yet.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Charts Row 4: Category Averages + Top Filler Words -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div class="lg:col-span-7 bg-card rounded-2xl p-5 sm:p-6 border border-border shadow-xs space-y-3">
             <div class="flex items-center justify-between">
@@ -243,12 +609,12 @@
           </div>
         </section>
 
-        <!-- Previous Interview Performance Table -->
+        <!-- 6. Interview History Table -->
         <section class="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">
           <div class="p-5 sm:p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-text">Previous Interview Performance</h2>
-              <p class="text-xs text-muted">Click any session to open its full AI assessment report.</p>
+              <h2 class="text-base font-bold text-text">6. Interview History</h2>
+              <p class="text-xs text-muted">Dates, interview types, obtained scores, ratings, and direct report links.</p>
             </div>
             <a href="/live-mock-interview" class="px-3.5 py-2 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-hover transition-all inline-flex items-center gap-1.5 self-start sm:self-auto">
               <span class="material-symbols-outlined text-[16px]">add</span>
@@ -261,10 +627,10 @@
                 <tr class="bg-slate-50 border-b border-border text-[11px] font-bold uppercase tracking-wider text-muted">
                   <th class="py-3 px-4">Date</th>
                   <th class="py-3 px-4">Role</th>
-                  <th class="py-3 px-4">Difficulty</th>
+                  <th class="py-3 px-4">Type</th>
                   <th class="py-3 px-4">Status</th>
                   <th class="py-3 px-4">Score</th>
-                  <th class="py-3 px-4">Cadence</th>
+                  <th class="py-3 px-4">Rating</th>
                   <th class="py-3 px-4">Fillers</th>
                   <th class="py-3 px-4 text-right">Report</th>
                 </tr>

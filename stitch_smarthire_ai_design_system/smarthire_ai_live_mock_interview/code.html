@@ -92,6 +92,10 @@
           <span class="material-symbols-outlined text-[19px]">videocam</span>
           <span>AI Mock Interview</span>
         </a>
+        <a href="/analytics" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
+          <span class="material-symbols-outlined text-[19px] text-slate-400">monitoring</span>
+          <span>Analytics</span>
+        </a>
         <a href="/practice-library" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
           <span class="material-symbols-outlined text-[19px] text-slate-400">menu_book</span>
           <span>Practice Library</span>
@@ -140,10 +144,21 @@
                 </div>
               </div>
 
-              <!-- Candidate Picture-in-Picture Preview (Bottom Right) -->
-              <div class="absolute bottom-3 right-3 z-20 w-32 aspect-video rounded-xl overflow-hidden shadow-md bg-slate-800 ring-2 ring-white/20">
-                <img class="w-full h-full object-cover" alt="Candidate Video Preview" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDqrmk4DAN4jQGryDvTu9DR1Mq6m_l-vTGfYnHNH48_PNt2kzhG1oiGyN7ev48M3hDVYcWmwaAsKEPxMMFEF_KWTf4y7BxVfIFaFGnJFooS-2ks1UG1Voqwb2xB4nqWEetv3akDZBCl2Dp0oKEOyw-xJ2WITrdfJQF8asJLbDJK06_kLKSufGqe08Krf0Q_aclFki5MHZXXplnix2x7Unlo22pTXqV0XnFpUa3dXD8">
-                <span class="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-semibold text-white">You</span>
+              <!-- Candidate Picture-in-Picture Live Webcam Preview (Bottom Right) -->
+              <div id="candidate-pip-container" class="absolute bottom-3 right-3 z-20 w-40 aspect-video rounded-xl overflow-hidden shadow-md bg-slate-800 ring-2 ring-white/25">
+                <video id="candidate-webcam-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1] hidden"></video>
+                <div id="candidate-cam-loading" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 text-white text-[9px] gap-1 px-2 text-center">
+                  <span class="material-symbols-outlined text-[18px] animate-spin text-blue-400">progress_activity</span>
+                  <span>Starting camera...</span>
+                </div>
+                <div id="candidate-cam-status" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-800 text-slate-300 text-[9px] gap-1 px-2 text-center">
+                  <span id="candidate-cam-status-icon" class="material-symbols-outlined text-[20px] text-slate-400">videocam_off</span>
+                  <span id="candidate-cam-status-text" class="leading-tight font-medium">Camera off</span>
+                </div>
+                <button type="button" id="candidate-cam-switch-btn" title="Switch Camera" class="hidden absolute top-1 right-1 z-30 w-5 h-5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors">
+                  <span class="material-symbols-outlined text-[12px]">cameraswitch</span>
+                </button>
+                <span class="absolute bottom-1 left-1.5 z-30 px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-semibold text-white">You</span>
               </div>
             </div>
 

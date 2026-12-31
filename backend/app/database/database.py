@@ -259,10 +259,12 @@ def init_db() -> bool:
     try:
         # Import all models to ensure they are registered in Base.metadata
         from app.models import (
-            User, Resume, UserSession, CandidateProfile, RecruiterProfile,
+            User, Resume, ResumeImprovement, UserSession, CandidateProfile, RecruiterProfile,
             PracticeQuestion, InterviewSession, InterviewAnswer, InterviewTranscription,
             FillerWordAnalysis, VocalEmotionAnalysis, EyeContactAnalysis, InterviewEvaluation,
-            Notification
+            QuestionAnswerEvaluation,
+            Notification, RoleChangeAuditLog,
+            JobPosting, SavedJob, JobApplication, ApplicationStatusHistory
         )
         logger.info(f"Connecting to database: {engine.url.render_as_string(hide_password=True)}")
         Base.metadata.create_all(bind=engine)
@@ -334,6 +336,32 @@ def init_db() -> bool:
 
                 if answer_cols and "transcription_id" not in answer_cols:
                     conn.execute(text("ALTER TABLE interview_answers ADD COLUMN transcription_id VARCHAR(36)"))
+                    conn.commit()
+
+                # Migration for resumes table (extended structured analysis JSON)
+                resume_cols = []
+                if engine.dialect.name == "sqlite":
+                    cols_info = conn.execute(text("PRAGMA table_info(resumes)")).fetchall()
+                    resume_cols = [c[1] for c in cols_info]
+                else:
+                    cols_info = conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='resumes'")).fetchall()
+                    resume_cols = [c[0] for c in cols_info]
+
+                if resume_cols and "analysis_json" not in resume_cols:
+                    conn.execute(text("ALTER TABLE resumes ADD COLUMN analysis_json TEXT"))
+                    conn.commit()
+
+                # Migration for job_applications table (internal_notes for Kanban pipeline)
+                ja_cols = []
+                if engine.dialect.name == "sqlite":
+                    cols_info = conn.execute(text("PRAGMA table_info(job_applications)")).fetchall()
+                    ja_cols = [c[1] for c in cols_info]
+                else:
+                    cols_info = conn.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='job_applications'")).fetchall()
+                    ja_cols = [c[0] for c in cols_info]
+
+                if ja_cols and "internal_notes" not in ja_cols:
+                    conn.execute(text("ALTER TABLE job_applications ADD COLUMN internal_notes TEXT"))
                     conn.commit()
             except Exception as e:
                 logger.debug(f"Column check notice: {e}")

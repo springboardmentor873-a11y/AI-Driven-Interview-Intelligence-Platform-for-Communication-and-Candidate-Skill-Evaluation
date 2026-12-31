@@ -425,9 +425,17 @@ class CandidateAnalyticsResponse(BaseModel):
     filter_start_date: Optional[str] = None
     filter_end_date: Optional[str] = None
     summary: Dict[str, Any] = {}
+    weighted_pillars: Dict[str, Any] = {}
     communication: Dict[str, Any] = {}
+    communication_analysis: Dict[str, Any] = {}
+    confidence_analysis: Dict[str, Any] = {}
+    comparison: Dict[str, Any] = {}
+    rating_distribution: Dict[str, int] = {}
     filler_stats: Dict[str, Any] = {}
     category_averages: Dict[str, float] = {}
+    strongest_skills: List[str] = []
+    weakest_skills: List[str] = []
+    recommendations: List[str] = []
     score_trend: List[Dict[str, Any]] = []
     skill_trend: List[Dict[str, Any]] = []
     sessions: List[Dict[str, Any]] = []

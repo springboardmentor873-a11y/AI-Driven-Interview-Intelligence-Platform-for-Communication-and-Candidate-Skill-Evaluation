@@ -1,89 +1,39 @@
 <!DOCTYPE html>
-
-<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">
-tailwind.config = {
-  darkMode: "class",
-  theme: {
-    extend: {
-      colors: {
-        primary: "#2563EB",
-        "primary-container": "#3B82F6",
-        "primary-fixed": "#DBEAFE",
-        "primary-fixed-dim": "#BFDBFE",
-        "on-primary": "#FFFFFF",
-        "on-primary-fixed": "#1E40AF",
-        "on-primary-fixed-variant": "#1D4ED8",
-        "on-primary-container": "#FFFFFF",
-
-        secondary: "#64748B",
-        "secondary-container": "#F1F5F9",
-        "secondary-fixed": "#E2E8F0",
-        "on-secondary": "#FFFFFF",
-        "on-secondary-container": "#334155",
-        "on-secondary-fixed": "#1E293B",
-
-        surface: "#F8FAFC",
-        "surface-bright": "#FFFFFF",
-        "surface-container-lowest": "#FFFFFF",
-        "surface-container-low": "#F8FAFC",
-        "surface-container": "#F1F5F9",
-        "surface-container-high": "#E2E8F0",
-        "surface-container-highest": "#CBD5E1",
-        "on-surface": "#0F172A",
-        "on-surface-variant": "#475569",
-        "on-background": "#0F172A",
-        background: "#F8FAFC",
-
-        outline: "#94A3B8",
-        "outline-variant": "#E2E8F0",
-
-        tertiary: "#475569",
-        "tertiary-fixed": "#F1F5F9",
-        "tertiary-container": "#E2E8F0",
-        "on-tertiary": "#FFFFFF",
-        "on-tertiary-container": "#1E293B",
-
-        error: "#DC2626",
-        "error-container": "#FEF2F2",
-        "on-error": "#FFFFFF",
-        "on-error-container": "#991B1B",
-      },
-      borderRadius: {
-        DEFAULT: "0.5rem",
-        lg: "0.75rem",
-        xl: "1rem",
-        "2xl": "1.25rem",
-        full: "9999px",
-      },
-      fontFamily: {
-        body: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
-        display: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
-        headline: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>SmartHire AI - Recruiter Candidate Management</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: "#2563EB",
+            "primary-hover": "#1D4ED8",
+            surface: "#F8FAFC",
+            card: "#FFFFFF",
+            border: "#E2E8F0",
+            text: "#0F172A",
+            muted: "#64748B",
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', "system-ui", "-apple-system", "sans-serif"],
+          }
+        }
       }
-    }
-  }
-};
-</script>
-<style>
-/* SmartHire AI - Clean SaaS Blue & White Global Design Standards */
-body {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important;
-}
-.bg-surface, main {
-  background-color: #f8fafc !important;
-}
-.bg-surface-container-lowest {
-  background-color: #ffffff !important;
-}
-header, aside {
-  border-color: #e2e8f0 !important;
-}
-</style></head><body class="bg-surface font-body-md text-body-md text-on-surface min-h-screen antialiased">
-  <!-- Top Header Navigation -->
+    };
+  </script>
+  <style>
+    body { background-color: #F8FAFC !important; color: #0F172A !important; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important; }
+  </style>
+</head>
+<body class="bg-surface text-text antialiased min-h-screen">
+
   <header class="fixed top-0 left-0 right-0 h-16 bg-card/95 backdrop-blur-md border-b border-border z-40 flex items-center justify-between px-6">
     <div class="flex items-center gap-4">
       <a href="/" class="flex items-center gap-2.5 text-text no-underline">
@@ -96,26 +46,18 @@ header, aside {
         Recruiter Workspace
       </span>
     </div>
-
-    <div class="flex items-center gap-4">
-      <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-full bg-blue-100 text-primary font-bold text-xs flex items-center justify-center border border-blue-200 user-initials">
-          MV
-        </div>
-        <div class="flex flex-col text-left">
-          <span class="text-xs font-bold text-text leading-tight user-name" data-user-name>Marcus Vance</span>
-          <span class="text-[11px] text-muted leading-tight user-role-badge">Recruiter</span>
-        </div>
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-full bg-blue-100 text-primary font-bold text-xs flex items-center justify-center border border-blue-200 user-initials">RC</div>
+      <div class="flex flex-col text-left">
+        <span class="text-xs font-bold text-text leading-tight user-name" data-user-name>Recruiter</span>
+        <span class="text-[11px] text-muted leading-tight user-role-badge">Recruiter</span>
       </div>
     </div>
   </header>
 
-  <!-- Left Sidebar Navigation -->
   <aside class="fixed left-0 top-16 bottom-0 w-60 bg-card border-r border-border z-30 flex flex-col justify-between p-4">
     <div class="flex flex-col gap-1">
-      <div class="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted">
-        Recruiter Workspace
-      </div>
+      <div class="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted">Recruiter Workspace</div>
       <nav class="flex flex-col gap-1">
         <a href="/recruiter-dashboard" class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-600 hover:text-text hover:bg-slate-50 transition-all">
           <span class="material-symbols-outlined text-[19px] text-slate-400">dashboard</span>
@@ -135,7 +77,6 @@ header, aside {
         </a>
       </nav>
     </div>
-
     <div class="pt-2 border-t border-border">
       <a href="javascript:void(0)" class="flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-medium text-red-600 hover:bg-red-50 transition-all">
         <span class="material-symbols-outlined text-[18px]">logout</span>
@@ -145,683 +86,251 @@ header, aside {
   </aside>
 
   <div class="pl-60">
-    <main class="w-full pt-20 px-8 bg-surface min-h-[calc(100vh-4rem)]"><div class="flex flex-col w-full pb-16">
-<!-- Interactive State Controller Script Injection (Sidebar Activation & Filter Tabs) -->
-<script>
-    document.addEventListener("DOMContentLoaded", () => {
-      // Ensure Shell's Candidates link is highlighted
-      const navLinks = document.querySelectorAll("aside nav a");
-      navLinks.forEach((link) => {
-        if (link.getAttribute("data-path") === "candidates") {
-          link.className =
-            "flex items-center gap-space-sm px-space-md py-2.5 rounded-xl bg-surface-container-low text-primary font-body-medium shadow-sm transition-colors";
-        } else {
-          link.classList.remove("bg-surface-container-low", "text-primary");
-          link.classList.add("text-on-surface-variant");
-        }
-      });
+    <main class="w-full pt-20 pb-12 px-8 min-h-[calc(100vh-4rem)]">
+      <div class="max-w-6xl mx-auto space-y-6">
 
-      // Pipeline Stages Filter Tab Interaction
-      const tabs = document.querySelectorAll(".pipeline-tab");
-      tabs.forEach((tab) => {
-        tab.addEventListener("click", () => {
-          tabs.forEach((t) => {
-            t.classList.remove(
-              "bg-surface-container-lowest",
-              "text-primary",
-              "shadow-sm",
-            );
-            t.classList.add(
-              "text-secondary",
-              "hover:text-on-surface",
-              "hover:bg-surface-container-low",
-            );
-          });
-          tab.classList.add(
-            "bg-surface-container-lowest",
-            "text-primary",
-            "shadow-sm",
-          );
-          tab.classList.remove(
-            "text-secondary",
-            "hover:text-on-surface",
-            "hover:bg-surface-container-low",
-          );
-        });
-      });
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-text">Candidate Pipeline</h1>
+            <p class="text-xs text-muted mt-0.5">Browse registered candidates, review extracted skills, download resumes, and open live interview analytics.</p>
+          </div>
+          <button type="button" id="rcm-refresh-btn" class="px-3.5 py-2 rounded-xl border border-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 self-start md:self-auto">
+            <span class="material-symbols-outlined text-[16px]">refresh</span>
+            <span>Refresh Candidates</span>
+          </button>
+        </div>
 
-      // Checkbox Selection & Batch Action Drawer Display
-      const selectAll = document.getElementById("select-all-candidates");
-      const rowCheckboxes = document.querySelectorAll(".candidate-checkbox");
-      const batchBar = document.getElementById("batch-action-bar");
-      const selectedCountText = document.getElementById("selected-count-label");
+        <!-- KPI Summary Strip -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Active Candidates</span>
+            <div id="rcm-total-candidates" class="text-2xl font-extrabold text-text mt-1">0</div>
+          </div>
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Resumes Uploaded</span>
+            <div id="rcm-with-resume" class="text-2xl font-extrabold text-primary mt-1">0</div>
+          </div>
+          <div class="bg-card rounded-2xl p-4 border border-border shadow-xs">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">Average ATS Score</span>
+            <div id="rcm-avg-ats" class="text-2xl font-extrabold text-emerald-600 mt-1">—</div>
+          </div>
+        </section>
 
-      function updateBatchBar() {
-        const checkedList = document.querySelectorAll(
-          ".candidate-checkbox:checked",
-        );
-        if (checkedList.length > 0) {
-          batchBar.classList.remove("translate-y-24", "opacity-0", "pointer-events-none");
-          batchBar.classList.add("translate-y-0", "opacity-100", "pointer-events-auto");
-          selectedCountText.textContent = `${checkedList.length} candidate${checkedList.length > 1 ? "s" : ""} selected`;
-        } else {
-          batchBar.classList.add("translate-y-24", "opacity-0", "pointer-events-none");
-          batchBar.classList.remove("translate-y-0", "opacity-100", "pointer-events-auto");
-        }
-      }
+        <div id="rcm-error-banner" class="hidden p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
 
-      if (selectAll) {
-        selectAll.addEventListener("change", (e) => {
-          rowCheckboxes.forEach((cb) => (cb.checked = e.target.checked));
-          updateBatchBar();
-        });
-      }
+        <!-- Candidates Directory -->
+        <section class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+              <span class="material-symbols-outlined text-[18px] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+              <input id="rcm-search-input" type="text" placeholder="Search candidates by name or email..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-border bg-slate-50 text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white" />
+            </div>
+            <span id="rcm-count-label" class="text-xs font-semibold text-muted">Loading…</span>
+          </div>
 
-      rowCheckboxes.forEach((cb) => {
-        cb.addEventListener("change", () => {
-          if (!cb.checked && selectAll) selectAll.checked = false;
-          if (
-            document.querySelectorAll(".candidate-checkbox:checked").length ===
-            rowCheckboxes.length
-          ) {
-            if (selectAll) selectAll.checked = true;
-          }
-          updateBatchBar();
-        });
-      });
-    });
-  </script>
-<!-- Breadcrumbs & Page Metadata Header -->
-<div class="flex flex-col gap-space-xs pt-space-lg mb-space-lg">
-<div class="flex items-center gap-2 text-secondary font-caption text-caption">
-<span class="hover:text-on-surface transition-colors cursor-pointer">Recruiter Workspace</span>
-<span class="material-symbols-outlined text-[14px]">chevron_right</span>
-<span class="hover:text-on-surface transition-colors cursor-pointer">Candidate Pipeline</span>
-<span class="material-symbols-outlined text-[14px]">chevron_right</span>
-<span class="text-primary font-label-sm text-label-sm">Candidate Management</span>
-</div>
-<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md mt-1">
-<div class="flex flex-col">
-<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">
-          Candidate Pipeline
-        </h1>
-<p class="font-body-md text-body-md text-secondary mt-0.5">
-          Evaluate holistic AI readiness scores, competency benchmarks, and schedule mock reviews with predictive ATS insights.
-        </p>
-</div>
-<!-- Top Level Primary Actions -->
-<div class="flex items-center gap-space-sm flex-wrap">
-<button class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-container-low transition-all" type="button">
-<span class="material-symbols-outlined text-secondary text-[18px]">tune</span>
-<span>Filter Presets</span>
-</button>
-<button class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-container-low transition-all" type="button">
-<span class="material-symbols-outlined text-secondary text-[18px]">file_download</span>
-<span>Export Pipeline</span>
-</button>
-<button class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md shadow-sm hover:opacity-95 active:scale-[0.98] transition-all" type="button">
-<span class="material-symbols-outlined text-[18px]">person_add</span>
-<span>Invite Candidate</span>
-</button>
-</div>
-</div>
-</div>
-<!-- Metric Analytics Banner / Micro Visualizations -->
-<div class="grid grid-cols-1 md:grid-cols-4 gap-space-md mb-space-lg">
-<!-- Stat 1 -->
-<div class="bg-surface-container-lowest p-5 rounded-2xl shadow-sm flex items-center justify-between relative overflow-hidden">
-<div class="flex flex-col">
-<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Active Pool</span>
-<span class="font-headline-md text-headline-md text-on-surface font-bold mt-1">1,248</span>
-<span class="font-caption text-caption text-primary flex items-center gap-1 mt-1">
-<span class="material-symbols-outlined text-[14px]">trending_up</span> +14% this cohort
-        </span>
-</div>
-<div class="w-12 h-12 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
-<span class="material-symbols-outlined text-[24px]">groups</span>
-</div>
-</div>
-<!-- Stat 2 -->
-<div class="bg-surface-container-lowest p-5 rounded-2xl shadow-sm flex items-center justify-between relative overflow-hidden">
-<div class="flex flex-col">
-<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Avg AI Readiness</span>
-<span class="font-headline-md text-headline-md text-on-surface font-bold mt-1">88.4<span class="font-caption text-caption text-secondary">/100</span></span>
-<span class="font-caption text-caption text-primary flex items-center gap-1 mt-1">
-<span class="material-symbols-outlined text-[14px]">psychology</span> High competency
-        </span>
-</div>
-<!-- Inline Radial Gauge Chart SVG -->
-<div class="w-12 h-12 relative flex items-center justify-center">
-<svg class="w-12 h-12 -rotate-90" viewbox="0 0 36 36">
-<path class="text-surface-container" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3"></path>
-<path class="text-primary-container" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-dasharray="88, 100" stroke-linecap="round" stroke-width="3"></path>
-</svg>
-<span class="absolute font-label-sm text-[11px] font-bold text-on-surface">88%</span>
-</div>
-</div>
-<!-- Stat 3 -->
-<div class="bg-surface-container-lowest p-5 rounded-2xl shadow-sm flex items-center justify-between relative overflow-hidden">
-<div class="flex flex-col">
-<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Assessment Turnaround</span>
-<span class="font-headline-md text-headline-md text-on-surface font-bold mt-1">1.8 Days</span>
-<span class="font-caption text-caption text-primary flex items-center gap-1 mt-1">
-<span class="material-symbols-outlined text-[14px]">bolt</span> 42% faster than avg
-        </span>
-</div>
-<div class="w-12 h-12 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
-<span class="material-symbols-outlined text-[24px]">timer</span>
-</div>
-</div>
-<!-- Stat 4 -->
-<div class="bg-surface-container-lowest p-5 rounded-2xl shadow-sm flex items-center justify-between relative overflow-hidden">
-<div class="flex flex-col">
-<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">Mock Completion</span>
-<span class="font-headline-md text-headline-md text-on-surface font-bold mt-1">94.2%</span>
-<span class="font-caption text-caption text-secondary flex items-center gap-1 mt-1">
-<span>356 interviews done</span>
-</span>
-</div>
-<div class="w-12 h-12 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
-<span class="material-symbols-outlined text-[24px]">fact_check</span>
-</div>
-</div>
-</div>
-<!-- Pipeline Stages Filter Tabs -->
-<div class="flex items-center overflow-x-auto pb-1 mb-space-md scrollbar-none">
-<div class="flex items-center gap-1.5 p-1 bg-surface-container-low rounded-2xl shadow-inner">
-<button class="pipeline-tab flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container-lowest text-primary font-label-md text-label-md shadow-sm transition-all" type="button">
-<span>All Candidates</span>
-<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-secondary-container text-label-sm font-semibold">1,248</span>
-</button>
-<button class="pipeline-tab flex items-center gap-2 px-4 py-2 rounded-xl text-secondary font-label-md text-label-md hover:text-on-surface hover:bg-surface-container-low transition-all" type="button">
-<span>Screening</span>
-<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-secondary-container text-label-sm">412</span>
-</button>
-<button class="pipeline-tab flex items-center gap-2 px-4 py-2 rounded-xl text-secondary font-label-md text-label-md hover:text-on-surface hover:bg-surface-container-low transition-all" type="button">
-<span>Interviewing</span>
-<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-secondary-container text-label-sm">356</span>
-</button>
-<button class="pipeline-tab flex items-center gap-2 px-4 py-2 rounded-xl text-secondary font-label-md text-label-md hover:text-on-surface hover:bg-surface-container-low transition-all" type="button">
-<span>Assessment Review</span>
-<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm font-semibold">28</span>
-</button>
-<button class="pipeline-tab flex items-center gap-2 px-4 py-2 rounded-xl text-secondary font-label-md text-label-md hover:text-on-surface hover:bg-surface-container-low transition-all" type="button">
-<span>Offer Extended</span>
-<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-secondary-container text-label-sm">42</span>
-</button>
-</div>
-</div>
-<!-- Rich Filter Bar Container -->
-<div class="bg-surface-container-lowest p-space-md rounded-2xl shadow-sm mb-space-lg flex flex-col lg:flex-row gap-space-md items-stretch lg:items-center justify-between">
-<!-- Search Query Input -->
-<div class="relative flex-1 min-w-[280px]">
-<span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px] pointer-events-none">search</span>
-<input class="w-full h-11 pl-11 pr-4 bg-surface-container-low text-on-surface placeholder:text-secondary rounded-xl font-body-md text-body-md outline-none focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container transition-all" placeholder="Search candidate name, skills (e.g., PyTorch, Rust), university..." type="text"/>
-</div>
-<!-- Dropdown Filters Group -->
-<div class="flex items-center gap-space-sm flex-wrap">
-<!-- Match Score Filter -->
-<div class="relative">
-<select class="appearance-none h-11 pl-3.5 pr-9 bg-surface-container-low text-on-surface font-label-md text-label-md rounded-xl outline-none focus:ring-2 focus:ring-primary-container transition-all cursor-pointer">
-<option value="all">Match Score: All</option>
-<option value="90">90%+ AI Readiness</option>
-<option value="80">80%+ AI Readiness</option>
-<option value="70">70%+ AI Readiness</option>
-</select>
-<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary text-[18px] pointer-events-none">expand_more</span>
-</div>
-<!-- Target Role Filter -->
-<div class="relative">
-<select class="appearance-none h-11 pl-3.5 pr-9 bg-surface-container-low text-on-surface font-label-md text-label-md rounded-xl outline-none focus:ring-2 focus:ring-primary-container transition-all cursor-pointer">
-<option value="all">Role: All Specializations</option>
-<option value="ml-eng">Senior ML Engineer</option>
-<option value="distributed">Distributed Systems Architect</option>
-<option value="frontend">Staff Frontend Engineer</option>
-<option value="data-eng">Lead Data Platform Eng</option>
-</select>
-<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary text-[18px] pointer-events-none">expand_more</span>
-</div>
-<!-- Experience Filter -->
-<div class="relative">
-<select class="appearance-none h-11 pl-3.5 pr-9 bg-surface-container-low text-on-surface font-label-md text-label-md rounded-xl outline-none focus:ring-2 focus:ring-primary-container transition-all cursor-pointer">
-<option value="all">Experience: Any</option>
-<option value="early">Early Career (0 - 2 yrs)</option>
-<option value="mid">Mid Level (3 - 5 yrs)</option>
-<option value="senior">Senior+ (6+ yrs)</option>
-</select>
-<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary text-[18px] pointer-events-none">expand_more</span>
-</div>
-<!-- Sort By Filter -->
-<div class="relative">
-<select class="appearance-none h-11 pl-3.5 pr-9 bg-surface-container-low text-on-surface font-label-md text-label-md rounded-xl outline-none focus:ring-2 focus:ring-primary-container transition-all cursor-pointer">
-<option value="activity">Sort: Recent Activity</option>
-<option value="readiness-desc">Score: High to Low</option>
-<option value="readiness-asc">Score: Low to High</option>
-<option value="rubric">Rubric Completion</option>
-</select>
-<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary text-[18px] pointer-events-none">sort</span>
-</div>
-</div>
-</div>
-<!-- Candidates Table / Roster Card -->
-<div class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden flex flex-col">
-<div class="overflow-x-auto">
-<table class="w-full text-left border-collapse">
-<thead>
-<tr class="bg-surface-container-low text-secondary font-label-sm text-label-sm uppercase tracking-wider">
-<th class="py-4 pl-6 pr-3 w-12 text-center">
-<input class="w-4 h-4 rounded text-primary focus:ring-primary-container cursor-pointer accent-primary" id="select-all-candidates" type="checkbox"/>
-</th>
-<th class="py-4 px-4 font-semibold">Candidate Profile</th>
-<th class="py-4 px-4 font-semibold">Target Specialization</th>
-<th class="py-4 px-4 font-semibold">AI Readiness Score</th>
-<th class="py-4 px-4 font-semibold">ATS Match</th>
-<th class="py-4 px-4 font-semibold">Interview Rubric</th>
-<th class="py-4 px-4 font-semibold">Current Stage</th>
-<th class="py-4 pr-6 pl-4 text-right font-semibold">Actions</th>
-</tr>
-</thead>
-<tbody class="divide-y divide-surface-container">
-<!-- Row 1: Elena Vance -->
-<tr class="hover:bg-surface-container-low/50 transition-colors group">
-<td class="py-4 pl-6 pr-3 text-center">
-<input class="candidate-checkbox w-4 h-4 rounded text-primary focus:ring-primary-container cursor-pointer accent-primary" type="checkbox"/>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-3">
-<div class="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-surface-container">
-<img class="w-full h-full object-cover" data-alt="Professional cinematic studio portrait headshot of a smiling female AI engineer with glasses, soft pastel studio background, high resolution, warm gentle lighting, clean aesthetic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAE1JI41Ad5-3CFqmJINDAjRZ_Gs4LlvbafL--4rfz4qKrSHEUoJEsTzrKJLWZF-2vSvjsTgNehYmc-AXgmD5U9FZAMPe2-RgxZxeA1wCR2nafyYT-ijm41JPym3_GfHt-gLpjXW6QK4DkoF6mpE38ywdLBgaUG7zyLhXyl6YP76_I3oHzni_rzhxVtk8Gx_FHl0TFx6myrHP5HCysHFs5F3FaD2n23xB4qhBKadio"/>
-</div>
-<div class="flex flex-col min-w-0">
-<div class="flex items-center gap-1.5">
-<span class="font-body-medium text-body-medium text-on-surface font-semibold truncate">Elena Vance</span>
-<span class="w-2 h-2 rounded-full bg-primary" title="Active in last 2 hours"></span>
-</div>
-<span class="font-caption text-caption text-secondary truncate">Stanford Univ • 6 yrs exp</span>
-</div>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex flex-col">
-<span class="font-body-medium text-body-medium text-on-surface font-medium">Principal ML Architect</span>
-<span class="font-caption text-caption text-secondary">PyTorch, CUDA, LLM Quantization</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-2.5">
-<div class="flex flex-col">
-<span class="font-label-md text-label-md text-on-surface font-bold">96<span class="text-secondary font-normal">/100</span></span>
-<div class="w-20 h-1.5 rounded-full bg-surface-container overflow-hidden mt-1">
-<div class="h-full bg-primary rounded-full" style="width: 96%"></div>
-</div>
-</div>
-<span class="px-2 py-0.5 rounded-md bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-semibold">Tier 1</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-1 text-on-surface font-body-medium text-body-medium">
-<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
-<span class="font-semibold">94%</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-medium">
-<span class="w-1.5 h-1.5 rounded-full bg-primary"></span> 4 of 4 Completed
-              </span>
-</td>
-<td class="py-4 px-4">
-<span class="px-2.5 py-1 rounded-lg bg-surface-container-high text-on-surface font-label-sm text-label-sm font-medium">
-                Assessment Review
-              </span>
-</td>
-<td class="py-4 pr-6 pl-4 text-right">
-<div class="flex items-center justify-end gap-1">
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="View Scorecard" type="button">
-<span class="material-symbols-outlined text-[18px]">analytics</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Schedule Mock Review" type="button">
-<span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Send Message" type="button">
-<span class="material-symbols-outlined text-[18px]">chat</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="Move Pipeline Stage" type="button">
-<span class="material-symbols-outlined text-[18px]">drive_file_move</span>
-</button>
-</div>
-</td>
-</tr>
-<!-- Row 2: Marcus Sterling -->
-<tr class="hover:bg-surface-container-low/50 transition-colors group">
-<td class="py-4 pl-6 pr-3 text-center">
-<input class="candidate-checkbox w-4 h-4 rounded text-primary focus:ring-primary-container cursor-pointer accent-primary" type="checkbox"/>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-3">
-<div class="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-surface-container">
-<img class="w-full h-full object-cover" data-alt="Editorial portrait headshot of an executive male senior systems engineer, neat short hair, wearing charcoal knitwear, bright airy soft daylight studio backdrop" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAnJ1gK7pplkWZRnpO5IGWnWqJGThjAQiU8fub3LPaNqTY-ilLaDb8oqJrHQJL4f8CdSyRQzwvMS270HY4XSMNtSx-MkixDuOxPbZ2z4WmK4eJTdMlXyyCiN1twofu-vJJr8TbjEAMtijbs5bIk8bkgTBf_7wxXGZfIjHisJZtYBx2F8CwKQqpMebONpbGO_d_a4lHGkYAaqmJPM_83Fvhj9bnsXTxqEJy1614CDsk"/>
-</div>
-<div class="flex flex-col min-w-0">
-<span class="font-body-medium text-body-medium text-on-surface font-semibold truncate">Marcus Sterling</span>
-<span class="font-caption text-caption text-secondary truncate">Carnegie Mellon • 8 yrs exp</span>
-</div>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex flex-col">
-<span class="font-body-medium text-body-medium text-on-surface font-medium">Distributed Infra Lead</span>
-<span class="font-caption text-caption text-secondary">Rust, Kubernetes, Raft Protocol</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-2.5">
-<div class="flex flex-col">
-<span class="font-label-md text-label-md text-on-surface font-bold">92<span class="text-secondary font-normal">/100</span></span>
-<div class="w-20 h-1.5 rounded-full bg-surface-container overflow-hidden mt-1">
-<div class="h-full bg-primary rounded-full" style="width: 92%"></div>
-</div>
-</div>
-<span class="px-2 py-0.5 rounded-md bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-semibold">Tier 1</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-1 text-on-surface font-body-medium text-body-medium">
-<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
-<span class="font-semibold">91%</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-medium">
-<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> 3 of 4 Completed
-              </span>
-</td>
-<td class="py-4 px-4">
-<span class="px-2.5 py-1 rounded-lg bg-surface-container-high text-on-surface font-label-sm text-label-sm font-medium">
-                Interviewing
-              </span>
-</td>
-<td class="py-4 pr-6 pl-4 text-right">
-<div class="flex items-center justify-end gap-1">
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="View Scorecard" type="button">
-<span class="material-symbols-outlined text-[18px]">analytics</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Schedule Mock Review" type="button">
-<span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Send Message" type="button">
-<span class="material-symbols-outlined text-[18px]">chat</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="Move Pipeline Stage" type="button">
-<span class="material-symbols-outlined text-[18px]">drive_file_move</span>
-</button>
-</div>
-</td>
-</tr>
-<!-- Row 3: Priya Sharma -->
-<tr class="hover:bg-surface-container-low/50 transition-colors group">
-<td class="py-4 pl-6 pr-3 text-center">
-<input class="candidate-checkbox w-4 h-4 rounded text-primary focus:ring-primary-container cursor-pointer accent-primary" type="checkbox"/>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-3">
-<div class="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-surface-container">
-<img class="w-full h-full object-cover" data-alt="Modern candid business portrait of an Indian woman frontend technology leader, natural confident smile, soft pastel mint and white corporate workspace ambient lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC6CCqSwazycVgX2yHrloDxHLq2EPO-hNKAvfhKbWR7oc3Q02UUqqz7swnr0Fzjc_SwFHc78fWtHSX52NMBvnK8Euv1QWaXlzxY8NUaMcth5yWgiiJ7u0tdljPRmTjyhejAnrgCPkjc3rdn65kHLZ1aSn3UW88j00mJRshocZxIq82f7RJD3ycU_fJhDEzMmL8KBlIz4sN05HlcCWTuod2GNv8c6kiS1KK8OnW3_ks"/>
-</div>
-<div class="flex flex-col min-w-0">
-<div class="flex items-center gap-1.5">
-<span class="font-body-medium text-body-medium text-on-surface font-semibold truncate">Priya Sharma</span>
-<span class="w-2 h-2 rounded-full bg-primary" title="Active now"></span>
-</div>
-<span class="font-caption text-caption text-secondary truncate">Georgia Tech • 5 yrs exp</span>
-</div>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex flex-col">
-<span class="font-body-medium text-body-medium text-on-surface font-medium">Staff Frontend Engineer</span>
-<span class="font-caption text-caption text-secondary">React, WebGL, Design Systems</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-2.5">
-<div class="flex flex-col">
-<span class="font-label-md text-label-md text-on-surface font-bold">89<span class="text-secondary font-normal">/100</span></span>
-<div class="w-20 h-1.5 rounded-full bg-surface-container overflow-hidden mt-1">
-<div class="h-full bg-primary rounded-full" style="width: 89%"></div>
-</div>
-</div>
-<span class="px-2 py-0.5 rounded-md bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">Tier 2</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-1 text-on-surface font-body-medium text-body-medium">
-<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
-<span class="font-semibold">88%</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-medium">
-<span class="w-1.5 h-1.5 rounded-full bg-primary"></span> 4 of 4 Completed
-              </span>
-</td>
-<td class="py-4 px-4">
-<span class="px-2.5 py-1 rounded-lg bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm font-semibold">
-                Offer Extended
-              </span>
-</td>
-<td class="py-4 pr-6 pl-4 text-right">
-<div class="flex items-center justify-end gap-1">
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="View Scorecard" type="button">
-<span class="material-symbols-outlined text-[18px]">analytics</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Schedule Mock Review" type="button">
-<span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Send Message" type="button">
-<span class="material-symbols-outlined text-[18px]">chat</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="Move Pipeline Stage" type="button">
-<span class="material-symbols-outlined text-[18px]">drive_file_move</span>
-</button>
-</div>
-</td>
-</tr>
-<!-- Row 4: Lucas Meyer -->
-<tr class="hover:bg-surface-container-low/50 transition-colors group">
-<td class="py-4 pl-6 pr-3 text-center">
-<input class="candidate-checkbox w-4 h-4 rounded text-primary focus:ring-primary-container cursor-pointer accent-primary" type="checkbox"/>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-3">
-<div class="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-surface-container">
-<img class="w-full h-full object-cover" data-alt="Close up corporate portrait photograph of a European male software engineer, friendly relaxed expression, clean soft pastel interior office setting, gentle daylight" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDAe5VLWYKtQKg1ahSkyuFfU5o-fSLLIdkSEmmBLzwybtlY_4YJfKYqYh8tr9X9y-9SLP5GK_yGfjDrgjUeXQNbzC6W3c8khdfP7xy2oIeQiX3x577XtxSja2S3pfiJ3t8k6laSr6VkFSAiLmec2rIG4YsNU2pRNbSL6Rtha-7xVCHgSYo3prqzGljKuC6Qk1nrzZTbosZE3KdcMhLa4zOH6rntoboFqJun2Hvd4mQ"/>
-</div>
-<div class="flex flex-col min-w-0">
-<span class="font-body-medium text-body-medium text-on-surface font-semibold truncate">Lucas Meyer</span>
-<span class="font-caption text-caption text-secondary truncate">ETH Zürich • 4 yrs exp</span>
-</div>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex flex-col">
-<span class="font-body-medium text-body-medium text-on-surface font-medium">Data Platform Engineer</span>
-<span class="font-caption text-caption text-secondary">Apache Spark, Flink, Kafka</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-2.5">
-<div class="flex flex-col">
-<span class="font-label-md text-label-md text-on-surface font-bold">84<span class="text-secondary font-normal">/100</span></span>
-<div class="w-20 h-1.5 rounded-full bg-surface-container overflow-hidden mt-1">
-<div class="h-full bg-primary rounded-full" style="width: 84%"></div>
-</div>
-</div>
-<span class="px-2 py-0.5 rounded-md bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">Tier 2</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-1 text-on-surface font-body-medium text-body-medium">
-<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
-<span class="font-semibold">82%</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-sm text-label-sm font-medium">
-<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> 2 of 4 Completed
-              </span>
-</td>
-<td class="py-4 px-4">
-<span class="px-2.5 py-1 rounded-lg bg-surface-container-high text-on-surface font-label-sm text-label-sm font-medium">
-                Screening
-              </span>
-</td>
-<td class="py-4 pr-6 pl-4 text-right">
-<div class="flex items-center justify-end gap-1">
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="View Scorecard" type="button">
-<span class="material-symbols-outlined text-[18px]">analytics</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Schedule Mock Review" type="button">
-<span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Send Message" type="button">
-<span class="material-symbols-outlined text-[18px]">chat</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="Move Pipeline Stage" type="button">
-<span class="material-symbols-outlined text-[18px]">drive_file_move</span>
-</button>
-</div>
-</td>
-</tr>
-<!-- Row 5: Sophia Chen -->
-<tr class="hover:bg-surface-container-low/50 transition-colors group">
-<td class="py-4 pl-6 pr-3 text-center">
-<input class="candidate-checkbox w-4 h-4 rounded text-primary focus:ring-primary-container cursor-pointer accent-primary" type="checkbox"/>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-3">
-<div class="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-surface-container">
-<img class="w-full h-full object-cover" data-alt="Professional studio portrait headshot of an Asian woman AI researcher, soft neutral clothing, warm ambient daylight, minimalist studio backdrop, high aesthetic quality" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCGRxt9JwioP4SrQbezqdhxkYk0Mg1SvXSgfDhduT8khjdNmrJEHReeu1o_-eyVp5LhKz3yO6MGlCf1qrDqnRyWTqVbmrefTbMJ6LHWTqCMlltklSY38-qumKdNJo3Y1wlmJfGxGltqD6XsxPw5My4wQPgLX4EX2wvCzXh9OwdcgpRvi0BlfF3xhy3mVtmaZmwNU8zlpe_UC6CY9ScbK5MWGDv-5fx6NqbZyjcYV_A"/>
-</div>
-<div class="flex flex-col min-w-0">
-<div class="flex items-center gap-1.5">
-<span class="font-body-medium text-body-medium text-on-surface font-semibold truncate">Sophia Chen</span>
-<span class="w-2 h-2 rounded-full bg-primary" title="Active in last hour"></span>
-</div>
-<span class="font-caption text-caption text-secondary truncate">MIT • 3 yrs exp</span>
-</div>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex flex-col">
-<span class="font-body-medium text-body-medium text-on-surface font-medium">NLP Research Specialist</span>
-<span class="font-caption text-caption text-secondary">Transformers, RLHF, Embeddings</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-2.5">
-<div class="flex flex-col">
-<span class="font-label-md text-label-md text-on-surface font-bold">95<span class="text-secondary font-normal">/100</span></span>
-<div class="w-20 h-1.5 rounded-full bg-surface-container overflow-hidden mt-1">
-<div class="h-full bg-primary rounded-full" style="width: 95%"></div>
-</div>
-</div>
-<span class="px-2 py-0.5 rounded-md bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-semibold">Tier 1</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<div class="flex items-center gap-1 text-on-surface font-body-medium text-body-medium">
-<span class="material-symbols-outlined text-primary text-[18px]">verified</span>
-<span class="font-semibold">96%</span>
-</div>
-</td>
-<td class="py-4 px-4">
-<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-medium">
-<span class="w-1.5 h-1.5 rounded-full bg-primary"></span> 4 of 4 Completed
-              </span>
-</td>
-<td class="py-4 px-4">
-<span class="px-2.5 py-1 rounded-lg bg-surface-container-high text-on-surface font-label-sm text-label-sm font-medium">
-                Assessment Review
-              </span>
-</td>
-<td class="py-4 pr-6 pl-4 text-right">
-<div class="flex items-center justify-end gap-1">
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="View Scorecard" type="button">
-<span class="material-symbols-outlined text-[18px]">analytics</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Schedule Mock Review" type="button">
-<span class="material-symbols-outlined text-[18px]">calendar_add_on</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-container transition-colors" title="Send Message" type="button">
-<span class="material-symbols-outlined text-[18px]">chat</span>
-</button>
-<button class="p-2 rounded-xl text-secondary hover:text-on-surface hover:bg-surface-container transition-colors" title="Move Pipeline Stage" type="button">
-<span class="material-symbols-outlined text-[18px]">drive_file_move</span>
-</button>
-</div>
-</td>
-</tr>
-</tbody>
-</table>
-</div>
-<!-- Table Pagination & Record Counters -->
-<div class="flex flex-col sm:flex-row items-center justify-between gap-space-md p-space-md bg-surface-container-low/40">
-<span class="font-body-md text-body-md text-secondary">
-        Showing <span class="font-semibold text-on-surface">1 - 5</span> of <span class="font-semibold text-on-surface">1,248</span> active candidates
-      </span>
-<div class="flex items-center gap-space-xs">
-<button class="p-2 rounded-xl bg-surface-container-lowest text-secondary opacity-50 cursor-not-allowed shadow-sm" disabled="" type="button">
-<span class="material-symbols-outlined text-[18px]">chevron_left</span>
-</button>
-<button class="w-9 h-9 rounded-xl bg-primary text-on-primary font-label-md text-label-md flex items-center justify-center shadow-sm" type="button">
-          1
-        </button>
-<button class="w-9 h-9 rounded-xl bg-surface-container-lowest text-secondary hover:text-on-surface hover:bg-surface-container font-label-md text-label-md flex items-center justify-center transition-colors shadow-sm" type="button">
-          2
-        </button>
-<button class="w-9 h-9 rounded-xl bg-surface-container-lowest text-secondary hover:text-on-surface hover:bg-surface-container font-label-md text-label-md flex items-center justify-center transition-colors shadow-sm" type="button">
-          3
-        </button>
-<span class="px-1 text-secondary">...</span>
-<button class="w-9 h-9 rounded-xl bg-surface-container-lowest text-secondary hover:text-on-surface hover:bg-surface-container font-label-md text-label-md flex items-center justify-center transition-colors shadow-sm" type="button">
-          250
-        </button>
-<button class="p-2 rounded-xl bg-surface-container-lowest text-secondary hover:text-on-surface hover:bg-surface-container transition-colors shadow-sm" type="button">
-<span class="material-symbols-outlined text-[18px]">chevron_right</span>
-</button>
-</div>
-</div>
-</div>
-<!-- Floating Batch Actions Drawer (Appears when candidate rows are checked) -->
-<div class="fixed bottom-6 left-1/2 -translate-x-1/2 ml-36 z-50 transition-all duration-300 transform translate-y-24 opacity-0 pointer-events-none" id="batch-action-bar">
-<div class="bg-inverse-surface text-inverse-on-surface px-6 py-3.5 rounded-2xl shadow-xl flex items-center gap-space-lg backdrop-blur-md">
-<div class="flex items-center gap-2 pr-2 border-r border-outline/30">
-<span class="w-2.5 h-2.5 rounded-full bg-primary animate-pulse"></span>
-<span class="font-label-md text-label-md font-semibold text-inverse-on-surface whitespace-nowrap" id="selected-count-label">
-          0 candidates selected
-        </span>
-</div>
-<div class="flex items-center gap-space-sm">
-<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-lowest/15 hover:bg-surface-container-lowest/25 text-inverse-on-surface font-label-sm text-label-sm transition-colors" type="button">
-<span class="material-symbols-outlined text-[16px]">drive_file_move</span>
-<span>Advance Stage</span>
-</button>
-<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-lowest/15 hover:bg-surface-container-lowest/25 text-inverse-on-surface font-label-sm text-label-sm transition-colors" type="button">
-<span class="material-symbols-outlined text-[16px]">mail</span>
-<span>Email Batch</span>
-</button>
-<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container-lowest/15 hover:bg-surface-container-lowest/25 text-inverse-on-surface font-label-sm text-label-sm transition-colors" type="button">
-<span class="material-symbols-outlined text-[16px]">assignment_turned_in</span>
-<span>Assign Rubric</span>
-</button>
-<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-error/80 hover:bg-error text-on-error font-label-sm text-label-sm transition-colors" type="button">
-<span class="material-symbols-outlined text-[16px]">archive</span>
-<span>Archive</span>
-</button>
-</div>
-<button class="ml-2 p-1 rounded-lg text-outline-variant hover:text-inverse-on-surface transition-colors" onclick="document.querySelectorAll('.candidate-checkbox, #select-all-candidates').forEach(cb =&gt; cb.checked = false); document.getElementById('batch-action-bar').classList.add('translate-y-24', 'opacity-0', 'pointer-events-none');" title="Deselect all" type="button">
-<span class="material-symbols-outlined text-[18px]">close</span>
-</button>
-</div>
-</div>
-</div></main></div></body></html>
+          <div class="overflow-x-auto rounded-xl border border-border">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-border text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <th class="py-3 px-4">Candidate</th>
+                  <th class="py-3 px-4">Target Role / Headline</th>
+                  <th class="py-3 px-4">Skills</th>
+                  <th class="py-3 px-4">ATS Score</th>
+                  <th class="py-3 px-4">Joined</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="rcm-candidates-tbody" class="divide-y divide-border bg-white">
+                <tr><td colspan="6" class="py-8 text-center text-muted">Loading candidates…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Candidate Comparison Tool (Up to 4 Candidates for Same Job) -->
+        <section id="candidate-comparison-section" class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-primary flex items-center justify-center border border-blue-100">
+                <span class="material-symbols-outlined text-[20px]">compare</span>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-text">Candidate Comparison Tool</h2>
+                <p class="text-xs text-muted">Select a job and compare up to 4 candidates side-by-side using actual database records.</p>
+              </div>
+            </div>
+            <button type="button" id="cmp-export-pdf-btn" class="hidden px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 inline-flex items-center gap-1.5 self-start sm:self-auto">
+              <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+              <span>Export Comparison PDF</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-end">
+            <div class="md:col-span-5 space-y-1">
+              <label for="cmp-job-select" class="text-[11px] font-bold uppercase tracking-wider text-muted block">Job Posting</label>
+              <select id="cmp-job-select" class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium">
+                <option value="">Loading job postings…</option>
+              </select>
+            </div>
+            <div class="md:col-span-4 text-[11px] text-muted" id="cmp-selected-count">Select 1–4 candidates below to compare.</div>
+            <div class="md:col-span-3 flex justify-end">
+              <button type="button" id="cmp-run-btn" class="w-full md:w-auto px-4 py-2 rounded-xl bg-primary text-white font-semibold hover:bg-primary-hover transition-colors">
+                Compare Selected
+              </button>
+            </div>
+          </div>
+
+          <div id="cmp-applicants-picker" class="flex flex-wrap gap-2 text-xs"></div>
+          <div id="cmp-msg-banner" class="hidden p-3 rounded-xl border text-xs font-medium"></div>
+
+          <div id="cmp-results-container" class="hidden space-y-4">
+            <div id="cmp-summary-box" class="p-4 rounded-xl bg-blue-50/60 border border-blue-100 text-xs text-slate-700 leading-relaxed"></div>
+            <div class="relative h-64 w-full bg-slate-50/50 rounded-xl border border-border p-3">
+              <canvas id="cmpBarChart"></canvas>
+            </div>
+            <div class="overflow-x-auto rounded-xl border border-border">
+              <table id="cmp-table" class="w-full text-left border-collapse text-xs"></table>
+            </div>
+            <p id="cmp-disclaimer" class="text-[10px] text-muted italic"></p>
+          </div>
+        </section>
+
+        <!-- Interview Feedback Management System -->
+        <section id="interview-feedback-section" class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100">
+                <span class="material-symbols-outlined text-[20px]">rate_review</span>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-text">Interview Feedback Management</h2>
+                <p class="text-xs text-muted">Submit independent evaluations (1–10), view consolidated reports, and export PDFs.</p>
+              </div>
+            </div>
+            <button type="button" id="fb-export-pdf-btn" class="hidden px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 inline-flex items-center gap-1.5 self-start sm:self-auto">
+              <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+              <span>Download Feedback PDF</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs items-end">
+            <div class="md:col-span-6 space-y-1">
+              <label for="fb-candidate-select" class="text-[11px] font-bold uppercase tracking-wider text-muted block">Candidate &amp; Job Posting</label>
+              <select id="fb-candidate-select" class="w-full px-3 py-2 rounded-xl border border-border bg-slate-50 text-text font-medium">
+                <option value="">Loading authorized candidates…</option>
+              </select>
+            </div>
+            <div class="md:col-span-6 flex items-center justify-end gap-2">
+              <span id="fb-meta-pill" class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-[11px]">Select a candidate</span>
+            </div>
+          </div>
+
+          <div id="fb-msg-banner" class="hidden p-3 rounded-xl border text-xs font-medium"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Left: Submit Independent Feedback Form -->
+            <form id="fb-form" class="lg:col-span-6 space-y-4 p-4 rounded-xl bg-slate-50/70 border border-border text-xs">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-text">Submit Interview Feedback</h3>
+                <span id="fb-live-avg" class="px-2.5 py-1 rounded-full bg-blue-50 text-primary border border-blue-200 font-bold text-[11px]">Overall: 7.0 / 10</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label for="fb-round" class="text-[11px] font-semibold text-muted block">Interview Round</label>
+                  <input id="fb-round" type="text" value="Technical Round" required class="w-full px-3 py-2 rounded-xl border border-border bg-white text-text" placeholder="e.g. Technical Round 1" />
+                </div>
+                <div class="space-y-1">
+                  <label for="fb-recommendation" class="text-[11px] font-semibold text-muted block">Recommendation</label>
+                  <select id="fb-recommendation" class="w-full px-3 py-2 rounded-xl border border-border bg-white text-text font-medium">
+                    <option value="Strong Hire">Strong Hire</option>
+                    <option value="Hire">Hire</option>
+                    <option value="Neutral" selected>Neutral</option>
+                    <option value="No Hire">No Hire</option>
+                    <option value="Strong No Hire">Strong No Hire</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="space-y-2.5 pt-1">
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted">
+                  <span>Evaluation Categories</span>
+                  <span>Score (1–10)</span>
+                </div>
+                <div class="space-y-2" id="fb-score-sliders">
+                  <div class="flex items-center gap-3">
+                    <label for="fb-score-technical" class="w-40 text-xs font-medium text-text">Technical Knowledge</label>
+                    <input id="fb-score-technical" data-fb-score type="range" min="1" max="10" value="7" class="flex-1 accent-indigo-600" />
+                    <span id="fb-val-technical" class="w-8 text-right font-bold text-indigo-700">7</span>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <label for="fb-score-communication" class="w-40 text-xs font-medium text-text">Communication</label>
+                    <input id="fb-score-communication" data-fb-score type="range" min="1" max="10" value="7" class="flex-1 accent-indigo-600" />
+                    <span id="fb-val-communication" class="w-8 text-right font-bold text-indigo-700">7</span>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <label for="fb-score-problem" class="w-40 text-xs font-medium text-text">Problem Solving</label>
+                    <input id="fb-score-problem" data-fb-score type="range" min="1" max="10" value="7" class="flex-1 accent-indigo-600" />
+                    <span id="fb-val-problem" class="w-8 text-right font-bold text-indigo-700">7</span>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <label for="fb-score-domain" class="w-40 text-xs font-medium text-text">Domain Knowledge</label>
+                    <input id="fb-score-domain" data-fb-score type="range" min="1" max="10" value="7" class="flex-1 accent-indigo-600" />
+                    <span id="fb-val-domain" class="w-8 text-right font-bold text-indigo-700">7</span>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <label for="fb-score-project" class="w-40 text-xs font-medium text-text">Project Understanding</label>
+                    <input id="fb-score-project" data-fb-score type="range" min="1" max="10" value="7" class="flex-1 accent-indigo-600" />
+                    <span id="fb-val-project" class="w-8 text-right font-bold text-indigo-700">7</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <label for="fb-observations" class="text-[11px] font-semibold text-muted block">Detailed Observations</label>
+                <textarea id="fb-observations" rows="3" class="w-full px-3 py-2 rounded-xl border border-border bg-white text-text" placeholder="Summarize technical depth, clarity, approach, and notable answers…"></textarea>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label for="fb-strengths" class="text-[11px] font-semibold text-emerald-700 block">Strengths (comma or newline)</label>
+                  <textarea id="fb-strengths" rows="2" class="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-text" placeholder="Clean API design, strong SQL"></textarea>
+                </div>
+                <div class="space-y-1">
+                  <label for="fb-improvements" class="text-[11px] font-semibold text-amber-700 block">Improvement Areas (comma or newline)</label>
+                  <textarea id="fb-improvements" rows="2" class="w-full px-3 py-2 rounded-xl border border-amber-200 bg-white text-text" placeholder="System scaling, edge cases"></textarea>
+                </div>
+              </div>
+
+              <button type="submit" id="fb-submit-btn" class="w-full px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition-colors">
+                Submit Independent Feedback
+              </button>
+            </form>
+
+            <!-- Right: Consolidated Report Summary -->
+            <div id="fb-consolidated-card" class="lg:col-span-6 space-y-4 p-4 rounded-xl bg-white border border-border text-xs">
+              <div class="flex items-center justify-between border-b border-border pb-2.5">
+                <h3 class="text-sm font-bold text-text">Consolidated Feedback Report</h3>
+                <span id="fb-rating-band" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">No Feedback Yet</span>
+              </div>
+              <div id="fb-consolidated-body" class="text-muted py-6 text-center">
+                Select a candidate to view their consolidated score breakdown and interviewer feedback history.
+              </div>
+            </div>
+          </div>
+
+          <!-- Previous Interview Feedback List -->
+          <div class="space-y-2.5 pt-2 border-t border-border">
+            <h3 class="text-sm font-bold text-text">Previous Interview Feedback</h3>
+            <div id="fb-history-list" class="space-y-3 text-xs text-muted">
+              <p class="py-3">No candidate selected yet.</p>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+</body>
+</html>

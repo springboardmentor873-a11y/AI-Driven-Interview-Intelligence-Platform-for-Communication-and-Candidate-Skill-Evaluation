@@ -88,6 +88,15 @@ def get_current_user(
             detail=f"Access denied: User account is currently {user.account_status}. Please contact support.",
         )
 
+    # Ensure JWT role claim stays strictly synchronized with the database role
+    token_role = payload.get("role")
+    if token_role is not None and str(token_role).lower() != str(user.role).lower():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your account role has changed. Please log in again to refresh your permissions.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
 
 

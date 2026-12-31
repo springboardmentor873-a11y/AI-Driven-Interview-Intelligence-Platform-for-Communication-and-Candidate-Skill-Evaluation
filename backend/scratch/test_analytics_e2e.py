@@ -40,7 +40,11 @@ def run_e2e():
         # 1. HTML route check
         page = client.get("/analytics")
         assert page.status_code == 200
-        for token in ("scoreTrendChart", "categoryBarChart", "skillTrendChart", "fillerBarChart", "filter-start-date"):
+        for token in (
+            "scoreTrendChart", "skillRadarChart", "comparisonBarChart",
+            "ratingDistChart", "commAnalysisChart", "confAnalysisChart",
+            "skillTrendChart", "fillerBarChart", "filter-start-date",
+        ):
             assert token in page.text, f"Missing {token} in /analytics"
         print("PASS: /analytics renders responsive Chart.js dashboard")
 
@@ -99,6 +103,11 @@ def run_e2e():
         assert len(data["skill_trend"]) >= 2
         assert data["filler_stats"]["total_filler_words"] >= 2
         assert len(data["sessions"]) >= 2
+        assert data["comparison"]["has_previous"] is True
+        assert sum(data["rating_distribution"].values()) == data["summary"]["total_completed"]
+        assert "speech_clarity" in data["communication_analysis"]
+        assert "hesitation_control" in data["confidence_analysis"]
+        assert "interview_type" in data["sessions"][0]
         print(
             f"PASS: Real DB analytics verified (completed={data['summary']['total_completed']}, "
             f"avg_score={data['summary']['average_score']}, fillers={data['filler_stats']['total_filler_words']})"

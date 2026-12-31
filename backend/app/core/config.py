@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     ALLOWED_AUDIO_EXTENSIONS: Union[str, List[str]] = ".webm,.wav,.mp3,.m4a,.ogg,.flac,.mp4,.mpeg,.mpga"
     STT_TIMEOUT_SECONDS: int = 60
 
+    # Email / SMTP Notification Settings (Server-side only — never expose to frontend)
+    EMAIL_ENABLED: bool = False
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_EMAIL: str = "noreply@smarthire.ai"
+    SMTP_USE_TLS: bool = True
+
     model_config = SettingsConfigDict(
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -69,6 +78,8 @@ class Settings(BaseSettings):
         """
         if self.DATABASE_URL and self.DATABASE_URL.strip():
             url = self.DATABASE_URL.strip()
+            if url.startswith("postgres://"):
+                return url.replace("postgres://", "postgresql+psycopg2://", 1)
             if url.startswith("postgresql://"):
                 return url.replace("postgresql://", "postgresql+psycopg2://", 1)
             return url

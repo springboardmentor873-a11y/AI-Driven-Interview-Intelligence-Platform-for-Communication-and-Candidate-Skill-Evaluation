@@ -309,3 +309,42 @@ class InterviewEvaluation(Base):
 
     def __repr__(self):
         return f"<InterviewEvaluation session_id={self.session_id} score={self.overall_score} tier={self.performance_tier}>"
+
+
+class QuestionAnswerEvaluation(Base):
+    """
+    Question-Wise AI Answer Evaluation:
+    Stores detailed per-question evaluation grounded in the candidate's actual interview transcript.
+    Compatible with PostgreSQL and SQLite.
+    """
+    __tablename__ = "question_answer_evaluations"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    session_id = Column(String(36), ForeignKey("interview_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_index = Column(Integer, default=0, nullable=False)
+    question_key = Column(String(100), nullable=True, index=True)
+
+    question_text = Column(Text, nullable=False)
+    category = Column(String(50), default="Technical", nullable=False)
+    difficulty = Column(String(30), default="Intermediate", nullable=False)
+    related_skill = Column(String(120), nullable=True)
+
+    candidate_answer = Column(Text, default="", nullable=False)
+    evaluation_status = Column(String(30), default="Unanswered", nullable=False)  # Correct, Partially Correct, Incorrect, Unanswered
+    score_out_of_10 = Column(Float, default=0.0, nullable=False)
+
+    criteria_scores = Column(Text, default="{}", nullable=False)  # JSON dict of 6 criteria scores (0-10)
+    what_went_well = Column(Text, default="[]", nullable=False)  # JSON list
+    what_was_missing = Column(Text, default="[]", nullable=False)  # JSON list
+    technical_mistakes = Column(Text, default="[]", nullable=False)  # JSON list
+    required_concepts = Column(Text, default="[]", nullable=False)  # JSON list
+    improved_sample_answer = Column(Text, default="", nullable=False)
+    improvement_suggestions = Column(Text, default="[]", nullable=False)  # JSON list
+    evaluation_source = Column(String(80), default="deterministic_rubric", nullable=False)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    def __repr__(self):
+        return f"<QuestionAnswerEvaluation session={self.session_id} q={self.question_index} status={self.evaluation_status} score={self.score_out_of_10}/10>"

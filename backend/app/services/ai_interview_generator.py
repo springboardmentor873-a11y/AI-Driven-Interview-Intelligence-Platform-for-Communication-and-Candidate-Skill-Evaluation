@@ -71,6 +71,139 @@ TECH_DOMAIN_KNOWLEDGE: Dict[str, Dict[str, Any]] = {
         "medium": "How does Kubernetes Horizontal Pod Autoscaler (HPA) determine when to scale workloads, and how do you prevent flapping during sudden traffic spikes?",
         "senior": "How would you design a multi-tenant Kubernetes cluster with strict NetworkPolicies, resource quotas, and GitOps automated deployments using ArgoCD or Flux?",
         "rubric": ["Differentiates liveness vs readiness failure handling", "Understands metrics-server, target utilization, and cooldown periods", "Addresses RBAC, PodSecurityStandards, and NetworkPolicy egress/ingress"]
+    },
+    "java": {
+        "concepts": ["OOP & Collections", "JVM Memory & GC", "Multithreading & Streams"],
+        "easy": "What are the four pillars of Object-Oriented Programming in Java, and how do interfaces differ from abstract classes?",
+        "medium": "How does Java's HashMap work internally, and how are hash collisions handled in Java 8 and later?",
+        "senior": "How would you tune JVM garbage collection (G1GC vs ZGC) and diagnose memory leaks in a high-throughput Java backend service?",
+        "rubric": ["Explains OOP/collections internals clearly", "Understands heap/stack and GC pause trade-offs", "Discusses concurrency and profiling tools"]
+    },
+    "c++": {
+        "concepts": ["Pointers & RAII", "STL Containers", "Smart Pointers & Move Semantics"],
+        "easy": "What is the difference between a pointer and a reference in C++, and when should you use each?",
+        "medium": "Explain RAII and the differences between `std::unique_ptr`, `std::shared_ptr`, and `std::weak_ptr` in modern C++.",
+        "senior": "How do move semantics, perfect forwarding, and cache-friendly data layouts improve performance in latency-critical C++ systems?",
+        "rubric": ["Addresses memory ownership and lifetime safety", "Explains STL performance characteristics", "Discusses avoiding leaks and dangling references"]
+    },
+    "c": {
+        "concepts": ["Pointers & Memory Layout", "Stack vs Heap", "Undefined Behavior"],
+        "easy": "What is the difference between stack memory and heap memory in C, and how do `malloc` and `free` work?",
+        "medium": "What causes dangling pointers, buffer overflows, and memory leaks in C, and how do you prevent and debug them?",
+        "senior": "How do you design thread-safe, low-overhead data structures in C while respecting alignment, strict aliasing, and memory barriers?",
+        "rubric": ["Explains manual memory management accurately", "Identifies safety pitfalls and tools like Valgrind/ASan", "Demonstrates systems-level clarity"]
+    },
+    "javascript": {
+        "concepts": ["Closures & Scope", "Event Loop & Promises", "Async/Await & Prototypes"],
+        "easy": "Explain the difference between `let`, `const`, and `var` in JavaScript, and what hoisting means.",
+        "medium": "How does the JavaScript Event Loop prioritize the call stack, microtask queue (Promises), and macrotask queue (`setTimeout`)?",
+        "senior": "How do you diagnose and prevent memory leaks (detached DOM nodes, lingering closures, event listeners) in large JavaScript applications?",
+        "rubric": ["Understands lexical scope and closures", "Explains async execution order accurately", "Addresses runtime debugging and performance"]
+    },
+    "html": {
+        "concepts": ["Semantic HTML", "Accessibility (ARIA)", "Forms & SEO"],
+        "easy": "What is semantic HTML, and why is it important for accessibility and SEO?",
+        "medium": "How do you build an accessible modal dialog or form in HTML using proper labels, ARIA attributes, and keyboard navigation?",
+        "senior": "How do HTML document structure, resource hints (`preload`, `preconnect`), and script loading (`defer` vs `async`) impact Core Web Vitals?",
+        "rubric": ["Explains semantic tags and accessibility standards", "Connects markup decisions to browser rendering performance", "Addresses keyboard focus and screen-reader UX"]
+    },
+    "css": {
+        "concepts": ["Flexbox & Grid", "Specificity & Cascade", "Responsive Design"],
+        "easy": "What is the difference between CSS Flexbox and CSS Grid, and when would you use each?",
+        "medium": "Explain the CSS Box Model, specificity rules, and how you design responsive layouts without fragile media query overrides.",
+        "senior": "How do you prevent layout thrashing, minimize Cumulative Layout Shift (CLS), and organize scalable design tokens across a large web app?",
+        "rubric": ["Demonstrates layout mastery (Flex/Grid)", "Explains cascade/specificity clearly", "Addresses rendering performance and maintainability"]
+    },
+    "django": {
+        "concepts": ["MVT Architecture", "ORM & N+1 Queries", "Middleware & Auth"],
+        "easy": "Explain Django's MVT (Model-View-Template) architecture and how the ORM simplifies database operations.",
+        "medium": "What is the N+1 query problem in Django ORM, and how do `select_related` and `prefetch_related` solve it?",
+        "senior": "How would you scale a Django application to handle heavy traffic using caching, database read replicas, Gunicorn workers, and Celery?",
+        "rubric": ["Explains ORM query optimization", "Details middleware/auth lifecycle", "Addresses horizontal scaling and async offloading"]
+    },
+    "flask": {
+        "concepts": ["Blueprints", "Application Context", "Extensions & REST APIs"],
+        "easy": "What is Flask, and how does it differ from a full-featured framework like Django?",
+        "medium": "How do Flask Blueprints and application/request contexts help structure modular, testable REST APIs?",
+        "senior": "How do you deploy and harden a production Flask API behind WSGI/Nginx with connection pooling, structured logging, and rate limiting?",
+        "rubric": ["Articulates micro-framework trade-offs", "Explains context lifecycle cleanly", "Addresses production deployment and security"]
+    },
+    "node.js": {
+        "concepts": ["Non-blocking I/O", "Event Loop", "Streams & Clustering"],
+        "easy": "Why is Node.js well suited for I/O-intensive applications, and how does single-threaded non-blocking I/O work?",
+        "medium": "How do Node.js Streams and Backpressure help process large files or network payloads without exhausting memory?",
+        "senior": "How do you prevent event loop blocking in Node.js and scale CPU-bound work across multiple cores using Worker Threads or Clustering?",
+        "rubric": ["Explains libuv event loop and async I/O", "Addresses memory safety via streams", "Separates CPU-bound vs I/O-bound scaling strategies"]
+    },
+    "mysql": {
+        "concepts": ["Indexes & InnoDB", "Joins & Normalization", "Transactions & Locks"],
+        "easy": "What is the difference between INNER JOIN, LEFT JOIN, and RIGHT JOIN in SQL/MySQL?",
+        "medium": "How do clustered vs secondary indexes work in MySQL InnoDB, and how does `EXPLAIN` help optimize slow queries?",
+        "senior": "How do you prevent deadlocks and optimize write-heavy MySQL tables using partitioning, replication, and careful transaction scoping?",
+        "rubric": ["Demonstrates SQL join and indexing fundamentals", "Explains transaction isolation and lock behavior", "Discusses schema scaling strategies"]
+    },
+    "mongodb": {
+        "concepts": ["Document Modeling", "Aggregation Pipeline", "Indexing & Sharding"],
+        "easy": "What is the difference between SQL (relational) databases and NoSQL databases like MongoDB?",
+        "medium": "When should you embed subdocuments versus reference them in MongoDB, and how does the aggregation pipeline work?",
+        "senior": "How would you design a shard key and compound indexing strategy in MongoDB to prevent hot partitions at high write scale?",
+        "rubric": ["Explains relational vs document trade-offs", "Shows sound schema modeling decisions", "Addresses indexing, replication, and sharding"]
+    },
+    "sqlite": {
+        "concepts": ["Embedded ACID Storage", "WAL Mode", "Concurrency Limits"],
+        "easy": "What is SQLite, and when is it a good choice compared to PostgreSQL or MySQL?",
+        "medium": "How does SQLite's Write-Ahead Logging (WAL) mode improve concurrent read/write performance?",
+        "senior": "What are the limitations of SQLite in multi-process or distributed web deployments, and how do you plan a smooth migration to PostgreSQL?",
+        "rubric": ["Explains embedded DB use cases", "Understands locking and WAL mode", "Articulates migration criteria cleanly"]
+    },
+    "machine learning": {
+        "concepts": ["Supervised vs Unsupervised", "Bias-Variance Tradeoff", "Model Evaluation"],
+        "easy": "Explain the basic working of a Machine Learning model and the difference between supervised and unsupervised learning.",
+        "medium": "What is overfitting vs underfitting, and how do cross-validation and regularization help manage the bias-variance trade-off?",
+        "senior": "How do you design an end-to-end ML pipeline addressing feature drift, imbalanced evaluation metrics, model versioning, and A/B deployment?",
+        "rubric": ["Explains training/inference workflow clearly", "Applies proper evaluation metrics beyond accuracy", "Addresses generalization and production monitoring"]
+    },
+    "deep learning": {
+        "concepts": ["Neural Networks", "Backpropagation", "Regularization & GPUs"],
+        "easy": "How does a neural network learn from data using forward propagation, loss functions, and backpropagation?",
+        "medium": "What causes vanishing or exploding gradients in deep networks, and how do normalization, activation functions, and residual connections help?",
+        "senior": "How would you optimize training and inference latency for a large deep learning model using mixed precision, quantization, or batching?",
+        "rubric": ["Explains gradient-based optimization accurately", "Identifies practical training instabilities", "Discusses deployment/inference optimization"]
+    },
+    "nlp": {
+        "concepts": ["Tokenization & Embeddings", "Transformers & Attention", "RAG & Evaluation"],
+        "easy": "What are text preprocessing steps in NLP (tokenization, stop-words, lemmatization) and why are word embeddings useful?",
+        "medium": "How does the self-attention mechanism in Transformer models improve upon RNNs/LSTMs for long-range context?",
+        "senior": "How would you build and evaluate a Retrieval-Augmented Generation (RAG) system to minimize hallucinations and ensure grounded citations?",
+        "rubric": ["Explains embeddings/attention fundamentals", "Addresses practical retrieval and evaluation metrics", "Shows awareness of hallucination mitigation"]
+    },
+    "computer vision": {
+        "concepts": ["CNNs & Feature Maps", "Object Detection", "Augmentation & Metrics"],
+        "easy": "How do Convolutional Neural Networks (CNNs) extract spatial features from images compared to standard dense layers?",
+        "medium": "What is the difference between image classification, object detection, and semantic segmentation, and which metrics (IoU, mAP) evaluate them?",
+        "senior": "How do you design a real-time computer vision pipeline handling lighting variance, latency budgets, and edge-device optimization?",
+        "rubric": ["Explains convolutions and spatial hierarchies", "Selects appropriate vision metrics (IoU/mAP)", "Addresses real-world robustness and latency"]
+    },
+    "git": {
+        "concepts": ["Branching & Merging", "Rebase vs Merge", "Conflict Resolution"],
+        "easy": "What is the difference between `git merge` and `git rebase`, and when do you prefer each?",
+        "medium": "How do you safely recover from a mistaken commit or revert a bad merge on a shared team branch?",
+        "senior": "How do you structure Git branching workflows, commit conventions, and automated hooks to keep releases safe in a large engineering team?",
+        "rubric": ["Explains history rewriting vs merge commits", "Knows safe recovery (`revert`, `reflog`)", "Aligns workflow with CI/CD quality gates"]
+    },
+    "github": {
+        "concepts": ["Pull Requests", "Code Reviews", "GitHub Actions CI/CD"],
+        "easy": "How do you organize a clear Pull Request on GitHub to make code reviews fast and effective?",
+        "medium": "How do you configure GitHub Actions to run linting, automated tests, and security checks on every PR?",
+        "senior": "How do you enforce branch protection rules, secret scanning, and zero-downtime deployment pipelines in GitHub?",
+        "rubric": ["Demonstrates collaborative PR hygiene", "Explains automated CI workflows", "Addresses repo security and governance"]
+    },
+    "sql": {
+        "concepts": ["Joins & Aggregations", "Window Functions", "Indexing"],
+        "easy": "What is the difference between `WHERE` and `HAVING` clauses in SQL, and how are primary and foreign keys used?",
+        "medium": "How do SQL window functions (`ROW_NUMBER`, `RANK`, `LAG`, `LEAD`) differ from `GROUP BY` aggregations?",
+        "senior": "How do you optimize complex analytical SQL queries using CTEs, composite indexes, and query execution plans?",
+        "rubric": ["Demonstrates clear relational query mastery", "Differentiates filtering/grouping/windowing", "Optimizes queries using execution plans"]
     }
 }
 
@@ -202,6 +335,9 @@ class AIInterviewGeneratorService:
         candidate_projects: Optional[List[Dict[str, Any]]] = None,
         candidate_experience_years: float = 0.0,
         candidate_achievements: Optional[List[str]] = None,
+        candidate_work_experience: Optional[List[Dict[str, Any]]] = None,
+        candidate_internships: Optional[List[Dict[str, Any]]] = None,
+        candidate_domain: Optional[str] = None,
         resume_filename: Optional[str] = None,
     ) -> Tuple[List[Dict[str, Any]], str]:
         """
@@ -211,6 +347,8 @@ class AIInterviewGeneratorService:
         candidate_skills = candidate_skills or []
         candidate_projects = candidate_projects or []
         candidate_achievements = candidate_achievements or []
+        candidate_work_experience = candidate_work_experience or []
+        candidate_internships = candidate_internships or []
         required_skills = required_skills or []
 
         # 1. Check for configured external AI provider (Gemini / OpenAI)
@@ -226,6 +364,9 @@ class AIInterviewGeneratorService:
                 candidate_skills=candidate_skills,
                 candidate_projects=candidate_projects,
                 candidate_experience_years=candidate_experience_years,
+                candidate_work_experience=candidate_work_experience,
+                candidate_internships=candidate_internships,
+                candidate_domain=candidate_domain,
             )
             if questions:
                 return questions, used_provider
@@ -241,6 +382,9 @@ class AIInterviewGeneratorService:
                 candidate_skills=candidate_skills,
                 candidate_projects=candidate_projects,
                 candidate_experience_years=candidate_experience_years,
+                candidate_work_experience=candidate_work_experience,
+                candidate_internships=candidate_internships,
+                candidate_domain=candidate_domain,
             )
             if questions:
                 return questions, used_provider
@@ -257,6 +401,9 @@ class AIInterviewGeneratorService:
             candidate_projects=candidate_projects,
             candidate_experience_years=candidate_experience_years,
             candidate_achievements=candidate_achievements,
+            candidate_work_experience=candidate_work_experience,
+            candidate_internships=candidate_internships,
+            candidate_domain=candidate_domain,
             resume_filename=resume_filename,
         )
         return questions, "smart_engine"
@@ -274,13 +421,26 @@ class AIInterviewGeneratorService:
         candidate_projects: List[Dict[str, Any]],
         candidate_experience_years: float,
         candidate_achievements: List[str],
-        resume_filename: Optional[str],
+        candidate_work_experience: Optional[List[Dict[str, Any]]] = None,
+        candidate_internships: Optional[List[Dict[str, Any]]] = None,
+        candidate_domain: Optional[str] = None,
+        resume_filename: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Generates deeply personalized questions using the candidate's exact resume attributes,
-        targeted job role, and configured interview type.
+        Generates deeply personalized questions using the candidate's exact resume attributes
+        (skills, projects, internships, work experience, domain), targeted job role, and interview type.
         """
-        all_skills = list(set([s.lower() for s in candidate_skills] + [s.lower() for s in required_skills]))
+        candidate_work_experience = candidate_work_experience or []
+        candidate_internships = candidate_internships or []
+        # Prioritize candidate's actual resume skills ahead of generic required skills
+        ordered_skills: List[str] = []
+        seen_s = set()
+        for s in list(candidate_skills) + list(required_skills):
+            sl = str(s).strip().lower()
+            if sl and sl not in seen_s:
+                seen_s.add(sl)
+                ordered_skills.append(sl)
+
         normalized_difficulty = cls._normalize_difficulty(difficulty)
         interview_type_norm = interview_type.lower().replace("-", "_").replace(" ", "_")
 
@@ -288,79 +448,92 @@ class AIInterviewGeneratorService:
         category_plan = cls._plan_categories(interview_type_norm, number_of_questions)
 
         generated: List[Dict[str, Any]] = []
-        used_skills: set = set()
 
-        # Step 1: Technical & Skill-Based Questions
+        # Step 1: Project-Based & Experience Questions directly grounded in candidate's resume
+        proj_count = category_plan.get("Project-Based", 0)
+        if proj_count > 0:
+            generated.extend(cls._build_project_questions(
+                proj_count=proj_count,
+                candidate_projects=candidate_projects,
+                candidate_work_experience=candidate_work_experience,
+                candidate_internships=candidate_internships,
+                candidate_skills=candidate_skills,
+                job_role=job_role,
+                difficulty=normalized_difficulty,
+                resume_filename=resume_filename,
+            ))
+
+        # Step 2: Technical & Skill-Based Questions
         tech_count = category_plan.get("Technical", 0) + category_plan.get("Skill-Based", 0)
-        tech_questions = cls._build_technical_questions(
-            tech_count=tech_count,
-            all_skills=all_skills,
-            candidate_skills=candidate_skills,
-            candidate_projects=candidate_projects,
-            job_role=job_role,
-            difficulty=normalized_difficulty,
-            experience_years=candidate_experience_years,
-        )
-        generated.extend(tech_questions)
+        if tech_count > 0:
+            tech_questions = cls._build_technical_questions(
+                tech_count=tech_count,
+                all_skills=ordered_skills,
+                candidate_skills=candidate_skills,
+                candidate_projects=candidate_projects,
+                job_role=job_role,
+                difficulty=normalized_difficulty,
+                experience_years=candidate_experience_years,
+                category_label="Skill-Based" if interview_type_norm in ("skill_based", "skill_based_interview") else "Technical",
+            )
+            generated.extend(tech_questions)
 
-        # Step 2: Behavioral (STAR) Questions
+        # Step 3: Behavioral (STAR) Questions
         beh_count = category_plan.get("Behavioral", 0)
-        beh_questions = cls._build_behavioral_questions(
-            beh_count=beh_count,
-            job_role=job_role,
-            candidate_projects=candidate_projects,
-            achievements=candidate_achievements,
-            difficulty=normalized_difficulty,
-        )
-        generated.extend(beh_questions)
+        if beh_count > 0:
+            beh_questions = cls._build_behavioral_questions(
+                beh_count=beh_count,
+                job_role=job_role,
+                candidate_projects=candidate_projects,
+                achievements=candidate_achievements,
+                difficulty=normalized_difficulty,
+            )
+            generated.extend(beh_questions)
 
-        # Step 3: HR & Situational Questions
+        # Step 4: HR & Situational Questions
         hr_count = category_plan.get("HR", 0)
-        hr_questions = cls._build_hr_questions(
-            hr_count=hr_count,
-            job_role=job_role,
-            difficulty=normalized_difficulty,
-        )
-        generated.extend(hr_questions)
+        if hr_count > 0:
+            hr_questions = cls._build_hr_questions(
+                hr_count=hr_count,
+                job_role=job_role,
+                difficulty=normalized_difficulty,
+            )
+            generated.extend(hr_questions)
 
-        # Ensure exact count (trim or supplement with situational engineering questions)
+        # Ensure exact count (trim or supplement with resume-aware questions)
         if len(generated) > number_of_questions:
             generated = generated[:number_of_questions]
         while len(generated) < number_of_questions:
-            idx = len(generated) + 1
+            domain_label = candidate_domain or job_role
             generated.append({
                 "id": f"q-{uuid.uuid4().hex[:8]}",
-                "question_text": f"As a {job_role}, how do you evaluate technology choices when introducing a new tool or framework to an existing codebase?",
+                "question_text": f"As a {domain_label}, how do you evaluate technology choices when introducing a new tool or framework into an existing project?",
                 "category": "Technical",
                 "difficulty": normalized_difficulty,
-                "related_skill": "Software Architecture",
+                "related_skill": domain_label,
                 "expected_answer_points": [
                     "Considers team learning curve and ecosystem maturity.",
                     "Evaluates maintainability, community support, and performance benchmarks.",
                     "Discusses prototyping via proof-of-concept before full rollout."
                 ],
-                "candidate_context_used": "Role alignment check"
+                "candidate_context_used": f"Tailored to candidate domain: {domain_label}"
             })
 
-        # Shuffle slightly while preserving balanced start
-        random.shuffle(generated)
         return generated
 
     @staticmethod
     def _normalize_difficulty(difficulty: str) -> str:
-        d = difficulty.lower()
-        if "easy" in d or "entry" in d or "junior" in d:
-            return "Entry"
-        elif "hard" in d or "senior" in d or "staff" in d:
-            return "Senior"
-        elif "lead" in d or "principal" in d:
-            return "Lead"
-        return "Medium"
+        d = difficulty.lower().strip()
+        if any(tok in d for tok in ("beginner", "easy", "entry", "junior", "fresher")):
+            return "Beginner"
+        elif any(tok in d for tok in ("advanced", "hard", "senior", "staff", "lead", "principal")):
+            return "Advanced"
+        return "Intermediate"
 
     @staticmethod
     def _plan_categories(interview_type: str, total: int) -> Dict[str, int]:
         """
-        Determines the quota of questions per category based on interview type.
+        Determines the quota of questions per category based on all 5 interview tracks + mixed.
         """
         if interview_type in ("technical", "technical_interview"):
             return {"Technical": total}
@@ -370,15 +543,120 @@ class AIInterviewGeneratorService:
             return {"HR": total}
         elif interview_type in ("skill_based", "skill_based_interview"):
             return {"Skill-Based": total}
+        elif interview_type in ("project_based", "project_based_interview", "project"):
+            return {"Project-Based": total}
         else:
-            # Mixed Interview (Default)
-            # Allocate roughly: 50% Technical, 35% Behavioral, 15% HR
+            # Mixed Interview (Default): blend Technical, Project-Based, Behavioral, and HR
+            if total >= 5:
+                proj = 1
+                hr = 1
+                beh = 1
+                tech = total - proj - hr - beh
+                return {"Technical": tech, "Project-Based": proj, "Behavioral": beh, "HR": hr}
             tech = max(1, round(total * 0.5))
-            beh = max(1, round(total * 0.35))
-            hr = max(0, total - tech - beh)
-            if (tech + beh + hr) < total:
-                tech += (total - (tech + beh + hr))
-            return {"Technical": tech, "Behavioral": beh, "HR": hr}
+            beh = max(1, total - tech)
+            return {"Technical": tech, "Behavioral": beh}
+
+    @classmethod
+    def _build_project_questions(
+        cls,
+        proj_count: int,
+        candidate_projects: List[Dict[str, Any]],
+        candidate_work_experience: List[Dict[str, Any]],
+        candidate_internships: List[Dict[str, Any]],
+        candidate_skills: List[str],
+        job_role: str,
+        difficulty: str,
+        resume_filename: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        questions: List[Dict[str, Any]] = []
+        source_note = f"Resume ({resume_filename})" if resume_filename else "Candidate resume"
+
+        # 1. Generate questions from actual candidate projects
+        for proj in candidate_projects:
+            if len(questions) >= proj_count:
+                break
+            title = (proj.get("title") or "your recent project").strip()
+            techs = proj.get("technologies") or []
+            tech_str = ", ".join(techs[:4]) if techs else (", ".join(candidate_skills[:3]) or "the technologies used")
+            if difficulty == "Beginner":
+                q_text = f"Walk me through your project '{title}'. What problem did it solve, and what role did {tech_str} play in your implementation?"
+            elif difficulty == "Advanced":
+                q_text = f"For your project '{title}' built with {tech_str}, what architectural trade-offs did you make, where were the main bottlenecks, and how would you scale it for 10x traffic?"
+            else:
+                q_text = f"In your project '{title}', how did you design the core architecture using {tech_str}, and what was the toughest technical bug you resolved?"
+            questions.append({
+                "id": f"q-{uuid.uuid4().hex[:8]}",
+                "question_text": q_text,
+                "category": "Project-Based",
+                "difficulty": difficulty,
+                "related_skill": techs[0] if techs else "Project Architecture",
+                "expected_answer_points": [
+                    f"Clearly explains the goal and scope of '{title}'.",
+                    f"Justifies technical decisions around {tech_str}.",
+                    "Describes concrete challenges, debugging steps, and outcomes."
+                ],
+                "candidate_context_used": f"Derived from project '{title}' in {source_note}",
+            })
+
+        # 2. Generate questions from actual internships
+        for intern in candidate_internships:
+            if len(questions) >= proj_count:
+                break
+            title = (intern.get("title") or "your internship").strip()
+            q_text = f"During your internship ({title}), what was your most impactful technical contribution, and what did you learn about collaborating on production code?"
+            questions.append({
+                "id": f"q-{uuid.uuid4().hex[:8]}",
+                "question_text": q_text,
+                "category": "Project-Based",
+                "difficulty": difficulty,
+                "related_skill": "Internship Experience",
+                "expected_answer_points": [
+                    "Details specific deliverables owned during the internship.",
+                    "Explains code review, testing, or deployment habits learned.",
+                    "Highlights measurable impact or key engineering takeaway."
+                ],
+                "candidate_context_used": f"Derived from internship '{title}' in {source_note}",
+            })
+
+        # 3. Generate questions from actual work experience
+        for exp in candidate_work_experience:
+            if len(questions) >= proj_count:
+                break
+            title = (exp.get("title") or "your previous role").strip()
+            q_text = f"In your role as '{title}', describe a key system or feature you built end-to-end. How did you measure its reliability and performance?"
+            questions.append({
+                "id": f"q-{uuid.uuid4().hex[:8]}",
+                "question_text": q_text,
+                "category": "Project-Based",
+                "difficulty": difficulty,
+                "related_skill": "Work Experience",
+                "expected_answer_points": [
+                    "Walks through end-to-end architecture and ownership.",
+                    "Discusses monitoring, error handling, or performance tuning.",
+                    "Connects engineering work to measurable team/user impact."
+                ],
+                "candidate_context_used": f"Derived from experience '{title}' in {source_note}",
+            })
+
+        # 4. Fallback if candidate has no parsed projects/experience yet
+        while len(questions) < proj_count:
+            skill_hint = candidate_skills[0] if candidate_skills else job_role
+            questions.append({
+                "id": f"q-{uuid.uuid4().hex[:8]}",
+                "question_text": f"Describe a technical project you built using {skill_hint}. Walk through the requirements, architecture, and one improvement you would make today.",
+                "category": "Project-Based",
+                "difficulty": difficulty,
+                "related_skill": skill_hint,
+                "expected_answer_points": [
+                    "Frames problem statement and requirements clearly.",
+                    "Details component design and tech stack rationale.",
+                    "Reflects on lessons learned and concrete improvements."
+                ],
+                "candidate_context_used": f"Targeted to {skill_hint} for {job_role}",
+            })
+
+        return questions
 
     @classmethod
     def _build_technical_questions(
@@ -390,38 +668,78 @@ class AIInterviewGeneratorService:
         job_role: str,
         difficulty: str,
         experience_years: float,
+        category_label: str = "Technical",
     ) -> List[Dict[str, Any]]:
         questions = []
-        diff_key = "senior" if difficulty in ("Senior", "Lead") else ("easy" if difficulty == "Entry" else "medium")
+        diff_key = "senior" if difficulty in ("Advanced", "Senior", "Lead") else ("easy" if difficulty in ("Beginner", "Entry") else "medium")
 
-        # Find skills matching our specialized knowledge base
-        matched_domains = [domain for domain in TECH_DOMAIN_KNOWLEDGE if any(domain in s for s in all_skills)]
+        # Prioritize skills matching the candidate's actual resume skills (preserve order, avoid duplicate topics)
+        matched_domains = []
+        for s in all_skills:
+            sl = s.lower()
+            for domain in TECH_DOMAIN_KNOWLEDGE:
+                if (
+                    domain == sl
+                    or re.search(r"(?<!\w)" + re.escape(domain) + r"(?!\w)", sl)
+                ) and domain not in matched_domains:
+                    matched_domains.append(domain)
+                    break
+
         random.shuffle(matched_domains)
+        used_skills_lower = set()
 
         for domain in matched_domains:
             if len(questions) >= tech_count:
                 break
             info = TECH_DOMAIN_KNOWLEDGE[domain]
             q_text = info[diff_key]
-            
-            # Contextual personalization if candidate has explicit experience
+            used_skills_lower.add(domain)
+
             has_resume_skill = any(domain in s.lower() for s in candidate_skills)
-            context_str = f"Targeted toward candidate's {domain.capitalize()} experience" if has_resume_skill else f"Required core skill for {job_role}"
-            
-            # Incorporate project context if available
-            if candidate_projects:
+            context_str = f"Targeted toward candidate's resume skill: {domain.title()}" if has_resume_skill else f"Required core skill for {job_role}"
+
+            if candidate_projects and random.random() > 0.55:
                 proj_title = candidate_projects[0].get("title", "")
-                if proj_title and random.random() > 0.4:
-                    q_text = f"In the context of projects like your work on {proj_title}: {q_text}"
+                if proj_title:
+                    q_text = f"In the context of projects like '{proj_title}': {q_text}"
+                    context_str = f"Linked to resume skill '{domain.title()}' and project '{proj_title}'"
 
             questions.append({
                 "id": f"q-{uuid.uuid4().hex[:8]}",
                 "question_text": q_text,
-                "category": "Technical",
+                "category": category_label,
                 "difficulty": difficulty,
-                "related_skill": domain.capitalize(),
+                "related_skill": domain.title(),
                 "expected_answer_points": info["rubric"],
                 "candidate_context_used": context_str,
+            })
+
+        # For any extra candidate skills not in the static dictionary, craft dynamic skill-specific questions
+        for raw_skill in candidate_skills:
+            if len(questions) >= tech_count:
+                break
+            sk_l = raw_skill.strip().lower()
+            if not sk_l or any(u in sk_l or sk_l in u for u in used_skills_lower):
+                continue
+            used_skills_lower.add(sk_l)
+            if diff_key == "easy":
+                q_text = f"What are the core fundamentals of {raw_skill}, and where have you applied it in your recent work or projects?"
+            elif diff_key == "senior":
+                q_text = f"What are the most important architectural trade-offs and performance pitfalls when running {raw_skill} in production for a {job_role} system?"
+            else:
+                q_text = f"Walk through a real problem you solved using {raw_skill}. What best practices did you follow to keep the solution maintainable?"
+            questions.append({
+                "id": f"q-{uuid.uuid4().hex[:8]}",
+                "question_text": q_text,
+                "category": category_label,
+                "difficulty": difficulty,
+                "related_skill": raw_skill,
+                "expected_answer_points": [
+                    f"Explains practical fundamentals of {raw_skill}.",
+                    "Gives a concrete hands-on example from projects or work.",
+                    "Discusses best practices and trade-offs."
+                ],
+                "candidate_context_used": f"Derived directly from candidate's resume skill: {raw_skill}",
             })
 
         # If more technical questions are needed, generate role-specific architecture questions
@@ -534,6 +852,9 @@ class AIInterviewGeneratorService:
         candidate_skills: List[str],
         candidate_projects: List[Dict[str, Any]],
         candidate_experience_years: float,
+        candidate_work_experience: Optional[List[Dict[str, Any]]] = None,
+        candidate_internships: Optional[List[Dict[str, Any]]] = None,
+        candidate_domain: Optional[str] = None,
     ) -> Tuple[Optional[List[Dict[str, Any]]], str]:
         """
         Attempts generating questions via Google Gemini API if GEMINI_API_KEY is configured.
@@ -545,15 +866,23 @@ class AIInterviewGeneratorService:
         model = settings.AI_MODEL or "gemini-1.5-flash"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 
+        projects_summary = "; ".join(p.get("title", "") for p in (candidate_projects or [])[:4]) or "None listed"
+        exp_summary = "; ".join(e.get("title", "") for e in (candidate_work_experience or [])[:3]) or "None listed"
+        intern_summary = "; ".join(i.get("title", "") for i in (candidate_internships or [])[:3]) or "None listed"
+
         prompt = f"""
 You are an expert technical interviewer at SmartHire AI.
-Generate a structured, personalized mock interview based on the candidate's profile:
+Generate a structured, personalized mock interview based on the candidate's ACTUAL uploaded resume:
 - Target Job Role: {job_role}
-- Interview Type: {interview_type} (Technical, Behavioral, HR, Skill-based, or Mixed)
-- Difficulty Level: {difficulty}
+- Detected Technical Domain: {candidate_domain or job_role}
+- Interview Type: {interview_type} (Technical, Behavioral, HR, Project-Based, Skill-Based, or Mixed)
+- Difficulty Level: {difficulty} (Beginner, Intermediate, Advanced)
 - Expected Duration: {duration_minutes} minutes
 - Number of Questions: {number_of_questions}
-- Candidate Extracted Skills: {', '.join(candidate_skills[:20])}
+- Candidate Extracted Skills: {', '.join(candidate_skills[:25])}
+- Candidate Projects: {projects_summary}
+- Candidate Work Experience: {exp_summary}
+- Candidate Internships: {intern_summary}
 - Candidate Experience: {candidate_experience_years} years
 - Required Role Skills: {', '.join(required_skills)}
 
@@ -561,12 +890,12 @@ Return ONLY a valid JSON array of question objects without markdown wrapping.
 Schema per item:
 {{
   "id": "q-1",
-  "question_text": "Detailed question...",
-  "category": "Technical | Behavioral | HR | System Design",
+  "question_text": "Detailed personalized question...",
+  "category": "Technical | Behavioral | HR | Project-Based | Skill-Based",
   "difficulty": "{difficulty}",
-  "related_skill": "Skill name",
+  "related_skill": "Skill or project name",
   "expected_answer_points": ["Point 1", "Point 2", "Point 3"],
-  "candidate_context_used": "Brief note on why this question was selected"
+  "candidate_context_used": "Brief note on which resume item triggered this question"
 }}
 """
         req_body = json.dumps({
@@ -610,6 +939,9 @@ Schema per item:
         candidate_skills: List[str],
         candidate_projects: List[Dict[str, Any]],
         candidate_experience_years: float,
+        candidate_work_experience: Optional[List[Dict[str, Any]]] = None,
+        candidate_internships: Optional[List[Dict[str, Any]]] = None,
+        candidate_domain: Optional[str] = None,
     ) -> Tuple[Optional[List[Dict[str, Any]]], str]:
         """
         Attempts generating questions via OpenAI API if OPENAI_API_KEY is configured.
@@ -621,14 +953,22 @@ Schema per item:
         model = settings.AI_MODEL or "gpt-4o-mini"
         url = "https://api.openai.com/v1/chat/completions"
 
+        projects_summary = "; ".join(p.get("title", "") for p in (candidate_projects or [])[:4]) or "None listed"
+        exp_summary = "; ".join(e.get("title", "") for e in (candidate_work_experience or [])[:3]) or "None listed"
+        intern_summary = "; ".join(i.get("title", "") for i in (candidate_internships or [])[:3]) or "None listed"
+
         prompt = f"""
 You are an expert technical interviewer at SmartHire AI.
-Generate a structured, personalized mock interview:
+Generate a structured, personalized mock interview grounded in the candidate's ACTUAL resume:
 - Target Job Role: {job_role}
-- Interview Type: {interview_type}
-- Difficulty: {difficulty}
+- Detected Technical Domain: {candidate_domain or job_role}
+- Interview Type: {interview_type} (Technical, Behavioral, HR, Project-Based, Skill-Based, or Mixed)
+- Difficulty: {difficulty} (Beginner, Intermediate, Advanced)
 - Total Questions: {number_of_questions}
-- Candidate Skills: {', '.join(candidate_skills[:20])}
+- Candidate Skills: {', '.join(candidate_skills[:25])}
+- Candidate Projects: {projects_summary}
+- Candidate Work Experience: {exp_summary}
+- Candidate Internships: {intern_summary}
 - Candidate Experience: {candidate_experience_years} years
 - Required Skills: {', '.join(required_skills)}
 
@@ -636,7 +976,7 @@ Return ONLY a JSON array with items:
 {{
   "id": "q-1",
   "question_text": "...",
-  "category": "Technical | Behavioral | HR",
+  "category": "Technical | Behavioral | HR | Project-Based | Skill-Based",
   "difficulty": "{difficulty}",
   "related_skill": "...",
   "expected_answer_points": ["...", "..."],

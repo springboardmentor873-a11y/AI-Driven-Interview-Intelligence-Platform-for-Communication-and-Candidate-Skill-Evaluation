@@ -363,8 +363,80 @@
 
         </div>
 
+        <!-- SECTION: 8-Stage Kanban Recruitment Pipeline Management -->
+        <section id="recruitment-pipeline-section" class="bg-card rounded-2xl p-6 border border-border shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-primary flex items-center justify-center border border-blue-100">
+                <span class="material-symbols-outlined text-[20px]">view_kanban</span>
+              </div>
+              <div>
+                <h2 class="text-base font-bold text-text">Recruitment Pipeline (Kanban)</h2>
+                <p class="text-xs text-muted">Drag cards or use the stage selector to advance candidates through valid hiring stages.</p>
+              </div>
+            </div>
+            <span id="rp-total-badge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 self-start sm:self-auto">0 applications</span>
+          </div>
+
+          <!-- Search & Filter Controls -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <input id="rp-search-input" type="text" placeholder="Search candidate or job title..." class="px-3 py-2 rounded-xl border border-border bg-slate-50 text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white" />
+            <select id="rp-stage-filter" class="px-3 py-2 rounded-xl border border-border bg-slate-50 text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white">
+              <option value="all">All Stages</option>
+              <option value="Applied">Applied</option>
+              <option value="Resume Screening">Resume Screening</option>
+              <option value="Shortlisted">Shortlisted</option>
+              <option value="Assessment Pending">Assessment Pending</option>
+              <option value="Interview Scheduled">Interview Scheduled</option>
+              <option value="Interview Completed">Interview Completed</option>
+              <option value="Selected">Selected</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+            <select id="rp-job-filter" class="px-3 py-2 rounded-xl border border-border bg-slate-50 text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white">
+              <option value="">All Job Postings</option>
+            </select>
+            <button type="button" id="rp-refresh-btn" class="px-3 py-2 rounded-xl border border-border bg-white text-slate-700 font-semibold hover:bg-slate-50 inline-flex items-center justify-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px]">refresh</span>
+              <span>Refresh Pipeline</span>
+            </button>
+          </div>
+
+          <div id="rp-toast" class="hidden p-3 rounded-xl border text-xs font-medium"></div>
+
+          <!-- Horizontal-Scroll 8-Column Kanban Board -->
+          <div id="rp-kanban-board" class="flex gap-3 overflow-x-auto pb-3 items-start min-h-[260px]">
+            <div class="w-full py-10 text-center text-xs text-muted">Loading recruitment pipeline…</div>
+          </div>
+        </section>
+
       </div>
     </main>
+  </div>
+
+  <!-- Candidate Notes & Status History Modal -->
+  <div id="rp-history-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+    <div class="bg-card w-full max-w-lg max-h-[85vh] rounded-2xl border border-border shadow-xl flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+        <div>
+          <h3 id="rp-modal-title" class="text-sm font-bold text-text">Application Notes &amp; History</h3>
+          <p id="rp-modal-subtitle" class="text-[11px] text-muted"></p>
+        </div>
+        <button type="button" id="rp-modal-close" class="text-slate-400 hover:text-text">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-4 text-xs">
+        <div class="space-y-2">
+          <label for="rp-note-input" class="block text-[11px] font-bold uppercase tracking-wider text-muted">Add Internal Note</label>
+          <textarea id="rp-note-input" rows="2" placeholder="Record recruiter screening feedback or interview notes..." class="w-full p-2.5 rounded-xl border border-border bg-slate-50 text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-white"></textarea>
+          <button type="button" id="rp-note-save-btn" class="px-3.5 py-1.5 rounded-lg bg-primary text-white font-semibold hover:bg-primary-hover">Save Note</button>
+        </div>
+        <div class="space-y-2 pt-3 border-t border-border">
+          <span class="block text-[11px] font-bold uppercase tracking-wider text-muted">Status Change History</span>
+          <div id="rp-history-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>

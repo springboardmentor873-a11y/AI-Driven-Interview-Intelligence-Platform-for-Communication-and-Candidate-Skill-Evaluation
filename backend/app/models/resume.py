@@ -42,6 +42,7 @@ class Resume(Base):
     achievements = Column(Text, nullable=True)                # JSON string of quantifiable impact bullet points
     ats_score = Column(Float, default=0.0, nullable=False)    # ATS readability score (0 - 100)
     detected_role = Column(String(150), nullable=True)        # Recommended job title / specialization
+    analysis_json = Column(Text, nullable=True)               # JSON string: candidate_name, email, phone, summary, work_experience, internships, word_count, page_count, ats_breakdown
 
     uploaded_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     extracted_at = Column(DateTime(timezone=True), nullable=True)
@@ -59,3 +60,28 @@ class Resume(Base):
 
     def __repr__(self):
         return f"<Resume id={self.id} file={self.original_filename} user_id={self.user_id} status={self.upload_status} ats={self.ats_score}>"
+
+
+class ResumeImprovement(Base):
+    """
+    Stores AI Resume Improvement Assistant suggestions and candidate decisions
+    (accept / reject / edit) separately from the original resume so the original
+    uploaded document is always preserved untouched.
+    """
+    __tablename__ = "resume_improvements"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    resume_id = Column(String(36), ForeignKey("resumes.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_role = Column(String(120), nullable=True)
+
+    weak_sections_json = Column(Text, default="[]", nullable=False)
+    missing_keywords_json = Column(Text, default="[]", nullable=False)
+    suggestions_json = Column(Text, default="[]", nullable=False)
+    ai_source = Column(String(80), default="deterministic_assistant", nullable=False)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+    def __repr__(self):
+        return f"<ResumeImprovement resume_id={self.resume_id} target_role={self.target_role}>"

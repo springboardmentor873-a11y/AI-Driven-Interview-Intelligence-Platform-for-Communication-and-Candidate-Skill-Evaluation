@@ -388,6 +388,8 @@ document.addEventListener("DOMContentLoaded", () => {
     function notifIcon(type) {
       if (type === "interview_completed") return "flag";
       if (type === "assessment_available") return "assessment";
+      if (type === "report_generated") return "picture_as_pdf";
+      if (type === "performance_improvement") return "trending_up";
       if (type === "new_feedback") return "auto_awesome";
       if (type === "interview_reminder") return "schedule";
       return "notifications";
@@ -1022,147 +1024,769 @@ RESUME_SCRIPT = """
 <script>
 document.addEventListener("DOMContentLoaded", async () => {
   const token = localStorage.getItem("smarthire_token");
-  const fileInput = document.getElementById("resume-file-input") || document.querySelector("input[type='file']");
-  const browseBtn = document.getElementById("browse-files-btn");
+  const fileInput = document.getElementById("resume-file-input");
   const dropZone = document.getElementById("drop-zone");
+  const replaceFileInput = document.getElementById("replace-file-input");
+  const progressBox = document.getElementById("realtime-upload-progress");
+  const errorBanner = document.getElementById("resume-error-banner");
+  const errorText = document.getElementById("resume-error-text");
+  const errorClose = document.getElementById("resume-error-close");
 
-  // Create Hidden Replace File Input
-  let replaceFileInput = document.getElementById("replace-file-input");
-  if (!replaceFileInput) {
-    replaceFileInput = document.createElement("input");
-    replaceFileInput.type = "file";
-    replaceFileInput.id = "replace-file-input";
-    replaceFileInput.accept = ".pdf,.docx";
-    replaceFileInput.style.display = "none";
-    document.body.appendChild(replaceFileInput);
-  }
+  const analysisBody = document.getElementById("resume-analysis-body");
+  const activeSubtitle = document.getElementById("active-resume-subtitle");
+  const parsingBadge = document.getElementById("parsing-status-badge");
+  const reanalyzeBtn = document.getElementById("btn-reanalyze-resume");
+
+  const sectionsCard = document.getElementById("resume-sections-card");
+  const sectionsFilename = document.getElementById("resume-sections-filename");
+  const sectionsBody = document.getElementById("resume-sections-body");
+
+  const skillsBody = document.getElementById("extracted-skills-body");
+  const skillsPill = document.getElementById("skills-status-pill");
+
+  const tableBody = document.getElementById("resume-table-body");
+  const countBadge = document.getElementById("resume-count-badge");
 
   let targetReplaceId = null;
-  replaceFileInput.addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file || !targetReplaceId) return;
+  let allResumes = [];
+  let selectedResumeId = null;
 
-    if (!file.name.toLowerCase().endsWith(".pdf") && !file.name.toLowerCase().endsWith(".docx")) {
-      alert("Invalid format: SmartHire AI requires PDF or DOCX format.");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      alert("File size exceeds 10 MB limit.");
-      return;
-    }
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
 
-    const formData = new FormData();
-    formData.append("file", file);
+  function showError(message) {
+    if (!errorBanner || !errorText) return;
+    errorText.textContent = message || "An unexpected error occurred while processing the resume.";
+    errorBanner.classList.remove("hidden");
+  }
 
-    const statusBanner = showUploadProgress(file.name, file.size);
-    try {
-      updateProgressStep(statusBanner, 30, "Uploading replacement document...");
-      const resp = await fetch(`/api/v1/resumes/${targetReplaceId}`, {
-        method: "PUT",
-        headers: { "Authorization": `Bearer ${token}` },
-        body: formData,
-      });
+  function clearError() {
+    if (errorBanner) errorBanner.classList.add("hidden");
+  }
 
-      if (!resp.ok) {
-        const errData = await resp.json();
-        alert("Replace failed: " + (errData.detail || "Server error"));
-        hideUploadProgress(statusBanner);
-      } else {
-        updateProgressStep(statusBanner, 100, "Replacement and AI re-indexing complete!");
-        setTimeout(() => {
-          window.location.reload();
-        }, 600);
-      }
-    } catch(err) {
-      alert("Replace error: " + err.message);
-      hideUploadProgress(statusBanner);
-    }
-  });
+  if (errorClose) errorClose.addEventListener("click", clearError);
 
-  // Progress Banner Helpers
-  function showUploadProgress(fileName, fileSize) {
-    let progressBox = document.getElementById("realtime-upload-progress");
-    if (!progressBox) {
-      progressBox = document.createElement("div");
-      progressBox.id = "realtime-upload-progress";
-      progressBox.className = "p-4 rounded-xl bg-surface-container-low flex flex-col gap-2.5 my-3 border border-primary/20 shadow-sm";
-      if (dropZone && dropZone.parentNode) {
-        dropZone.parentNode.insertBefore(progressBox, dropZone.nextSibling);
-      }
-    }
-    progressBox.style.display = "flex";
-    const sizeKb = (fileSize / 1024).toFixed(1);
+  function showProgress(fileName, fileSize, percent, statusText) {
+    if (!progressBox) return;
+    progressBox.style.display = "block";
+    const sizeKb = fileSize ? (fileSize / 1024).toFixed(1) + " KB • " : "";
     progressBox.innerHTML = `
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shadow-sm flex-shrink-0">
-            <span class="material-symbols-outlined text-[20px] animate-pulse">cloud_upload</span>
+      <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin shrink-0"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-text truncate">${escapeHtml(fileName)}</div>
+              <div class="text-[11px] text-primary font-medium">${sizeKb}${escapeHtml(statusText)}</div>
+            </div>
           </div>
-          <div class="flex flex-col min-w-0">
-            <span class="font-label-md text-label-md text-on-surface truncate font-semibold">${fileName}</span>
-            <span id="progress-status-text" class="font-caption text-caption text-primary">${sizeKb} KB • Initializing pipeline...</span>
-          </div>
+          <span class="text-xs font-bold text-primary shrink-0">${percent}%</span>
         </div>
-        <div class="flex items-center gap-3">
-          <span id="progress-percent" class="font-label-sm text-label-sm font-semibold text-primary">15%</span>
-        </div>
-      </div>
-      <div class="w-full bg-surface-container-highest rounded-full h-2 overflow-hidden">
-        <div id="progress-fill-bar" class="bg-primary h-full rounded-full transition-all duration-300 relative overflow-hidden" style="width: 15%;">
-          <div class="absolute inset-0 bg-white/20 animate-pulse"></div>
+        <div class="w-full h-2 rounded-full bg-blue-100 overflow-hidden">
+          <div class="h-full bg-primary rounded-full transition-all duration-300" style="width:${percent}%;"></div>
         </div>
       </div>
     `;
-    return progressBox;
   }
 
-  function updateProgressStep(box, percent, text) {
-    if (!box) return;
-    const pText = box.querySelector("#progress-status-text");
-    const pPercent = box.querySelector("#progress-percent");
-    const pBar = box.querySelector("#progress-fill-bar");
-    if (pText) pText.innerText = text;
-    if (pPercent) pPercent.innerText = percent + "%";
-    if (pBar) pBar.style.width = percent + "%";
+  function hideProgress() {
+    if (progressBox) progressBox.style.display = "none";
   }
 
-  function hideUploadProgress(box) {
-    if (box) box.style.display = "none";
+  function formatSize(bytes) {
+    if (!bytes) return "0 KB";
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    return (bytes / 1024).toFixed(1) + " KB";
   }
 
-  // Upload Resume File Handler
-  async function handleFileUpload(file) {
-    if (!file) return;
+  function getSkillsObj(resume) {
+    // Backend ResumeResponse uses `skills`; keep fallback for older cached shapes
+    const s = resume && (resume.skills || resume.extracted_skills);
+    if (!s || typeof s !== "object") {
+      return {
+        programming_languages: [],
+        frontend_technologies: [],
+        backend_technologies: [],
+        databases: [],
+        ai_ml: [],
+        tools_and_platforms: [],
+        frameworks_and_tools: [],
+        technical_skills: [],
+        soft_skills: [],
+        all_skills: [],
+        primary_domain: null,
+        strongest_skills: [],
+        experience_level: null,
+        project_skills: [],
+        skills_to_improve: [],
+      };
+    }
+    return {
+      programming_languages: Array.isArray(s.programming_languages) ? s.programming_languages : [],
+      frontend_technologies: Array.isArray(s.frontend_technologies) ? s.frontend_technologies : [],
+      backend_technologies: Array.isArray(s.backend_technologies) ? s.backend_technologies : [],
+      databases: Array.isArray(s.databases) ? s.databases : [],
+      ai_ml: Array.isArray(s.ai_ml) ? s.ai_ml : [],
+      tools_and_platforms: Array.isArray(s.tools_and_platforms) ? s.tools_and_platforms : [],
+      frameworks_and_tools: Array.isArray(s.frameworks_and_tools) ? s.frameworks_and_tools : [],
+      technical_skills: Array.isArray(s.technical_skills) ? s.technical_skills : [],
+      soft_skills: Array.isArray(s.soft_skills) ? s.soft_skills : [],
+      all_skills: Array.isArray(s.all_skills) ? s.all_skills : [],
+      primary_domain: s.primary_domain || resume.detected_role || null,
+      strongest_skills: Array.isArray(s.strongest_skills) ? s.strongest_skills : [],
+      experience_level: s.experience_level || null,
+      project_skills: Array.isArray(s.project_skills) ? s.project_skills : [],
+      skills_to_improve: Array.isArray(s.skills_to_improve) ? s.skills_to_improve : [],
+    };
+  }
 
+  function atsColorClass(score) {
+    if (score >= 80) return { text: "text-emerald-700", bar: "bg-emerald-500", bg: "bg-emerald-50 border-emerald-200" };
+    if (score >= 60) return { text: "text-primary", bar: "bg-primary", bg: "bg-blue-50 border-blue-200" };
+    if (score > 0) return { text: "text-amber-700", bar: "bg-amber-500", bg: "bg-amber-50 border-amber-200" };
+    return { text: "text-slate-500", bar: "bg-slate-300", bg: "bg-slate-50 border-slate-200" };
+  }
+
+  const SKILL_CATEGORIES = [
+    { key: "programming_languages", label: "Programming Languages", cls: "bg-blue-50 text-primary border border-blue-100" },
+    { key: "frontend_technologies", label: "Frontend Technologies", cls: "bg-cyan-50 text-cyan-800 border border-cyan-200" },
+    { key: "backend_technologies", label: "Backend Technologies", cls: "bg-indigo-50 text-indigo-800 border border-indigo-200" },
+    { key: "databases", label: "Databases", cls: "bg-amber-50 text-amber-800 border border-amber-200" },
+    { key: "ai_ml", label: "AI & Machine Learning", cls: "bg-purple-50 text-purple-800 border border-purple-200" },
+    { key: "tools_and_platforms", label: "Tools & Platforms", cls: "bg-slate-100 text-slate-700 border border-slate-200" },
+    { key: "soft_skills", label: "Soft Skills", cls: "bg-emerald-50 text-emerald-700 border border-emerald-100" },
+  ];
+
+  let isEditingSkills = false;
+  let draftSkills = null;
+  const editSkillsBtn = document.getElementById("btn-edit-skills");
+
+  function renderPillsGroup(title, items, badgeClass, catKey = null) {
+    if (!items || !items.length) return "";
+    return `
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1.5">${escapeHtml(title)} (${items.length})</span>
+        <div class="flex flex-wrap gap-1.5">
+          ${items.map((item, idx) => `
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${badgeClass}">
+              ${escapeHtml(item)}
+              ${isEditingSkills && catKey ? `<button type="button" data-remove-cat="${escapeHtml(catKey)}" data-remove-idx="${idx}" class="ml-0.5 text-current opacity-60 hover:opacity-100 font-bold leading-none" title="Remove skill">×</button>` : ""}
+            </span>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSkillsPanel(resume) {
+    if (!skillsBody || !skillsPill) return;
+    if (!resume) {
+      if (editSkillsBtn) editSkillsBtn.classList.add("hidden");
+      skillsPill.textContent = "Pending";
+      skillsPill.className = "text-[11px] font-semibold text-muted";
+      skillsBody.innerHTML = `<p class="py-4 text-center text-muted">Upload a resume to automatically extract Programming Languages, Frontend, Backend, Databases, AI/ML, Tools &amp; Platforms, and Soft Skills.</p>`;
+      return;
+    }
+
+    const s = isEditingSkills && draftSkills ? draftSkills : getSkillsObj(resume);
+    if (editSkillsBtn) {
+      editSkillsBtn.classList.remove("hidden");
+      editSkillsBtn.textContent = isEditingSkills ? "Cancel" : "Edit Skills";
+      editSkillsBtn.onclick = () => {
+        if (isEditingSkills) {
+          isEditingSkills = false;
+          draftSkills = null;
+        } else {
+          isEditingSkills = true;
+          const base = getSkillsObj(resume);
+          draftSkills = JSON.parse(JSON.stringify(base));
+        }
+        renderSkillsPanel(resume);
+      };
+    }
+
+    const catTotal = SKILL_CATEGORIES.reduce((acc, c) => acc + ((s[c.key] || []).length), 0);
+    const totalCount = Math.max(catTotal, (s.all_skills || []).length);
+
+    if (!isEditingSkills && totalCount === 0) {
+      skillsPill.textContent = resume.upload_status === "parsed" ? "No Matches" : "Not Parsed";
+      skillsPill.className = "text-[11px] font-semibold text-amber-700";
+      skillsBody.innerHTML = `<p class="py-4 text-center text-amber-700 text-[11px]">No recognizable skills found yet. Try clicking <strong>Re-Analyze</strong> or <strong>Edit Skills</strong> to add your skills manually.</p>`;
+      return;
+    }
+
+    skillsPill.textContent = `${s.all_skills.length || totalCount} Skills`;
+    skillsPill.className = "text-[11px] font-semibold text-emerald-700";
+
+    const insightsHtml = !isEditingSkills && (s.primary_domain || s.experience_level || (s.strongest_skills || []).length || (s.project_skills || []).length || (s.skills_to_improve || []).length)
+      ? `
+        <div class="p-3 rounded-xl bg-slate-50 border border-border space-y-2 text-[11px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted font-medium">Primary Domain</span>
+            <span class="font-bold text-text">${escapeHtml(s.primary_domain || "—")}</span>
+          </div>
+          ${s.experience_level ? `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-muted font-medium">Experience Level</span>
+              <span class="font-semibold text-primary">${escapeHtml(s.experience_level)}</span>
+            </div>
+          ` : ""}
+          ${(s.strongest_skills || []).length ? `
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">Strongest Skills</span>
+              <div class="flex flex-wrap gap-1">${s.strongest_skills.slice(0, 6).map(x => `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">${escapeHtml(x)}</span>`).join("")}</div>
+            </div>
+          ` : ""}
+          ${(s.project_skills || []).length ? `
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">Project Skills</span>
+              <div class="flex flex-wrap gap-1">${s.project_skills.slice(0, 6).map(x => `<span class="px-2 py-0.5 rounded bg-blue-50 text-primary border border-blue-100 text-[10px] font-semibold">${escapeHtml(x)}</span>`).join("")}</div>
+            </div>
+          ` : ""}
+          ${(s.skills_to_improve || []).length ? `
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">Skills to Explore</span>
+              <div class="flex flex-wrap gap-1">${s.skills_to_improve.slice(0, 5).map(x => `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">${escapeHtml(x)}</span>`).join("")}</div>
+            </div>
+          ` : ""}
+        </div>
+      `
+      : "";
+
+    const editorHtml = isEditingSkills
+      ? `
+        <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-primary block">Add a Missing Skill</span>
+          <select id="skill-add-category" class="w-full px-2.5 py-1.5 rounded-lg border border-border bg-white text-xs text-text">
+            ${SKILL_CATEGORIES.map(c => `<option value="${c.key}">${c.label}</option>`).join("")}
+          </select>
+          <div class="flex gap-1.5">
+            <input id="skill-add-input" type="text" placeholder="e.g. GraphQL, PyTorch..." class="flex-1 px-2.5 py-1.5 rounded-lg border border-border bg-white text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary/20" />
+            <button type="button" id="skill-add-btn" class="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary-hover">Add</button>
+          </div>
+          <button type="button" id="skill-save-btn" class="w-full mt-1 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors">
+            Save Updated Skills
+          </button>
+        </div>
+      `
+      : "";
+
+    const groupsHtml = SKILL_CATEGORIES.map(c => renderPillsGroup(c.label, s[c.key] || [], c.cls, c.key)).filter(Boolean).join("");
+    const fallbackLegacy = !groupsHtml && (s.frameworks_and_tools || []).length
+      ? renderPillsGroup("Frameworks & Tools", s.frameworks_and_tools, "bg-purple-50 text-purple-700 border border-purple-100")
+      : "";
+
+    skillsBody.innerHTML = insightsHtml + editorHtml + groupsHtml + fallbackLegacy;
+
+    if (isEditingSkills) {
+      // Remove skill tag handlers
+      skillsBody.querySelectorAll("button[data-remove-cat]").forEach(btn => {
+        btn.onclick = () => {
+          const cat = btn.dataset.removeCat;
+          const idx = Number(btn.dataset.removeIdx);
+          if (draftSkills && Array.isArray(draftSkills[cat])) {
+            draftSkills[cat].splice(idx, 1);
+            renderSkillsPanel(resume);
+          }
+        };
+      });
+
+      const addBtn = document.getElementById("skill-add-btn");
+      const addInput = document.getElementById("skill-add-input");
+      const addCat = document.getElementById("skill-add-category");
+      const doAdd = () => {
+        const val = (addInput?.value || "").trim();
+        const cat = addCat?.value || "programming_languages";
+        if (!val || !draftSkills) return;
+        draftSkills[cat] = draftSkills[cat] || [];
+        if (!draftSkills[cat].some(x => x.toLowerCase() === val.toLowerCase())) {
+          draftSkills[cat].push(val);
+        }
+        renderSkillsPanel(resume);
+      };
+      if (addBtn) addBtn.onclick = doAdd;
+      if (addInput) addInput.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); doAdd(); } });
+
+      const saveBtn = document.getElementById("skill-save-btn");
+      if (saveBtn) {
+        saveBtn.onclick = async () => {
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving…";
+          try {
+            const payload = {};
+            SKILL_CATEGORIES.forEach(c => { payload[c.key] = draftSkills[c.key] || []; });
+            const resp = await fetch(`/api/v1/resumes/${encodeURIComponent(resume.id)}/skills`, {
+              method: "PATCH",
+              headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            if (!resp.ok) {
+              const err = await resp.json().catch(() => ({}));
+              showError(err.detail || "Failed to save updated skills.");
+              saveBtn.disabled = false;
+              saveBtn.textContent = "Save Updated Skills";
+              return;
+            }
+            isEditingSkills = false;
+            draftSkills = null;
+            await loadResumes(resume.id);
+          } catch (err) {
+            showError("Network error saving skills: " + err.message);
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save Updated Skills";
+          }
+        };
+      }
+    }
+  }
+
+  function renderAnalysisOverview(resume) {
+    if (!analysisBody) return;
+    if (!resume) {
+      if (activeSubtitle) activeSubtitle.textContent = "Upload a PDF or DOCX resume to generate your live analysis.";
+      if (parsingBadge) {
+        parsingBadge.textContent = "Waiting for Resume";
+        parsingBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200";
+      }
+      if (reanalyzeBtn) reanalyzeBtn.classList.add("hidden");
+      analysisBody.innerHTML = `
+        <div class="py-8 text-center text-xs text-muted space-y-2">
+          <span class="material-symbols-outlined text-[32px] text-slate-300 block">description</span>
+          <p>No analyzed resume yet. Upload a PDF or DOCX resume above to view your ATS Readability Score, extracted skills, education, experience, and projects.</p>
+        </div>
+      `;
+      if (sectionsCard) sectionsCard.classList.add("hidden");
+      return;
+    }
+
+    selectedResumeId = resume.id;
+    const isParsed = resume.upload_status === "parsed" || resume.upload_status === "verified";
+    const score = Number(resume.ats_score || 0);
+    const hasRealScore = isParsed && score > 0;
+    const colors = atsColorClass(hasRealScore ? score : 0);
+    const uploadedDate = resume.uploaded_at ? new Date(resume.uploaded_at).toLocaleString() : "";
+
+    if (activeSubtitle) {
+      activeSubtitle.textContent = `${resume.original_filename} • ${formatSize(resume.file_size)}${uploadedDate ? " • " + uploadedDate : ""}`;
+    }
+    if (parsingBadge) {
+      if (hasRealScore) {
+        parsingBadge.textContent = "Parsed & Analyzed";
+        parsingBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+      } else {
+        parsingBadge.textContent = "Analysis Needed";
+        parsingBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200";
+      }
+    }
+    if (reanalyzeBtn) {
+      reanalyzeBtn.classList.remove("hidden");
+      reanalyzeBtn.classList.add("inline-flex");
+      reanalyzeBtn.onclick = () => triggerReanalyze(resume.id, resume.original_filename);
+    }
+
+    const s = getSkillsObj(resume);
+    const scoreLabel = hasRealScore ? `${Math.round(score)} / 100` : "Not Analyzed";
+    const expLabel = resume.experience_years > 0 ? `${resume.experience_years} yrs` : "Entry Level";
+    const roleLabel = resume.detected_role || "Not detected";
+    const pagesWords = `${resume.page_count || 0} pg • ${resume.word_count || 0} words`;
+
+    const summaryHtml = resume.summary
+      ? `<div class="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1">
+           <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Professional Summary</span>
+           <p class="text-xs text-slate-700 leading-relaxed">${escapeHtml(resume.summary)}</p>
+         </div>`
+      : "";
+
+    const contactItems = [
+      resume.candidate_name ? `<div class="flex items-center gap-1.5 text-text font-semibold"><span class="material-symbols-outlined text-[15px] text-primary">badge</span>${escapeHtml(resume.candidate_name)}</div>` : "",
+      resume.email ? `<div class="flex items-center gap-1.5 text-slate-700"><span class="material-symbols-outlined text-[15px] text-primary">mail</span>${escapeHtml(resume.email)}</div>` : "",
+      resume.phone ? `<div class="flex items-center gap-1.5 text-slate-700"><span class="material-symbols-outlined text-[15px] text-primary">call</span>${escapeHtml(resume.phone)}</div>` : "",
+    ].filter(Boolean).join("");
+
+    const warningHtml = !hasRealScore
+      ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-center justify-between gap-3">
+           <span>This resume has not been analyzed yet. Click <strong>Re-Analyze</strong> to run PDF text extraction and generate the 100-point ATS breakdown.</span>
+         </div>`
+      : "";
+
+    const breakdown = resume.ats_breakdown && Array.isArray(resume.ats_breakdown.categories)
+      ? resume.ats_breakdown
+      : null;
+
+    const breakdownHtml = (hasRealScore && breakdown)
+      ? `
+        <div class="p-4 rounded-xl bg-slate-50/70 border border-border space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-text flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-primary">bar_chart</span>
+              ATS Score Breakdown (${escapeHtml(breakdown.domain || roleLabel)})
+            </span>
+            <span class="text-[11px] font-bold text-primary">${Math.round(breakdown.total_score || score)} / 100 pts</span>
+          </div>
+          <div class="space-y-2.5">
+            ${breakdown.categories.map(cat => {
+              const pct = Math.min(100, Math.round(cat.percentage || ((cat.score / cat.max_score) * 100)));
+              const barColor = cat.status === "strong" ? "bg-emerald-500" : (cat.status === "good" ? "bg-primary" : (cat.status === "needs_work" ? "bg-amber-500" : "bg-red-400"));
+              const txtColor = cat.status === "strong" ? "text-emerald-700" : (cat.status === "good" ? "text-primary" : (cat.status === "needs_work" ? "text-amber-700" : "text-red-600"));
+              return `
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span class="font-semibold text-text">${escapeHtml(cat.label)}</span>
+                    <span class="font-bold ${txtColor}">${cat.score} / ${cat.max_score}</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                    <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width:${pct}%;"></div>
+                  </div>
+                  <p class="text-[10px] text-muted leading-snug">${escapeHtml(cat.reason || "")}</p>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          ${(breakdown.missing_sections || []).length ? `
+            <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">Missing Sections</span>
+              <div class="flex flex-wrap gap-1.5">
+                ${breakdown.missing_sections.map(sec => `<span class="px-2 py-0.5 rounded-md bg-white border border-amber-200 text-amber-800 text-[10px] font-semibold">${escapeHtml(sec)}</span>`).join("")}
+              </div>
+            </div>
+          ` : ""}
+          ${(breakdown.missing_keywords || []).length ? `
+            <div class="p-3.5 rounded-xl bg-red-50/60 border border-red-200 space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-red-800 block">Missing Domain Keywords</span>
+              <div class="flex flex-wrap gap-1.5">
+                ${breakdown.missing_keywords.map(kw => `<span class="px-2 py-0.5 rounded-md bg-white border border-red-200 text-red-700 text-[10px] font-semibold">${escapeHtml(kw)}</span>`).join("")}
+              </div>
+            </div>
+          ` : ""}
+        </div>
+
+        ${(breakdown.recommendations || []).length ? `
+          <div class="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100 space-y-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-primary block">Improvement Recommendations</span>
+            <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-700">
+              ${breakdown.recommendations.map(rec => `<li>${escapeHtml(rec)}</li>`).join("")}
+            </ul>
+          </div>
+        ` : ""}
+
+        <p class="text-[10px] text-muted italic">
+          ${escapeHtml(breakdown.disclaimer || "Internal resume quality and readability score — not a guarantee of how an external ATS will rank this resume.")}
+        </p>
+      `
+      : "";
+
+    analysisBody.innerHTML = `
+      <div class="space-y-4">
+        ${warningHtml}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-3.5 rounded-xl border ${colors.bg} space-y-1.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">ATS Readability Score</span>
+            <div class="text-xl font-extrabold ${colors.text}">${scoreLabel}</div>
+            <div class="w-full h-1.5 rounded-full bg-white/80 overflow-hidden">
+              <div class="h-full ${colors.bar} rounded-full transition-all duration-300" style="width:${hasRealScore ? Math.min(100, Math.round(score)) : 0}%;"></div>
+            </div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Matched Role</span>
+            <div class="text-sm font-bold text-text">${escapeHtml(roleLabel)}</div>
+            <span class="text-[11px] text-muted">${s.all_skills.length} technical skills</span>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Experience</span>
+            <div class="text-sm font-bold text-text">${escapeHtml(expLabel)}</div>
+            <span class="text-[11px] text-muted">${(resume.work_experience || []).length} work / ${(resume.internships || []).length} intern</span>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Document Metrics</span>
+            <div class="text-sm font-bold text-text">${escapeHtml(pagesWords)}</div>
+            <span class="text-[11px] text-muted">${(resume.education_items || []).length} education • ${(resume.project_items || []).length} projects</span>
+          </div>
+        </div>
+        ${contactItems ? `<div class="flex flex-wrap items-center gap-4 px-3.5 py-2.5 rounded-xl bg-blue-50/50 border border-blue-100 text-xs">${contactItems}</div>` : ""}
+        ${summaryHtml}
+        ${breakdownHtml}
+      </div>
+    `;
+
+    // Render Extracted Resume Details Section
+    if (sectionsCard && sectionsBody) {
+      const edu = Array.isArray(resume.education_items) ? resume.education_items : [];
+      const work = Array.isArray(resume.work_experience) ? resume.work_experience : [];
+      const interns = Array.isArray(resume.internships) ? resume.internships : [];
+      const projects = Array.isArray(resume.project_items) ? resume.project_items : [];
+      const certs = Array.isArray(resume.certification_items) ? resume.certification_items : [];
+
+      if (edu.length || work.length || interns.length || projects.length || certs.length) {
+        sectionsCard.classList.remove("hidden");
+        if (sectionsFilename) sectionsFilename.textContent = resume.original_filename;
+
+        const parts = [];
+        if (work.length) {
+          parts.push(`
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-primary">work</span>Work Experience
+              </h3>
+              <div class="space-y-2">
+                ${work.map(w => `
+                  <div class="p-3 rounded-xl bg-slate-50 border border-border space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold text-text">${escapeHtml(w.title || "Role")}</span>
+                      ${w.duration ? `<span class="text-[10px] font-semibold text-primary bg-blue-50 px-2 py-0.5 rounded-full shrink-0">${escapeHtml(w.duration)}</span>` : ""}
+                    </div>
+                    ${(w.details || []).length ? `<ul class="list-disc pl-4 text-slate-600 space-y-0.5">${w.details.map(d => `<li>${escapeHtml(d)}</li>`).join("")}</ul>` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `);
+        }
+        if (interns.length) {
+          parts.push(`
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-primary">school</span>Internship Experience
+              </h3>
+              <div class="space-y-2">
+                ${interns.map(w => `
+                  <div class="p-3 rounded-xl bg-slate-50 border border-border space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-bold text-text">${escapeHtml(w.title || "Internship")}</span>
+                      ${w.duration ? `<span class="text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full shrink-0">${escapeHtml(w.duration)}</span>` : ""}
+                    </div>
+                    ${(w.details || []).length ? `<ul class="list-disc pl-4 text-slate-600 space-y-0.5">${w.details.map(d => `<li>${escapeHtml(d)}</li>`).join("")}</ul>` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `);
+        }
+        if (edu.length) {
+          parts.push(`
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-primary">menu_book</span>Education
+              </h3>
+              <div class="space-y-1.5">
+                ${edu.map(e => `
+                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-border">
+                    <span class="font-semibold text-text">${escapeHtml(e.degree || e.raw_line || "")}</span>
+                    ${e.year ? `<span class="text-[10px] font-semibold text-muted shrink-0">${escapeHtml(e.year)}</span>` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `);
+        }
+        if (projects.length) {
+          parts.push(`
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-primary">code</span>Projects
+              </h3>
+              <div class="space-y-2">
+                ${projects.map(p => `
+                  <div class="p-3 rounded-xl bg-slate-50 border border-border space-y-1.5">
+                    <span class="font-bold text-text block">${escapeHtml(p.title || "Project")}</span>
+                    ${p.description ? `<p class="text-slate-600 leading-relaxed">${escapeHtml(p.description)}</p>` : ""}
+                    ${(p.technologies || []).length ? `<div class="flex flex-wrap gap-1">${p.technologies.map(t => `<span class="px-2 py-0.5 rounded bg-blue-50 text-primary text-[10px] font-semibold">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `);
+        }
+        if (certs.length) {
+          parts.push(`
+            <div class="space-y-2">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[15px] text-primary">workspace_premium</span>Certifications
+              </h3>
+              <div class="flex flex-wrap gap-1.5">
+                ${certs.map(c => `<span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">${escapeHtml(c)}</span>`).join("")}
+              </div>
+            </div>
+          `);
+        }
+
+        sectionsBody.innerHTML = parts.join("");
+      } else {
+        sectionsCard.classList.add("hidden");
+      }
+    }
+  }
+
+  function renderResumesTable(resumes) {
+    if (!tableBody) return;
+    if (countBadge) {
+      countBadge.textContent = `${resumes.length} ${resumes.length === 1 ? "resume" : "resumes"}`;
+    }
+    if (!resumes.length) {
+      tableBody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-muted text-xs">No resumes uploaded yet. Upload your first PDF or DOCX resume above.</td></tr>`;
+      return;
+    }
+
+    tableBody.innerHTML = resumes.map(r => {
+      const d = r.uploaded_at ? new Date(r.uploaded_at).toLocaleDateString() : "";
+      const isPrimary = Boolean(r.is_primary);
+      const isParsed = r.upload_status === "parsed" && Number(r.ats_score || 0) > 0;
+      const atsHtml = isParsed
+        ? `<span class="inline-flex items-center gap-1 font-bold text-primary"><span class="material-symbols-outlined text-[14px]">verified</span>${Math.round(r.ats_score)}/100</span>`
+        : `<span class="text-amber-700 font-semibold text-[11px]">Pending Analysis</span>`;
+      const statusBadge = isPrimary
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-primary border border-blue-100">Primary Active</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">Stored</span>`;
+
+      return `
+        <tr class="hover:bg-slate-50 transition-colors cursor-pointer ${selectedResumeId === r.id ? "bg-blue-50/40" : ""}" data-row-id="${escapeHtml(r.id)}">
+          <td class="py-3 px-3">
+            <div class="flex items-center gap-2.5 min-w-[200px]">
+              <span class="material-symbols-outlined text-[20px] ${isPrimary ? "text-primary" : "text-slate-400"} shrink-0">
+                ${String(r.original_filename || "").toLowerCase().endsWith(".pdf") ? "picture_as_pdf" : "description"}
+              </span>
+              <div class="min-w-0">
+                <span class="font-semibold block text-text truncate">${escapeHtml(r.original_filename)}</span>
+                <span class="text-[10px] text-muted">${escapeHtml(d)} • ${formatSize(r.file_size)}</span>
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-3 font-medium text-slate-700 whitespace-nowrap">${escapeHtml(r.detected_role || "—")}</td>
+          <td class="py-3 px-3 whitespace-nowrap">${atsHtml}</td>
+          <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <div class="inline-flex items-center justify-end gap-1">
+              <button type="button" data-action="analyze" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.original_filename)}" class="px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 text-primary hover:bg-blue-100 text-[11px] font-semibold">Analyze</button>
+              <button type="button" data-action="download" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.original_filename)}" class="px-2 py-1 rounded-lg border border-border bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-semibold">Download</button>
+              ${!isPrimary ? `<button type="button" data-action="primary" data-id="${escapeHtml(r.id)}" class="px-2 py-1 rounded-lg border border-border bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-semibold">Set Primary</button>` : ""}
+              <button type="button" data-action="replace" data-id="${escapeHtml(r.id)}" class="px-2 py-1 rounded-lg border border-border bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-semibold">Replace</button>
+              <button type="button" data-action="delete" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(r.original_filename)}" class="px-2 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-[11px] font-semibold">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  async function downloadResumeFile(id, filename) {
+    try {
+      const resp = await fetch(`/api/v1/resumes/download/${encodeURIComponent(id)}`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showError(err.detail || "Unable to download resume file.");
+        return;
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || "resume.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showError("Network error downloading resume: " + err.message);
+    }
+  }
+
+  async function triggerReanalyze(id, filename) {
+    clearError();
+    showProgress(filename || "Resume", 0, 50, "Running PDF text extraction & AI analysis…");
+    try {
+      const resp = await fetch(`/api/v1/resumes/${encodeURIComponent(id)}/extract-skills`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        hideProgress();
+        showError(err.detail || "Failed to analyze resume.");
+        return;
+      }
+      showProgress(filename || "Resume", 0, 100, "Analysis complete! Updating dashboard…");
+      await loadResumes(id);
+      setTimeout(hideProgress, 900);
+    } catch (err) {
+      hideProgress();
+      showError("Network error during resume analysis: " + err.message);
+    }
+  }
+
+  async function loadResumes(preferId = null) {
     if (!token) {
-      alert("Please log in as a Candidate first to upload resumes.");
-      window.location.href = "/login";
+      renderAnalysisOverview(null);
+      renderSkillsPanel(null);
+      if (tableBody) {
+        tableBody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-muted text-xs">Please <a href="/login" class="text-primary font-semibold underline">log in</a> as a candidate to upload and view resumes.</td></tr>`;
+      }
       return;
     }
-
-    const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith(".pdf") && !lowerName.endsWith(".docx")) {
-      alert("Invalid format: SmartHire AI requires PDF or DOCX format.");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      alert("File size exceeds the 10 MB limit.");
-      return;
-    }
-
-    const progressBox = showUploadProgress(file.name, file.size);
-    if (browseBtn) browseBtn.disabled = true;
 
     try {
-      updateProgressStep(progressBox, 35, "Uploading to secure cloud repository...");
-      
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("is_primary", "true");
+      const res = await fetch("/api/v1/resumes/my-resumes", {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showError(err.detail || "Failed to load uploaded resumes.");
+        return;
+      }
+      allResumes = await res.json();
+      const active =
+        (preferId && allResumes.find(r => r.id === preferId)) ||
+        allResumes.find(r => r.is_primary) ||
+        allResumes[0] ||
+        null;
 
-      setTimeout(() => updateProgressStep(progressBox, 65, "Extracting digital text & validating ATS hierarchy..."), 400);
-      setTimeout(() => updateProgressStep(progressBox, 85, "Executing AI skill & entity extraction engine..."), 800);
+      renderAnalysisOverview(active);
+      renderSkillsPanel(active);
+      renderResumesTable(allResumes);
+    } catch (err) {
+      showError("Network error loading resumes: " + err.message);
+    }
+  }
 
+  async function handleFileUpload(file) {
+    if (!file) return;
+    clearError();
+
+    if (!token) {
+      showError("Please log in as a candidate first to upload resumes.");
+      setTimeout(() => { window.location.href = "/login"; }, 1200);
+      return;
+    }
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith(".pdf") && !lower.endsWith(".docx")) {
+      showError("Invalid file format. SmartHire AI supports PDF (.pdf) and Word (.docx) resumes.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showError("File size exceeds the 5 MB limit. Please upload a smaller file.");
+      return;
+    }
+
+    showProgress(file.name, file.size, 30, "Uploading resume & extracting text…");
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("is_primary", "true");
+    const domainSelect = document.getElementById("target-domain-select");
+    if (domainSelect && domainSelect.value) {
+      formData.append("target_role", domainSelect.value);
+    }
+
+    try {
       const resp = await fetch("/api/v1/resumes/upload", {
         method: "POST",
         headers: { "Authorization": `Bearer ${token}` },
@@ -1170,300 +1794,143 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
 
       if (!resp.ok) {
-        const errData = await resp.json();
-        alert("Upload failed: " + (errData.detail || "Server error"));
-        hideUploadProgress(progressBox);
-      } else {
-        const uploadedData = await resp.json();
-        updateProgressStep(progressBox, 100, `Success! Calibrated ${uploadedData.extracted_skills?.all_skills?.length || 0} skills (ATS: ${uploadedData.ats_score}/100)`);
-        setTimeout(() => {
-          window.location.reload();
-        }, 800);
+        const err = await resp.json().catch(() => ({}));
+        hideProgress();
+        showError(err.detail || "Resume upload or parsing failed.");
+        return;
       }
+
+      const uploaded = await resp.json();
+      const skillsCount = getSkillsObj(uploaded).all_skills.length;
+      showProgress(
+        uploaded.original_filename || file.name,
+        uploaded.file_size || file.size,
+        100,
+        `Analysis complete! ATS ${Math.round(uploaded.ats_score || 0)}/100 • ${skillsCount} skills extracted`
+      );
+      renderAnalysisOverview(uploaded);
+      renderSkillsPanel(uploaded);
+      await loadResumes(uploaded.id);
+      setTimeout(hideProgress, 1200);
     } catch (err) {
-      alert("Upload error: " + err.message);
-      hideUploadProgress(progressBox);
+      hideProgress();
+      showError("Network error during upload: " + err.message);
     } finally {
-      if (browseBtn) browseBtn.disabled = false;
       if (fileInput) fileInput.value = "";
     }
   }
 
-  // Wire Browse Button & File Input
-  if (browseBtn && fileInput) {
-    browseBtn.addEventListener("click", () => fileInput.click());
+  // File input & Replace handlers
+  if (fileInput) {
     fileInput.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (file) handleFileUpload(file);
     });
   }
 
-  // Wire Drag & Drop Hotspot
-  if (dropZone) {
-    ['dragenter', 'dragover'].forEach(eventName => {
-      dropZone.addEventListener(eventName, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropZone.classList.add("ring-2", "ring-primary", "bg-primary-fixed/20");
-      }, false);
+  if (replaceFileInput) {
+    replaceFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file || !targetReplaceId) return;
+      clearError();
+      showProgress(file.name, file.size, 40, "Replacing resume & re-running AI analysis…");
+      const formData = new FormData();
+      formData.append("file", file);
+      try {
+        const resp = await fetch(`/api/v1/resumes/${encodeURIComponent(targetReplaceId)}`, {
+          method: "PUT",
+          headers: { "Authorization": `Bearer ${token}` },
+          body: formData,
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          hideProgress();
+          showError(err.detail || "Failed to replace resume.");
+          return;
+        }
+        const updated = await resp.json();
+        showProgress(updated.original_filename, updated.file_size, 100, "Replacement & analysis complete!");
+        await loadResumes(updated.id);
+        setTimeout(hideProgress, 1000);
+      } catch (err) {
+        hideProgress();
+        showError("Network error replacing resume: " + err.message);
+      } finally {
+        replaceFileInput.value = "";
+        targetReplaceId = null;
+      }
     });
-
-    ['dragleave', 'drop'].forEach(eventName => {
-      dropZone.addEventListener(eventName, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropZone.classList.remove("ring-2", "ring-primary", "bg-primary-fixed/20");
-      }, false);
-    });
-
-    dropZone.addEventListener("drop", (e) => {
-      const dt = e.dataTransfer;
-      const file = dt.files[0];
-      if (file) handleFileUpload(file);
-    }, false);
   }
 
-  // Load and Render Candidate Resumes
-  if (token) {
-    try {
-      const res = await fetch("/api/v1/resumes/my-resumes", {
-        headers: { "Authorization": `Bearer ${token}` }
+  // Drag & drop support
+  if (dropZone) {
+    ["dragenter", "dragover"].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add("border-primary", "bg-blue-50/50");
       });
-      if (res.ok) {
-        const resumes = await res.json();
-        if (resumes && resumes.length > 0) {
-          const activeResume = resumes.find(r => r.is_primary) || resumes[0];
+    });
+    ["dragleave", "drop"].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove("border-primary", "bg-blue-50/50");
+      });
+    });
+    dropZone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files[0];
+      if (file) handleFileUpload(file);
+    });
+  }
 
-          // 1. Update Spotlight Card Filename & Version
-          const spotlightSec = Array.from(document.querySelectorAll("section")).find(s => (s.textContent || "").includes("Primary Active Resume")) || 
-                               document.querySelectorAll("section")[1];
-          if (spotlightSec) {
-            // Filename
-            const nameEl = spotlightSec.querySelector("span.text-on-surface.font-semibold.truncate, span.truncate");
-            if (nameEl) nameEl.innerText = activeResume.original_filename;
-
-            // Version Pill
-            const verPill = spotlightSec.querySelector(".bg-primary-container\\/20, span[class*='primary-container']");
-            if (verPill) verPill.innerText = `v${activeResume.id}.0 Active`;
-
-            // Upload Date & Size
-            const metaContainer = spotlightSec.querySelector(".font-caption.text-caption.text-on-surface-variant");
-            if (metaContainer) {
-              const d = new Date(activeResume.uploaded_at);
-              const formattedDate = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-              const sizeKb = (activeResume.file_size / 1024).toFixed(1);
-              metaContainer.innerHTML = `
-                <span class="flex items-center gap-1">
-                  <span class="material-symbols-outlined text-[14px]">schedule</span> ${formattedDate}
-                </span>
-                <span>•</span>
-                <span>${sizeKb} KB</span>
-                <span>•</span>
-                <span class="inline-flex items-center gap-1 text-primary font-medium">
-                  <span class="w-1.5 h-1.5 rounded-full bg-primary"></span> Active & Verified
-                </span>
-              `;
-            }
-
-            // Metric Insights Row: ATS Score, Experience, Matched Role
-            const metricPills = spotlightSec.querySelectorAll(".grid.grid-cols-2.md\\:grid-cols-4 > div, div.grid > div");
-            if (metricPills && metricPills.length >= 3) {
-              const atsVal = metricPills[0].querySelector(".font-headline-sm, span.font-bold");
-              if (atsVal && activeResume.ats_score != null) {
-                atsVal.innerText = `${Math.round(activeResume.ats_score)} / 100`;
-              }
-              const expVal = metricPills[1].querySelector(".font-headline-sm, span.font-bold");
-              if (expVal) {
-                expVal.innerText = `${activeResume.experience_years ? activeResume.experience_years + ' Years' : 'Entry Level'}`;
-              }
-              const roleVal = metricPills[2].querySelector(".font-headline-sm, span.font-bold");
-              if (roleVal) {
-                roleVal.innerText = activeResume.detected_role || 'General Tech';
-              }
-            }
-
-            // Render Extracted Skills Pill Container inside Spotlight Card
-            let skillsBox = spotlightSec.querySelector("#extracted-skills-display");
-            if (!skillsBox) {
-              skillsBox = document.createElement("div");
-              skillsBox.id = "extracted-skills-display";
-              skillsBox.className = "flex flex-col gap-2 p-3 rounded-xl bg-surface-bright border border-outline-variant/20 mt-2";
-              spotlightSec.appendChild(skillsBox);
-            }
-            const allExtracted = activeResume.extracted_skills?.all_skills || [];
-            if (allExtracted.length > 0) {
-              const pillsHtml = allExtracted.slice(0, 18).map(s => `
-                <span class="px-2.5 py-1 rounded-full bg-primary-fixed/70 text-on-primary-fixed font-label-sm text-[12px] font-medium shadow-xs">
-                  ${s}
-                </span>
-              `).join("");
-              skillsBox.innerHTML = `
-                <div class="flex items-center justify-between">
-                  <span class="font-label-sm text-label-sm text-on-surface font-semibold flex items-center gap-1">
-                    <span class="material-symbols-outlined text-[16px] text-primary">psychology</span>
-                    AI Extracted Skills (${allExtracted.length})
-                  </span>
-                  <span class="font-caption text-caption text-primary font-medium">Calibrated for Mock Interviews</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5 pt-1">
-                  ${pillsHtml}
-                  ${allExtracted.length > 18 ? `<span class="px-2 py-1 text-[11px] text-outline font-medium">+${allExtracted.length - 18} more</span>` : ''}
-                </div>
-              `;
-            }
-
-            // Spotlight Quick Actions
-            // Preview Button
-            const previewBtn = Array.from(spotlightSec.querySelectorAll("button")).find(b => (b.getAttribute("title") || "").includes("Preview") || (b.textContent || "").includes("Preview"));
-            if (previewBtn) {
-              previewBtn.onclick = () => window.open(`/api/v1/resumes/download/${activeResume.id}`, "_blank");
-            }
-
-            // Download Button
-            const dlBtn = Array.from(spotlightSec.querySelectorAll("button")).find(b => (b.getAttribute("title") || "").includes("Download") || (b.textContent || "").includes("Download"));
-            if (dlBtn) {
-              dlBtn.onclick = () => window.open(`/api/v1/resumes/download/${activeResume.id}`, "_blank");
-            }
-
-            // Replace Button
-            const replaceBtn = Array.from(spotlightSec.querySelectorAll("button")).find(b => (b.getAttribute("title") || "").includes("Replace") || (b.textContent || "").includes("Replace"));
-            if (replaceBtn) {
-              replaceBtn.onclick = () => {
-                targetReplaceId = activeResume.id;
-                replaceFileInput.click();
-              };
-            }
-
-            // Delete Button
-            const delBtn = spotlightSec.querySelector("button[title*='Delete']");
-            if (delBtn) {
-              delBtn.onclick = async () => {
-                if (confirm(`Are you sure you want to delete ${activeResume.original_filename}?`)) {
-                  await fetch(`/api/v1/resumes/${activeResume.id}`, {
-                    method: "DELETE",
-                    headers: { "Authorization": `Bearer ${token}` }
-                  });
-                  alert("Resume removed.");
-                  window.location.reload();
-                }
-              };
-            }
-          }
-
-          // 2. Update Version History Table
-          const tbody = document.querySelector("table tbody");
-          const countPill = Array.from(document.querySelectorAll("span")).find(s => (s.textContent || "").includes("versions") || s.classList.contains("bg-secondary-container"));
-          if (countPill) countPill.innerText = `${resumes.length} version${resumes.length === 1 ? '' : 's'}`;
-
-          if (tbody) {
-            tbody.innerHTML = "";
-            resumes.forEach(resume => {
-              const tr = document.createElement("tr");
-              tr.className = "hover:bg-surface-bright transition-colors group";
-              const uploadDate = new Date(resume.uploaded_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-              const sizeKb = (resume.file_size / 1024).toFixed(1) + " KB";
-              const isPrimary = resume.is_primary;
-
-              tr.innerHTML = `
-                <td class="py-3.5 px-4">
-                  <div class="flex items-center gap-2.5 min-w-[220px]">
-                    <span class="material-symbols-outlined text-[20px] ${isPrimary ? 'text-primary' : 'text-outline'} flex-shrink-0">
-                      ${resume.original_filename.toLowerCase().endsWith('.pdf') ? 'picture_as_pdf' : 'description'}
-                    </span>
-                    <span class="font-body-medium text-body-medium text-on-surface truncate" title="${resume.original_filename}">
-                      ${resume.original_filename}
-                    </span>
-                  </div>
-                </td>
-                <td class="py-3.5 px-4 font-label-sm text-label-sm ${isPrimary ? 'font-semibold text-primary' : 'text-on-surface-variant'}">
-                  v${resume.id}.0 ${isPrimary ? '(Primary)' : '(Archived)'}
-                </td>
-                <td class="py-3.5 px-4 font-caption text-caption text-on-surface-variant">${uploadDate}</td>
-                <td class="py-3.5 px-4 font-caption text-caption text-on-surface-variant">${sizeKb}</td>
-                <td class="py-3.5 px-4">
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full ${isPrimary ? 'bg-primary-fixed text-on-primary-fixed' : 'bg-secondary-container text-on-secondary-container'} font-label-sm text-[11px] font-semibold">
-                    ${isPrimary ? '<span class="w-1.5 h-1.5 rounded-full bg-primary"></span> Active' : 'Archived'}
-                  </span>
-                </td>
-                <td class="py-3.5 px-4 text-right">
-                  <div class="inline-flex items-center gap-1">
-                    <button class="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors" title="Download" onclick="window.open('/api/v1/resumes/download/${resume.id}', '_blank')">
-                      <span class="material-symbols-outlined text-[18px]">download</span>
-                    </button>
-                    ${!isPrimary ? `
-                      <button class="px-2 py-1 rounded-lg text-primary hover:bg-primary-fixed/40 font-label-sm text-[11px] font-semibold transition-colors btn-set-primary" data-id="${resume.id}" title="Make Primary">
-                        Set as Primary
-                      </button>
-                    ` : ''}
-                    <button class="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors btn-replace" data-id="${resume.id}" title="Replace">
-                      <span class="material-symbols-outlined text-[18px]">autorenew</span>
-                    </button>
-                    <button class="p-1.5 rounded-lg text-error hover:bg-error-container/40 transition-colors btn-delete" data-id="${resume.id}" data-name="${resume.original_filename}" title="Delete">
-                      <span class="material-symbols-outlined text-[18px]">delete</span>
-                    </button>
-                  </div>
-                </td>
-              `;
-              tbody.appendChild(tr);
+  // Table delegated click handler
+  if (tableBody) {
+    tableBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (btn) {
+        e.stopPropagation();
+        const action = btn.dataset.action;
+        const id = btn.dataset.id;
+        const name = btn.dataset.name;
+        if (action === "analyze") {
+          await triggerReanalyze(id, name);
+        } else if (action === "download") {
+          await downloadResumeFile(id, name);
+        } else if (action === "primary") {
+          const resp = await fetch(`/api/v1/resumes/${encodeURIComponent(id)}/set-primary`, {
+            method: "PATCH",
+            headers: { "Authorization": `Bearer ${token}` },
+          });
+          if (resp.ok) await loadResumes(id);
+        } else if (action === "replace") {
+          targetReplaceId = id;
+          if (replaceFileInput) replaceFileInput.click();
+        } else if (action === "delete") {
+          if (confirm(`Delete resume "${name}"?`)) {
+            const resp = await fetch(`/api/v1/resumes/${encodeURIComponent(id)}`, {
+              method: "DELETE",
+              headers: { "Authorization": `Bearer ${token}` },
             });
-
-            // Wire Table Actions
-            tbody.querySelectorAll(".btn-set-primary").forEach(btn => {
-              btn.onclick = async () => {
-                const id = btn.getAttribute("data-id");
-                await fetch(`/api/v1/resumes/${id}/set-primary`, {
-                  method: "PATCH",
-                  headers: { "Authorization": `Bearer ${token}` }
-                });
-                window.location.reload();
-              };
-            });
-
-            tbody.querySelectorAll(".btn-replace").forEach(btn => {
-              btn.onclick = () => {
-                targetReplaceId = btn.getAttribute("data-id");
-                replaceFileInput.click();
-              };
-            });
-
-            tbody.querySelectorAll(".btn-delete").forEach(btn => {
-              btn.onclick = async () => {
-                const id = btn.getAttribute("data-id");
-                const name = btn.getAttribute("data-name");
-                if (confirm(`Delete resume ${name}?`)) {
-                  await fetch(`/api/v1/resumes/${id}`, {
-                    method: "DELETE",
-                    headers: { "Authorization": `Bearer ${token}` }
-                  });
-                  window.location.reload();
-                }
-              };
-            });
-          }
-
-          // 3. Update Sidebar Widgets: Readiness & Practice Mock Button
-          const readinessPill = Array.from(document.querySelectorAll(".bg-surface-container-low .text-primary.font-semibold")).find(el => (el.textContent || "").includes("Calibrated"));
-          if (readinessPill && activeResume.ats_score != null) {
-            readinessPill.innerText = `${Math.round(activeResume.ats_score)}% Calibrated`;
-          }
-          const readinessBar = document.querySelector(".bg-surface-container-highest .bg-primary");
-          if (readinessBar && activeResume.ats_score != null) {
-            readinessBar.style.width = `${Math.round(activeResume.ats_score)}%`;
-          }
-
-          // Practice Interview with this Resume Button
-          const practiceBtn = Array.from(document.querySelectorAll("button")).find(b => (b.textContent || "").includes("Practice Interview"));
-          if (practiceBtn) {
-            practiceBtn.onclick = () => {
-              window.location.href = `/live-mock-interview?resume_id=${activeResume.id}`;
-            };
+            if (resp.ok) await loadResumes();
           }
         }
+        return;
       }
-    } catch(e) {
-      console.error("Resume page load error:", e);
-    }
+
+      const row = e.target.closest("tr[data-row-id]");
+      if (row) {
+        const picked = allResumes.find(r => r.id === row.dataset.rowId);
+        if (picked) {
+          renderAnalysisOverview(picked);
+          renderSkillsPanel(picked);
+          renderResumesTable(allResumes);
+        }
+      }
+    });
   }
+
+  await loadResumes();
 });
 </script>
 """
@@ -1971,8 +2438,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       gaze_direction_counts: { center: 0, left: 0, right: 0, up: 0, down: 0, face_not_detected: 0 },
     };
 
-    // Camera Preview State
-    let isCamActive = true;
+    // Live Webcam State (Real MediaDevices Stream — No Static Image)
+    let isCamActive = false;
+    let candidateWebcamStream = null;
+    let availableVideoDevices = [];
+    let selectedVideoDeviceId = null;
 
     // Query room elements
     const transcriptFeed = document.getElementById("transcript-feed");
@@ -2024,24 +2494,170 @@ document.addEventListener("DOMContentLoaded", async () => {
       submitContainer.insertBefore(prevBtn, submitContainer.firstChild);
     }
 
-    // Camera toggle button
-    if (camBtn) {
-      camBtn.onclick = () => {
-        isCamActive = !isCamActive;
-        const pip = document.querySelector(".aspect-video.rounded-xl") || document.querySelector("div.w-32.aspect-video");
-        const camIcon = camBtn.querySelector(".material-symbols-outlined");
-        if (isCamActive) {
+    // Real Webcam Controls (MediaDevices.getUserMedia — audio:false so mic is never disturbed)
+    function updateCamOverlay({ state = "off", text = "Camera off", icon = "videocam_off" } = {}) {
+      const videoEl = document.getElementById("candidate-webcam-video");
+      const loadingEl = document.getElementById("candidate-cam-loading");
+      const statusEl = document.getElementById("candidate-cam-status");
+      const statusIcon = document.getElementById("candidate-cam-status-icon");
+      const statusText = document.getElementById("candidate-cam-status-text");
+      const camIcon = camBtn ? camBtn.querySelector(".material-symbols-outlined") : null;
+
+      if (state === "live") {
+        if (videoEl) videoEl.classList.remove("hidden");
+        if (loadingEl) loadingEl.classList.add("hidden");
+        if (statusEl) statusEl.classList.add("hidden");
+        if (camBtn) {
           camBtn.classList.remove("bg-slate-200", "text-slate-600");
           camBtn.classList.add("bg-card", "text-text");
-          if (camIcon) camIcon.innerText = "videocam";
-          if (pip) pip.style.display = "block";
-        } else {
+          camBtn.title = "Turn Camera Off";
+        }
+        if (camIcon) camIcon.innerText = "videocam";
+      } else if (state === "loading") {
+        if (videoEl) videoEl.classList.add("hidden");
+        if (loadingEl) loadingEl.classList.remove("hidden");
+        if (statusEl) statusEl.classList.add("hidden");
+        if (camIcon) camIcon.innerText = "videocam";
+      } else {
+        if (videoEl) videoEl.classList.add("hidden");
+        if (loadingEl) loadingEl.classList.add("hidden");
+        if (statusEl) statusEl.classList.remove("hidden");
+        if (statusIcon) statusIcon.innerText = icon;
+        if (statusText) statusText.innerText = text;
+        if (camBtn) {
           camBtn.classList.add("bg-slate-200", "text-slate-600");
           camBtn.classList.remove("bg-card", "text-text");
-          if (camIcon) camIcon.innerText = "videocam_off";
-          if (pip) pip.style.display = "none";
+          camBtn.title = "Turn Camera On";
+        }
+        if (camIcon) camIcon.innerText = "videocam_off";
+      }
+    }
+
+    async function refreshVideoDevices() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        availableVideoDevices = devices.filter(d => d.kind === "videoinput");
+        const switchBtn = document.getElementById("candidate-cam-switch-btn");
+        if (switchBtn) {
+          if (availableVideoDevices.length > 1 && isCamActive) {
+            switchBtn.classList.remove("hidden");
+          } else {
+            switchBtn.classList.add("hidden");
+          }
+        }
+      } catch (e) {}
+    }
+
+    function stopCandidateWebcam(statusText = "Camera off") {
+      if (candidateWebcamStream) {
+        try { candidateWebcamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        candidateWebcamStream = null;
+      }
+      const videoEl = document.getElementById("candidate-webcam-video");
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
+      isCamActive = false;
+      const switchBtn = document.getElementById("candidate-cam-switch-btn");
+      if (switchBtn) switchBtn.classList.add("hidden");
+      updateCamOverlay({ state: "off", text: statusText, icon: "videocam_off" });
+    }
+
+    async function startCandidateWebcam(deviceId = null) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        isCamActive = false;
+        updateCamOverlay({ state: "error", text: "Camera unsupported", icon: "error" });
+        return false;
+      }
+
+      updateCamOverlay({ state: "loading" });
+      if (candidateWebcamStream) {
+        try { candidateWebcamStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+        candidateWebcamStream = null;
+      }
+
+      const videoConstraints = deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 360 } }
+        : { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } };
+
+      try {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+        } catch (constraintErr) {
+          if (constraintErr && constraintErr.name === "OverconstrainedError") {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } else {
+            throw constraintErr;
+          }
+        }
+
+        candidateWebcamStream = stream;
+        const activeTrack = stream.getVideoTracks()[0];
+        if (activeTrack && activeTrack.getSettings) {
+          selectedVideoDeviceId = activeTrack.getSettings().deviceId || deviceId;
+        }
+
+        const videoEl = document.getElementById("candidate-webcam-video");
+        if (videoEl) {
+          videoEl.srcObject = stream;
+          await videoEl.play();
+        }
+        isCamActive = true;
+        updateCamOverlay({ state: "live" });
+        await refreshVideoDevices();
+        return true;
+      } catch (err) {
+        isCamActive = false;
+        let msg = "Camera unavailable";
+        if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+          msg = "Permission denied";
+        } else if (err && (err.name === "NotFoundError" || err.name === "DevicesNotFoundError")) {
+          msg = "No camera found";
+        } else if (err && (err.name === "NotReadableError" || err.name === "TrackStartError")) {
+          msg = "Camera in use";
+        }
+        updateCamOverlay({ state: "error", text: msg, icon: "videocam_off" });
+        console.warn("Candidate webcam error:", err);
+        return false;
+      }
+    }
+
+    async function switchCandidateCamera() {
+      await refreshVideoDevices();
+      if (availableVideoDevices.length < 2) return;
+      const curIdx = availableVideoDevices.findIndex(d => d.deviceId === selectedVideoDeviceId);
+      const nextIdx = (curIdx + 1) % availableVideoDevices.length;
+      const nextId = availableVideoDevices[nextIdx].deviceId;
+      await startCandidateWebcam(nextId);
+    }
+
+    const camSwitchBtn = document.getElementById("candidate-cam-switch-btn");
+    if (camSwitchBtn) {
+      camSwitchBtn.onclick = () => switchCandidateCamera();
+    }
+
+    // Camera toggle button (real live MediaStream ON/OFF)
+    if (camBtn) {
+      camBtn.onclick = async () => {
+        if (isCamActive && candidateWebcamStream) {
+          if (eyeConsentGranted) {
+            await stopEyeContactTracking(true);
+            const eyeToggle = document.getElementById("eye-consent-toggle");
+            if (eyeToggle) eyeToggle.checked = false;
+          }
+          stopCandidateWebcam("Camera off");
+        } else {
+          await startCandidateWebcam(selectedVideoDeviceId);
         }
       };
+    }
+
+    // Auto-start real webcam preview cleanly on room load (never blocks interview if denied)
+    updateCamOverlay({ state: "off", text: "Camera off", icon: "videocam_off" });
+    if (sessionId) {
+      startCandidateWebcam();
     }
 
     // Pause timer button
@@ -2350,6 +2966,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         startCountdownTimer();
         initializeSpeechRecognition(true);
+        if (!isCamActive) startCandidateWebcam();
         renderCurrentQuestion();
 
       } catch(netErr) {
@@ -2420,6 +3037,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
           startCountdownTimer();
           initializeSpeechRecognition(true);
+          if (!isCamActive) startCandidateWebcam();
           renderCurrentQuestion();
           return;
         } else {
@@ -2762,6 +3380,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
           startCountdownTimer();
           initializeSpeechRecognition(true);
+          if (!isCamActive) startCandidateWebcam();
           renderCurrentQuestion();
 
         } catch(netErr) {
@@ -3030,36 +3649,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
 
-      updateEyeIndicatorBadge(0, "center", false, "Requesting webcam permission...");
-      try {
-        eyeStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240, facingMode: "user" }, audio: false });
-      } catch (err) {
-        eyeConsentGranted = false;
-        const t = document.getElementById("eye-consent-toggle");
-        if (t) t.checked = false;
-        const msg = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")
-          ? "Webcam permission denied • Allow camera to track eye contact"
-          : (err && err.name === "NotFoundError" ? "No webcam detected" : "Camera error • Unable to start tracking");
-        updateEyeIndicatorBadge(0, "face_not_detected", false, msg);
-        return;
+      // Reuse the live candidate webcam stream instead of opening a duplicate camera stream
+      if (!candidateWebcamStream || !isCamActive) {
+        const started = await startCandidateWebcam(selectedVideoDeviceId);
+        if (!started || !candidateWebcamStream) {
+          eyeConsentGranted = false;
+          const t = document.getElementById("eye-consent-toggle");
+          if (t) t.checked = false;
+          updateEyeIndicatorBadge(0, "face_not_detected", false, "Webcam permission denied or unavailable");
+          return;
+        }
       }
 
+      eyeStream = candidateWebcamStream;
+      eyeVideoEl = document.getElementById("candidate-webcam-video");
       eyeConsentGranted = true;
-      const pip = document.querySelector(".aspect-video.rounded-xl") || document.querySelector("div.w-32.aspect-video");
-      if (pip) {
-        eyeVideoEl = document.getElementById("eye-live-video");
-        if (!eyeVideoEl) {
-          eyeVideoEl = document.createElement("video");
-          eyeVideoEl.id = "eye-live-video";
-          eyeVideoEl.autoplay = true;
-          eyeVideoEl.muted = true;
-          eyeVideoEl.playsInline = true;
-          eyeVideoEl.className = "w-full h-full object-cover absolute inset-0 scale-x-[-1]";
-          pip.appendChild(eyeVideoEl);
-        }
-        eyeVideoEl.srcObject = eyeStream;
-        try { await eyeVideoEl.play(); } catch (e) {}
-      }
 
       updateEyeIndicatorBadge(100, "center", true, "Loading MediaPipe eye tracker...");
       await loadMediaPipeFaceLandmarker();
@@ -3125,12 +3729,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       eyeConsentGranted = false;
       if (eyeLoopTimer) { clearInterval(eyeLoopTimer); eyeLoopTimer = null; }
       if (eyeSyncTimer) { clearInterval(eyeSyncTimer); eyeSyncTimer = null; }
-      if (eyeStream) {
-        try { eyeStream.getTracks().forEach(t => t.stop()); } catch (e) {}
-        eyeStream = null;
-      }
-      const v = document.getElementById("eye-live-video");
-      if (v) v.remove();
+      // Keep live candidate webcam preview active unless user explicitly clicks Camera Off
+      eyeStream = null;
       eyeVideoEl = null;
       updateEyeIndicatorBadge(0, "center", false, "Eye-contact tracking stopped");
     }
@@ -3907,6 +4507,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (eyeConsentGranted) {
         await stopEyeContactTracking(true);
       }
+      stopCandidateWebcam("Session ended");
       updateMicUI(false);
 
       modalOverlay.style.display = "flex";
@@ -4868,84 +5469,547 @@ document.addEventListener("DOMContentLoaded", async () => {
 # Script for Admin Dashboard Page
 ADMIN_DASHBOARD_SCRIPT = """
 <script>
-document.addEventListener("DOMContentLoaded", async () => {
+document.addEventListener("DOMContentLoaded", () => {
   const token = localStorage.getItem("smarthire_token");
-  if (!token) return;
+  if (!token) {
+    window.location.href = "/login";
+    return;
+  }
 
-  try {
-    // 1. Load Stats
-    const statsRes = await fetch("/api/v1/users/admin/stats", {
-      headers: { "Authorization": `Bearer ${token}` }
-    });
-    if (statsRes.ok) {
-      const stats = await statsRes.json();
-      document.querySelectorAll(".total-users-stat").forEach(el => el.innerText = stats.total_users);
-      document.querySelectorAll(".active-users-stat").forEach(el => el.innerText = stats.active_users);
-      const candStat = document.getElementById("candidates-stat");
-      if (candStat && stats.candidates_count != null) candStat.innerText = stats.candidates_count;
-      const recStat = document.getElementById("recruiters-stat");
-      if (recStat && stats.recruiters_count != null) recStat.innerText = stats.recruiters_count;
+  let currentAdminId = null;
+  let currentUsers = [];
+  let currentAuditLogs = [];
+  let selectedRoleFilter = "all";
+  let selectedUserForRole = null;
+  let pendingNewRole = null;
+  let searchTimer = null;
+
+  const tbody = document.getElementById("admin-user-table-body");
+  const userCountEl = document.getElementById("admin-user-count");
+  const searchInput = document.getElementById("admin-user-search");
+  const searchClearBtn = document.getElementById("admin-search-clear");
+  const roleTabsContainer = document.getElementById("admin-role-tabs");
+  const refreshBtn = document.getElementById("admin-refresh-users");
+  const auditListEl = document.getElementById("admin-role-audit-list");
+  const exportAuditBtn = document.getElementById("admin-export-audit-btn");
+  const refreshAllBtn = document.getElementById("admin-refresh-all-btn");
+
+  const profileModal = document.getElementById("view-profile-modal");
+  const profileBody = document.getElementById("view-profile-body");
+  const profileCloseBtn = document.getElementById("view-profile-close-btn");
+  const profileDismissBtn = document.getElementById("view-profile-dismiss-btn");
+
+  const editModal = document.getElementById("edit-role-modal");
+  const editNameEl = document.getElementById("edit-role-user-name");
+  const editEmailEl = document.getElementById("edit-role-user-email");
+  const editCurrentBadge = document.getElementById("edit-role-current-badge");
+  const editSelect = document.getElementById("edit-role-new-select");
+  const editError = document.getElementById("edit-role-error");
+  const editCloseBtn = document.getElementById("edit-role-close-btn");
+  const editCancelBtn = document.getElementById("edit-role-cancel-btn");
+  const editContinueBtn = document.getElementById("edit-role-continue-btn");
+
+  const confirmModal = document.getElementById("confirm-role-modal");
+  const confirmSummary = document.getElementById("confirm-role-summary");
+  const confirmBackBtn = document.getElementById("confirm-role-back-btn");
+  const confirmSubmitBtn = document.getElementById("confirm-role-submit-btn");
+
+  const toastEl = document.getElementById("admin-toast");
+  let toastTimer = null;
+
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showToast(message, type = "success") {
+    if (!toastEl) return;
+    if (toastTimer) clearTimeout(toastTimer);
+    const isErr = type === "error";
+    toastEl.className = "fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 transition-all " +
+      (isErr
+        ? "bg-red-50 border-red-200 text-red-800"
+        : "bg-emerald-50 border-emerald-200 text-emerald-800");
+    toastEl.innerHTML = `<span class="material-symbols-outlined text-[18px]">${isErr ? "error" : "check_circle"}</span><span>${escapeHtml(message)}</span>`;
+    toastTimer = setTimeout(() => { toastEl.classList.add("hidden"); }, 4500);
+  }
+
+  function formatRole(role) {
+    const r = String(role || "").toLowerCase();
+    return r ? r.charAt(0).toUpperCase() + r.slice(1) : "Unknown";
+  }
+
+  function roleBadgeClass(role) {
+    const r = String(role || "").toLowerCase();
+    if (r === "admin") return "bg-slate-900 text-white";
+    if (r === "recruiter") return "bg-purple-50 text-purple-700 border border-purple-200";
+    return "bg-blue-50 text-primary border border-blue-200";
+  }
+
+  function getInitials(name, email) {
+    const src = (name || email || "U").trim();
+    const parts = src.split(/\\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return src.slice(0, 2).toUpperCase();
+  }
+
+  async function authFetch(url, options = {}) {
+    const headers = Object.assign({ "Authorization": `Bearer ${token}` }, options.headers || {});
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    if (res.status === 401) {
+      localStorage.removeItem("smarthire_token");
+      showToast("Session expired. Please sign in again.", "error");
+      setTimeout(() => { window.location.href = "/login"; }, 1200);
+    }
+    return res;
+  }
+
+  async function loadCurrentAdmin() {
+    try {
+      const res = await authFetch("/api/v1/users/me");
+      if (res.ok) {
+        const me = await res.json();
+        currentAdminId = me.id;
+        document.querySelectorAll("[data-user-name]").forEach(el => {
+          el.textContent = me.full_name || me.email || "Administrator";
+        });
+      }
+    } catch (_) {}
+  }
+
+  async function loadStats() {
+    try {
+      const res = await authFetch("/api/v1/users/admin/stats");
+      if (!res.ok) return;
+      const payload = await res.json();
+      const d = payload && payload.data ? payload.data : payload;
+      const total = Number(d.total_users ?? 0);
+      const candidates = Number(d.candidates ?? 0);
+      const recruiters = Number(d.recruiters ?? 0);
+      const admins = Number(d.admins ?? 0);
+      const active = Number(d.active_users ?? 0);
+      const inactive = Number(d.inactive_users ?? d.suspended_users ?? 0);
+      const pct = total > 0 ? ((active / total) * 100).toFixed(1) + "%" : "—";
+
+      const totalEl = document.getElementById("admin-total-users");
+      const candEl = document.getElementById("admin-candidates-stat");
+      const recEl = document.getElementById("admin-recruiters-stat");
+      const admEl = document.getElementById("admin-admins-stat");
+      const activeEl = document.getElementById("admin-active-users");
+      const inactiveEl = document.getElementById("admin-inactive-users");
+      const pctEl = document.getElementById("admin-retention-pct");
+
+      if (totalEl) totalEl.textContent = total.toLocaleString();
+      if (candEl) candEl.textContent = candidates.toLocaleString();
+      if (recEl) recEl.textContent = recruiters.toLocaleString();
+      if (admEl) admEl.textContent = admins.toLocaleString();
+      if (activeEl) activeEl.textContent = active.toLocaleString();
+      if (inactiveEl) inactiveEl.textContent = inactive.toLocaleString();
+      if (pctEl) pctEl.textContent = pct;
+    } catch (_) {}
+  }
+
+  function renderUsers(users) {
+    if (!tbody) return;
+    if (userCountEl) {
+      userCountEl.textContent = `${users.length} ${users.length === 1 ? "user" : "users"} shown`;
+    }
+    if (!users.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-muted text-xs">No users match your search or role filter.</td></tr>`;
+      return;
     }
 
-    // 2. Load Users Table
-    const usersRes = await fetch("/api/v1/users/admin/users", {
-      headers: { "Authorization": `Bearer ${token}` }
-    });
-    if (usersRes.ok) {
-      const users = await usersRes.json();
-      const tbody = document.getElementById("admin-user-table-body");
-      if (tbody && users.length > 0) {
-        tbody.innerHTML = users.map(u => {
-          const isSuspended = u.account_status === "suspended";
-          const statusBadge = isSuspended ?
-            `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background-color: #FEE2E2; color: #DC2626;">Suspended</span>` :
-            `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background-color: #DCFCE7; color: #15803D;">Active</span>`;
-          const toggleAction = isSuspended ? "Activate" : "Suspend";
-          const toggleClass = isSuspended ? "text-emerald-600 hover:bg-emerald-50" : "text-amber-600 hover:bg-amber-50";
+    tbody.innerHTML = users.map(u => {
+      const isSelf = currentAdminId && u.id === currentAdminId;
+      const isAdminRole = String(u.role || "").toLowerCase() === "admin";
+      const statusStr = String(u.account_status || "active").toLowerCase();
+      const isActive = statusStr === "active";
+      const statusBadge = isActive
+        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Active</span>`
+        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span>${escapeHtml(statusStr.charAt(0).toUpperCase() + statusStr.slice(1))}</span>`;
+      const regDate = u.created_at ? new Date(u.created_at).toLocaleDateString() : "—";
+      const lastLogin = u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never";
+      const shortId = String(u.id || "").slice(0, 8);
+      const toggleLabel = isActive ? "Deactivate" : "Activate";
+      const toggleCls = isActive
+        ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+        : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100";
+      const initials = getInitials(u.full_name, u.email);
+      const avatarCls = isAdminRole
+        ? "bg-slate-200 text-slate-800 border-slate-300"
+        : (u.role === "recruiter"
+            ? "bg-purple-100 text-purple-700 border-purple-200"
+            : "bg-blue-100 text-primary border-blue-200");
 
-          return `
-            <tr class="border-b border-slate-100 hover:bg-slate-50/80 transition-colors">
-              <td class="py-3 px-4">
-                <span class="font-semibold text-slate-900 block text-[13px]">${u.full_name || 'User'}</span>
-                <span class="text-slate-400 text-xs">${u.email}</span>
-              </td>
-              <td class="py-3 px-4 text-slate-700 capitalize text-[13px] font-medium">${u.role}</td>
-              <td class="py-3 px-4">${statusBadge}</td>
-              <td class="py-3 px-4 text-slate-400 text-xs">${u.created_at ? new Date(u.created_at).toLocaleDateString() : 'Active'}</td>
-              <td class="py-3 px-4 text-right">
-                <button onclick="toggleUserStatus(${u.id}, '${u.account_status}', '${u.email}')" class="px-2.5 py-1 text-xs font-semibold rounded border border-slate-200 ${toggleClass}">
-                  ${toggleAction}
-                </button>
-              </td>
-            </tr>
-          `;
-        }).join('');
+      const viewBtn = `<a href="/admin-user-detail?id=${encodeURIComponent(u.id)}" class="px-2.5 py-1 rounded-lg border border-border bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50 transition-colors inline-flex items-center" title="Open full user profile & activity history">View Profile</a>`;
+
+      const editBtn = isSelf
+        ? `<span class="text-[10px] font-semibold text-muted px-2 py-1 rounded-lg bg-slate-100">You</span>`
+        : `<button type="button" data-action="edit-role" data-user-id="${escapeHtml(u.id)}" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50 text-primary text-[11px] font-semibold hover:bg-blue-100 transition-colors">Edit Role</button>`;
+
+      const statusBtn = isSelf
+        ? ""
+        : `<button type="button" data-action="toggle-status" data-user-id="${escapeHtml(u.id)}" data-current-status="${escapeHtml(statusStr)}" data-user-email="${escapeHtml(u.email)}" class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${toggleCls}">${toggleLabel}</button>`;
+
+      return `
+        <tr class="hover:bg-slate-50/80 transition-colors">
+          <td class="py-3 px-3 whitespace-nowrap">
+            <button type="button" data-action="copy-id" data-user-id="${escapeHtml(u.id)}" title="Click to copy full ID: ${escapeHtml(u.id)}" class="font-mono text-[11px] text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded-md border border-slate-200 transition-colors">
+              ${escapeHtml(shortId)}…
+            </button>
+          </td>
+          <td class="py-3 px-3 whitespace-nowrap">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-full font-bold flex items-center justify-center text-[10px] border shrink-0 ${avatarCls}">${escapeHtml(initials)}</div>
+              <span class="font-bold text-text">${escapeHtml(u.full_name || "User")}</span>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-muted whitespace-nowrap">${escapeHtml(u.email)}</td>
+          <td class="py-3 px-3 whitespace-nowrap">
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize ${roleBadgeClass(u.role)}">${escapeHtml(formatRole(u.role))}</span>
+          </td>
+          <td class="py-3 px-3 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-3 px-3 text-muted whitespace-nowrap">${escapeHtml(regDate)}</td>
+          <td class="py-3 px-3 text-muted whitespace-nowrap text-[11px]">${escapeHtml(lastLogin)}</td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <div class="inline-flex items-center justify-end gap-1.5">
+              ${viewBtn}
+              ${editBtn}
+              ${statusBtn}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  async function loadUsers() {
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-muted text-xs"><span class="inline-flex items-center gap-2"><span class="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></span>Loading users…</span></td></tr>`;
+    }
+    const params = new URLSearchParams();
+    const q = searchInput ? searchInput.value.trim() : "";
+    const r = selectedRoleFilter || "all";
+    if (q) params.set("search", q);
+    if (r && r !== "all") params.set("role", r);
+    params.set("limit", "200");
+
+    try {
+      const res = await authFetch(`/api/v1/users/admin/users?${params.toString()}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = err.detail || "Unable to load users directory.";
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-red-600 text-xs font-medium">${escapeHtml(msg)}</td></tr>`;
+        }
+        return;
+      }
+      currentUsers = await res.json();
+      renderUsers(currentUsers);
+    } catch (err) {
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-red-600 text-xs font-medium">Network error loading users. Click Refresh to try again.</td></tr>`;
       }
     }
-  } catch(e){}
-});
-
-window.toggleUserStatus = async (userId, currentStatus, email) => {
-  const token = localStorage.getItem("smarthire_token");
-  const newStatus = currentStatus === "active" ? "suspended" : "active";
-  if (!confirm(`Are you sure you want to change status of ${email} to ${newStatus}?`)) return;
-
-  try {
-    const patchRes = await fetch(`/api/v1/users/admin/users/${userId}/status`, {
-      method: "PATCH",
-      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ account_status: newStatus })
-    });
-    if (patchRes.ok) {
-      alert(`Account status updated to ${newStatus}.`);
-      window.location.reload();
-    } else {
-      alert("Failed to update user status.");
-    }
-  } catch(err) {
-    alert("Network error: " + err.message);
   }
-};
+
+  async function openViewProfileModal(userId) {
+    if (!profileModal || !profileBody) return;
+    profileModal.classList.remove("hidden");
+    profileBody.innerHTML = `<div class="py-8 text-center text-muted inline-flex w-full justify-center items-center gap-2"><span class="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></span>Loading user profile…</div>`;
+
+    try {
+      const res = await authFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        profileBody.innerHTML = `<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-medium">${escapeHtml(err.detail || "Failed to load user profile.")}</div>`;
+        return;
+      }
+      const u = await res.json();
+      const initials = getInitials(u.full_name, u.email);
+      const isActive = String(u.account_status || "").toLowerCase() === "active";
+      const createdAt = u.created_at ? new Date(u.created_at).toLocaleString() : "—";
+      const updatedAt = u.updated_at ? new Date(u.updated_at).toLocaleString() : "—";
+
+      profileBody.innerHTML = `
+        <div class="flex items-center gap-3 pb-3 border-b border-border">
+          <div class="w-12 h-12 rounded-2xl bg-blue-100 text-primary border border-blue-200 font-extrabold text-base flex items-center justify-center shrink-0">
+            ${escapeHtml(initials)}
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-text truncate">${escapeHtml(u.full_name || "User")}</div>
+            <div class="text-xs text-muted truncate">${escapeHtml(u.email)}</div>
+            <div class="flex items-center gap-1.5 mt-1">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${roleBadgeClass(u.role)}">${escapeHtml(formatRole(u.role))}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-red-50 text-red-700 border border-red-200"} capitalize">${escapeHtml(u.account_status || "active")}</span>
+            </div>
+          </div>
+        </div>
+        <div class="space-y-2.5">
+          <div class="flex items-start justify-between gap-3">
+            <span class="text-muted font-medium">User ID</span>
+            <span class="font-mono text-[11px] text-text text-right break-all">${escapeHtml(u.id)}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted font-medium">Phone</span>
+            <span class="text-text font-medium">${escapeHtml(u.phone_number || "Not provided")}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted font-medium">Registered On</span>
+            <span class="text-text font-medium">${escapeHtml(createdAt)}</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-muted font-medium">Last Updated</span>
+            <span class="text-text font-medium">${escapeHtml(updatedAt)}</span>
+          </div>
+        </div>
+      `;
+    } catch (_) {
+      profileBody.innerHTML = `<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-medium">Network error loading profile details.</div>`;
+    }
+  }
+
+  function closeViewProfileModal() {
+    if (profileModal) profileModal.classList.add("hidden");
+  }
+
+  async function loadAuditLogs() {
+    if (!auditListEl) return;
+    try {
+      const res = await authFetch("/api/v1/users/admin/role-audit-logs?limit=25");
+      if (!res.ok) return;
+      currentAuditLogs = await res.json();
+      if (!currentAuditLogs.length) {
+        auditListEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-border text-center text-[11px] text-muted">No role changes recorded yet.</div>`;
+        return;
+      }
+      auditListEl.innerHTML = currentAuditLogs.map(log => {
+        const ts = log.created_at ? new Date(log.created_at).toLocaleString() : "";
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-border space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-text truncate">${escapeHtml(log.affected_user_name || log.affected_user_email || "User")}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-primary shrink-0">${escapeHtml(formatRole(log.previous_role))} → ${escapeHtml(formatRole(log.new_role))}</span>
+            </div>
+            <div class="text-[10px] text-muted">
+              By ${escapeHtml(log.admin_name || "Admin")} • ${escapeHtml(ts)}
+            </div>
+          </div>
+        `;
+      }).join("");
+    } catch (_) {}
+  }
+
+  function openEditRoleModal(userId) {
+    const user = currentUsers.find(u => u.id === userId);
+    if (!user) return;
+    selectedUserForRole = user;
+    pendingNewRole = null;
+
+    if (editNameEl) editNameEl.textContent = user.full_name || "User";
+    if (editEmailEl) editEmailEl.textContent = user.email || "";
+    if (editCurrentBadge) {
+      editCurrentBadge.textContent = formatRole(user.role);
+      editCurrentBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${roleBadgeClass(user.role)}`;
+    }
+    if (editSelect) {
+      editSelect.value = user.role === "candidate" ? "recruiter" : "candidate";
+    }
+    if (editError) {
+      editError.textContent = "";
+      editError.classList.add("hidden");
+    }
+    if (editModal) editModal.classList.remove("hidden");
+  }
+
+  function closeEditRoleModal() {
+    if (editModal) editModal.classList.add("hidden");
+  }
+
+  function closeConfirmRoleModal() {
+    if (confirmModal) confirmModal.classList.add("hidden");
+  }
+
+  async function toggleUserStatus(userId, currentStatus, email) {
+    const newStatus = currentStatus === "active" ? "suspended" : "active";
+    if (!confirm(`Are you sure you want to change status of ${email} to ${newStatus}?`)) return;
+    try {
+      const res = await authFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account_status: newStatus })
+      });
+      if (res.ok) {
+        showToast(`Account status for ${email} updated to ${newStatus}.`, "success");
+        await Promise.all([loadStats(), loadUsers()]);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || "Failed to update account status.", "error");
+      }
+    } catch (err) {
+      showToast("Network error updating account status.", "error");
+    }
+  }
+
+  // Table row delegated clicks (avoids inline onclick quoting bugs)
+  if (tbody) {
+    tbody.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const userId = btn.dataset.userId;
+      if (action === "view-profile") {
+        openViewProfileModal(userId);
+      } else if (action === "edit-role") {
+        openEditRoleModal(userId);
+      } else if (action === "toggle-status") {
+        toggleUserStatus(userId, btn.dataset.currentStatus, btn.dataset.userEmail);
+      } else if (action === "copy-id") {
+        if (navigator.clipboard && userId) {
+          navigator.clipboard.writeText(userId).then(() => {
+            showToast("User ID copied to clipboard.", "success");
+          }).catch(() => {});
+        }
+      }
+    });
+  }
+
+  // View Profile Modal close listeners
+  if (profileCloseBtn) profileCloseBtn.addEventListener("click", closeViewProfileModal);
+  if (profileDismissBtn) profileDismissBtn.addEventListener("click", closeViewProfileModal);
+
+  // Role filter tab buttons
+  if (roleTabsContainer) {
+    roleTabsContainer.addEventListener("click", (e) => {
+      const tab = e.target.closest("button[data-role-tab]");
+      if (!tab) return;
+      selectedRoleFilter = tab.dataset.roleTab || "all";
+      roleTabsContainer.querySelectorAll("button[data-role-tab]").forEach(btn => {
+        const active = btn.dataset.roleTab === selectedRoleFilter;
+        btn.className = active
+          ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-primary shadow-xs transition-all"
+          : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-text transition-all";
+      });
+      loadUsers();
+    });
+  }
+
+  // Search listeners
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      if (searchClearBtn) {
+        searchClearBtn.classList.toggle("hidden", !searchInput.value.trim());
+      }
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadUsers, 250);
+    });
+  }
+  if (searchClearBtn && searchInput) {
+    searchClearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      searchClearBtn.classList.add("hidden");
+      loadUsers();
+      searchInput.focus();
+    });
+  }
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", () => Promise.all([loadStats(), loadUsers(), loadAuditLogs()]));
+  }
+  if (refreshAllBtn) {
+    refreshAllBtn.addEventListener("click", async () => {
+      await Promise.all([loadStats(), loadUsers(), loadAuditLogs()]);
+      showToast("Directory data synchronized.", "success");
+    });
+  }
+  if (exportAuditBtn) {
+    exportAuditBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(currentAuditLogs, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "smarthire-role-audit-logs.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("Role change audit log exported.", "success");
+    });
+  }
+
+  // Edit Role Modal -> Confirmation Dialog -> API Call
+  if (editCloseBtn) editCloseBtn.addEventListener("click", closeEditRoleModal);
+  if (editCancelBtn) editCancelBtn.addEventListener("click", closeEditRoleModal);
+  if (editContinueBtn) {
+    editContinueBtn.addEventListener("click", () => {
+      if (!selectedUserForRole || !editSelect) return;
+      const newRole = editSelect.value;
+      if (newRole === selectedUserForRole.role) {
+        if (editError) {
+          editError.textContent = `User is already assigned the ${formatRole(newRole)} role. Please choose a different role.`;
+          editError.classList.remove("hidden");
+        }
+        return;
+      }
+      pendingNewRole = newRole;
+      if (confirmSummary) {
+        confirmSummary.innerHTML = `Are you sure you want to change <strong>${escapeHtml(selectedUserForRole.full_name || "User")}</strong> (${escapeHtml(selectedUserForRole.email)}) from <strong>${escapeHtml(formatRole(selectedUserForRole.role))}</strong> to <strong>${escapeHtml(formatRole(newRole))}</strong>?`;
+      }
+      closeEditRoleModal();
+      if (confirmModal) confirmModal.classList.remove("hidden");
+    });
+  }
+
+  if (confirmBackBtn) {
+    confirmBackBtn.addEventListener("click", () => {
+      closeConfirmRoleModal();
+      if (editModal) editModal.classList.remove("hidden");
+    });
+  }
+
+  if (confirmSubmitBtn) {
+    confirmSubmitBtn.addEventListener("click", async () => {
+      if (!selectedUserForRole || !pendingNewRole) return;
+      const originalText = confirmSubmitBtn.textContent;
+      confirmSubmitBtn.disabled = true;
+      confirmSubmitBtn.textContent = "Updating…";
+      try {
+        const res = await authFetch(`/api/v1/users/admin/users/${encodeURIComponent(selectedUserForRole.id)}/role`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: pendingNewRole })
+        });
+        if (res.ok) {
+          const updated = await res.json();
+          closeConfirmRoleModal();
+          showToast(`Updated ${updated.full_name || updated.email} to ${formatRole(updated.role)}.`, "success");
+          selectedUserForRole = null;
+          pendingNewRole = null;
+          await Promise.all([loadStats(), loadUsers(), loadAuditLogs()]);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          closeConfirmRoleModal();
+          showToast(err.detail || "Failed to update user role.", "error");
+        }
+      } catch (err) {
+        closeConfirmRoleModal();
+        showToast("Network error while updating role.", "error");
+      } finally {
+        confirmSubmitBtn.disabled = false;
+        confirmSubmitBtn.textContent = originalText;
+      }
+    });
+  }
+
+  // Initial load sequence
+  (async () => {
+    await loadCurrentAdmin();
+    await Promise.all([loadStats(), loadUsers(), loadAuditLogs()]);
+  })();
+});
 </script>
 """
 
@@ -5335,24 +6399,1342 @@ def serve_register_page():
     return HTMLResponse(load_stitch_page("smarthire_ai_register", extra_script=REGISTER_SCRIPT))
 
 
+CANDIDATE_DASHBOARD_ANALYTICS_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  const loadingEl = document.getElementById("cd-analytics-loading");
+  const errorEl = document.getElementById("cd-analytics-error");
+  const errorText = document.getElementById("cd-analytics-error-text");
+  const emptyEl = document.getElementById("cd-analytics-empty");
+  const contentEl = document.getElementById("cd-analytics-content");
+  if (!loadingEl || !emptyEl || !contentEl) return;
+
+  let cdCharts = {};
+  function destroyCd(k) {
+    if (cdCharts[k]) { cdCharts[k].destroy(); cdCharts[k] = null; }
+  }
+  function ratingCls(r) {
+    if (r === "Excellent") return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    if (r === "Good") return "bg-blue-50 text-primary border-blue-200";
+    if (r === "Average") return "bg-amber-50 text-amber-700 border-amber-200";
+    if (r === "Needs Improvement") return "bg-orange-50 text-orange-700 border-orange-200";
+    return "bg-red-50 text-red-700 border-red-200";
+  }
+
+  async function fetchCandidateDashboardAnalytics() {
+    loadingEl.classList.remove("hidden");
+    errorEl.classList.add("hidden");
+    emptyEl.classList.add("hidden");
+    contentEl.classList.add("hidden");
+
+    if (!token) {
+      loadingEl.classList.add("hidden");
+      emptyEl.classList.remove("hidden");
+      return;
+    }
+
+    try {
+      const resp = await fetch("/api/v1/interviews/analytics/candidate", {
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+      if (!resp.ok) throw new Error(resp.status === 401 ? "Session expired. Please log in again." : `HTTP ${resp.status}`);
+      const d = await resp.json();
+      loadingEl.classList.add("hidden");
+
+      const sum = d.summary || {};
+      const wp = d.weighted_pillars || {};
+      const comm = d.communication || {};
+      const ca = d.communication_analysis || {};
+      const cf = d.confidence_analysis || {};
+      const cmp = d.comparison || {};
+      const trend = d.score_trend || [];
+
+      // Sync right-column Interview Progress card with REAL DB numbers
+      const pSess = document.getElementById("cd-prog-sessions");
+      const pAvg = document.getElementById("cd-prog-avg");
+      const pStar = document.getElementById("cd-prog-star");
+      const pStarBar = document.getElementById("cd-prog-star-bar");
+      const pWpm = document.getElementById("cd-prog-wpm");
+      const pWpmBar = document.getElementById("cd-prog-wpm-bar");
+      if (pSess) pSess.textContent = sum.total_completed ?? 0;
+      if (pAvg) pAvg.textContent = sum.total_completed > 0 ? Number(sum.average_score).toFixed(1) : "—";
+      if (pStar) pStar.textContent = comm.average_star > 0 ? `${Math.round(comm.average_star)}%` : "—";
+      if (pStarBar) pStarBar.style.width = `${Math.min(100, Math.round(comm.average_star || 0))}%`;
+      if (pWpm) pWpm.textContent = comm.average_wpm > 0 ? `${Math.round(comm.average_wpm)} WPM` : "—";
+      if (pWpmBar) pWpmBar.style.width = comm.average_wpm > 0 ? `${Math.min(100, Math.round((comm.average_wpm / 160) * 100))}%` : "0%";
+
+      if (!sum.total_completed || sum.total_completed === 0) {
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+
+      contentEl.classList.remove("hidden");
+      const latestScore = trend.length > 0 ? Number(trend[trend.length - 1].overall_score) : Number(sum.average_score || 0);
+      const rating = wp.performance_rating || sum.performance_rating || "Average";
+
+      const badge = document.getElementById("cd-rating-badge");
+      if (badge) {
+        badge.textContent = rating;
+        badge.className = `px-2.5 py-1 rounded-full text-[11px] font-bold border ${ratingCls(rating)}`;
+        badge.classList.remove("hidden");
+      }
+
+      document.getElementById("cd-kpi-total").textContent = sum.total_completed;
+      document.getElementById("cd-kpi-avg").textContent = `${Number(sum.average_score).toFixed(1)}/100`;
+      document.getElementById("cd-kpi-best").textContent = `${Number(sum.best_score).toFixed(1)}/100`;
+      document.getElementById("cd-kpi-latest").textContent = `${latestScore.toFixed(1)}/100`;
+
+      const setP = (vId, bId, val) => {
+        document.getElementById(vId).textContent = `${Number(val || 0).toFixed(1)}`;
+        document.getElementById(bId).style.width = `${Math.min(100, Math.max(0, Math.round(Number(val || 0))))}%`;
+      };
+      setP("cd-kpi-comm", "cd-bar-comm", wp.communication_score);
+      setP("cd-kpi-conf", "cd-bar-conf", wp.confidence_score);
+      setP("cd-kpi-tech", "cd-bar-tech", wp.technical_relevance_score);
+      setP("cd-kpi-prof", "cd-bar-prof", wp.professionalism_score);
+
+      // Insights
+      const strong = d.strongest_skills || [];
+      const weak = d.weakest_skills || [];
+      document.getElementById("cd-insight-strong").textContent = strong.length ? strong.join(", ") : "Balanced performance";
+      document.getElementById("cd-insight-weak").textContent = weak.length ? weak.join(", ") : "No major gaps detected";
+      if (trend.length >= 2) {
+        const firstSc = Math.max(0.1, Number(trend[0].overall_score || 0));
+        const pctDiff = (((latestScore - Number(trend[0].overall_score || 0)) / firstSc) * 100).toFixed(1);
+        document.getElementById("cd-insight-delta").textContent = `Trend: ${Number(pctDiff) >= 0 ? "+" : ""}${pctDiff}% since first interview`;
+      } else {
+        document.getElementById("cd-insight-delta").textContent = "Complete another interview to measure % growth.";
+      }
+      if (cmp.has_previous) {
+        const pO = Number((cmp.previous_avg || {}).overall || 0).toFixed(1);
+        const lO = Number((cmp.latest || {}).overall || 0).toFixed(1);
+        document.getElementById("cd-insight-prev-latest").textContent = `Previous avg: ${pO} vs Latest: ${lO}`;
+      }
+      const recsEl = document.getElementById("cd-insight-recs");
+      const recs = d.recommendations || [];
+      recsEl.innerHTML = recs.length
+        ? recs.slice(0, 3).map(r => `<li>• ${r}</li>`).join("")
+        : "<li>• Keep practicing with timed mock interviews.</li>";
+
+      if (typeof Chart === "undefined") return;
+
+      // 1. Overall Performance Trend (Line)
+      destroyCd("trend");
+      cdCharts.trend = new Chart(document.getElementById("cdTrendChart"), {
+        type: "line",
+        data: {
+          labels: trend.map((p, i) => p.date || `Int ${i + 1}`),
+          datasets: [{
+            label: "Overall Score",
+            data: trend.map(p => p.overall_score),
+            borderColor: "#2563EB",
+            backgroundColor: "rgba(37,99,235,0.12)",
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4,
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } },
+      });
+
+      // 2. Skill Analysis (Radar)
+      destroyCd("radar");
+      cdCharts.radar = new Chart(document.getElementById("cdSkillRadarChart"), {
+        type: "radar",
+        data: {
+          labels: ["Communication", "Confidence", "Tech Relevance", "Professionalism"],
+          datasets: [{
+            label: "Score",
+            data: [wp.communication_score || 0, wp.confidence_score || 0, wp.technical_relevance_score || 0, wp.professionalism_score || 0],
+            backgroundColor: "rgba(37,99,235,0.18)",
+            borderColor: "#2563EB",
+            borderWidth: 2,
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true, max: 100, ticks: { stepSize: 25 } } } },
+      });
+
+      // 3. Interview Score Comparison (Bar — highlight latest)
+      destroyCd("cmp");
+      const lastFew = trend.slice(-6);
+      cdCharts.cmp = new Chart(document.getElementById("cdCompareChart"), {
+        type: "bar",
+        data: {
+          labels: lastFew.map((p, i) => p.date ? p.date.slice(5) : `#${i + 1}`),
+          datasets: [{
+            label: "Score",
+            data: lastFew.map(p => p.overall_score),
+            backgroundColor: lastFew.map((_, i) => i === lastFew.length - 1 ? "#2563EB" : "#CBD5E1"),
+            borderRadius: 5,
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } },
+      });
+
+      // 4. Communication Analysis (Bar)
+      destroyCd("comm");
+      cdCharts.comm = new Chart(document.getElementById("cdCommChart"), {
+        type: "bar",
+        data: {
+          labels: ["Clarity", "Grammar", "Fillers", "Pace"],
+          datasets: [{
+            label: "Score",
+            data: [ca.speech_clarity || 0, ca.grammar_quality || 0, ca.filler_control || 0, ca.speaking_pace || 0],
+            backgroundColor: ["#2563EB", "#4F46E5", "#14B8A6", "#0EA5E9"],
+            borderRadius: 5,
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } },
+      });
+
+      // 5. Confidence Analysis (Bar)
+      destroyCd("conf");
+      const cfLabels = ["Confidence", "Hesitation"];
+      const cfVals = [cf.confidence_indicator || 0, cf.hesitation_control || 0];
+      const cfCols = ["#6366F1", "#10B981"];
+      if (cf.has_eye_contact_data && cf.eye_contact_consistency != null) {
+        cfLabels.push("Eye-Contact");
+        cfVals.push(cf.eye_contact_consistency);
+        cfCols.push("#0EA5E9");
+      }
+      cdCharts.conf = new Chart(document.getElementById("cdConfChart"), {
+        type: "bar",
+        data: {
+          labels: cfLabels,
+          datasets: [{ label: "Score", data: cfVals, backgroundColor: cfCols, borderRadius: 5 }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 100 } } },
+      });
+    } catch (err) {
+      loadingEl.classList.add("hidden");
+      errorText.textContent = `Unable to load performance analytics (${err.message}).`;
+      errorEl.classList.remove("hidden");
+    }
+  }
+
+  const retryBtn = document.getElementById("cd-analytics-retry-btn");
+  if (retryBtn) retryBtn.onclick = () => fetchCandidateDashboardAnalytics();
+  fetchCandidateDashboardAnalytics();
+});
+</script>
+"""
+
+
+JOB_RECOMMENDATIONS_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  if (!token) return;
+
+  const listEl = document.getElementById("recommended-jobs-list");
+  const summaryEl = document.getElementById("jobs-profile-summary");
+  const countBadge = document.getElementById("jobs-count-badge");
+  const msgBanner = document.getElementById("jobs-msg-banner");
+  const locInput = document.getElementById("job-filter-location");
+  const salInput = document.getElementById("job-filter-salary");
+  const expInput = document.getElementById("job-filter-exp");
+  const typeSelect = document.getElementById("job-filter-type");
+  const applyFilterBtn = document.getElementById("job-filter-apply-btn");
+
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  function showMsg(text, isErr = false) {
+    if (!msgBanner) return;
+    msgBanner.textContent = text;
+    msgBanner.className = "p-3 rounded-xl border text-xs font-medium " +
+      (isErr ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-700");
+    msgBanner.classList.remove("hidden");
+    setTimeout(() => msgBanner.classList.add("hidden"), 4000);
+  }
+
+  function compatClass(score) {
+    if (score >= 75) return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    if (score >= 50) return "bg-blue-50 text-primary border-blue-200";
+    return "bg-amber-50 text-amber-800 border-amber-200";
+  }
+
+  async function loadRecommendations() {
+    if (!listEl) return;
+    const params = new URLSearchParams();
+    if (locInput && locInput.value.trim()) params.set("location", locInput.value.trim());
+    if (salInput && salInput.value) params.set("salary_min", salInput.value);
+    if (expInput && expInput.value !== "") params.set("experience_max", expInput.value);
+    if (typeSelect && typeSelect.value !== "all") params.set("job_type", typeSelect.value);
+
+    listEl.innerHTML = `<div class="col-span-full py-6 text-center text-muted">Matching jobs against your resume…</div>`;
+    try {
+      const r = await fetch(`/api/v1/jobs/recommendations?${params.toString()}`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!r.ok) {
+        listEl.innerHTML = `<div class="col-span-full py-6 text-center text-red-600">Unable to load recommended jobs.</div>`;
+        return;
+      }
+      const data = await r.json();
+      const cp = data.candidate_profile || {};
+      const jobs = data.jobs || [];
+
+      if (summaryEl) {
+        summaryEl.textContent = `Domain: ${cp.preferred_domain || "General"} • Level: ${cp.experience_level || "Entry"} • ${(cp.skills || []).length} extracted skills`;
+      }
+      if (countBadge) countBadge.textContent = `${jobs.length} ${jobs.length === 1 ? "match" : "matches"}`;
+
+      if (!jobs.length) {
+        listEl.innerHTML = `<div class="col-span-full py-8 text-center text-muted">No active job postings match these filters yet. Recruiters can add postings via the Jobs API.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = jobs.map(j => {
+        const salText = (j.salary_min || j.salary_max) ? `$${(j.salary_min||0).toLocaleString()} – $${(j.salary_max||0).toLocaleString()}` : "Salary not listed";
+        const matchHtml = (j.matching_skills || []).map(s => `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">${esc(s)}</span>`).join("");
+        const missHtml = (j.missing_skills || []).map(s => `<span class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[10px] font-semibold">${esc(s)}</span>`).join("");
+        return `
+          <div class="p-4 rounded-xl bg-slate-50/70 border border-border flex flex-col justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="text-sm font-bold text-text truncate">${esc(j.title)}</h3>
+                  <p class="text-[11px] text-muted">${esc(j.company)} • ${esc(j.location)} • ${esc(j.job_type)}</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border shrink-0 ${compatClass(j.compatibility_score)}">${j.compatibility_score}% Match</span>
+              </div>
+              <div class="text-[11px] text-slate-600">${esc(salText)} • Exp: ${j.experience_min_years}–${j.experience_max_years} yrs • ${esc(j.education_required)}</div>
+              ${matchHtml ? `<div><span class="text-[10px] font-bold uppercase text-emerald-700 block mb-1">Matching Skills</span><div class="flex flex-wrap gap-1">${matchHtml}</div></div>` : ""}
+              ${missHtml ? `<div><span class="text-[10px] font-bold uppercase text-red-700 block mb-1">Missing Skills</span><div class="flex flex-wrap gap-1">${missHtml}</div></div>` : ""}
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
+              <button type="button" data-job-action="${j.is_saved ? "unsave" : "save"}" data-job-id="${esc(j.id)}" class="px-3 py-1.5 rounded-lg border border-border bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-100">
+                ${j.is_saved ? "Saved ✓" : "Save Job"}
+              </button>
+              <button type="button" data-job-action="apply" data-job-id="${esc(j.id)}" ${j.has_applied ? "disabled" : ""} class="px-3 py-1.5 rounded-lg text-[11px] font-semibold ${j.has_applied ? "bg-emerald-100 text-emerald-700 cursor-default" : "bg-primary text-white hover:bg-primary-hover"}">
+                ${j.has_applied ? "Applied ✓" : "Apply Now"}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      listEl.querySelectorAll("button[data-job-action]").forEach(btn => {
+        btn.onclick = async () => {
+          const act = btn.dataset.jobAction;
+          const jid = btn.dataset.jobId;
+          if (act === "save") {
+            const sr = await fetch(`/api/v1/jobs/${encodeURIComponent(jid)}/save`, { method: "POST", headers: { "Authorization": `Bearer ${token}` } });
+            if (sr.ok) { showMsg("Job saved to your list."); loadRecommendations(); }
+          } else if (act === "unsave") {
+            const ur = await fetch(`/api/v1/jobs/${encodeURIComponent(jid)}/save`, { method: "DELETE", headers: { "Authorization": `Bearer ${token}` } });
+            if (ur.ok) { showMsg("Removed from saved jobs."); loadRecommendations(); }
+          } else if (act === "apply") {
+            const ar = await fetch(`/api/v1/jobs/${encodeURIComponent(jid)}/apply`, { method: "POST", headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({}) });
+            if (ar.ok) { showMsg("Application submitted successfully!"); loadRecommendations(); }
+            else { const e = await ar.json().catch(() => ({})); showMsg(e.detail || "Could not apply.", true); }
+          }
+        };
+      });
+    } catch (err) {
+      listEl.innerHTML = `<div class="col-span-full py-6 text-center text-red-600">Network error loading jobs.</div>`;
+    }
+  }
+
+  if (applyFilterBtn) applyFilterBtn.onclick = loadRecommendations;
+  loadRecommendations();
+});
+</script>
+"""
+
+
 @router.get("/candidate-dashboard", response_class=HTMLResponse, summary="Candidate Dashboard")
 def serve_candidate_dashboard():
-    return HTMLResponse(load_stitch_page("smarthire_ai_candidate_dashboard", extra_script=DASHBOARD_SCRIPT + CANDIDATE_DASHBOARD_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_candidate_dashboard", extra_script=DASHBOARD_SCRIPT + CANDIDATE_DASHBOARD_SCRIPT + CANDIDATE_DASHBOARD_ANALYTICS_SCRIPT + JOB_RECOMMENDATIONS_SCRIPT))
+
+
+RECRUITER_PIPELINE_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  const boardEl = document.getElementById("rp-kanban-board");
+  if (!boardEl || !token) return;
+
+  const totalBadge = document.getElementById("rp-total-badge");
+  const searchInput = document.getElementById("rp-search-input");
+  const stageFilter = document.getElementById("rp-stage-filter");
+  const jobFilter = document.getElementById("rp-job-filter");
+  const refreshBtn = document.getElementById("rp-refresh-btn");
+  const toastEl = document.getElementById("rp-toast");
+
+  const modal = document.getElementById("rp-history-modal");
+  const modalTitle = document.getElementById("rp-modal-title");
+  const modalSub = document.getElementById("rp-modal-subtitle");
+  const modalClose = document.getElementById("rp-modal-close");
+  const noteInput = document.getElementById("rp-note-input");
+  const noteSaveBtn = document.getElementById("rp-note-save-btn");
+  const histList = document.getElementById("rp-history-list");
+
+  let activeAppId = null;
+  let searchTimer = null;
+
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  function showToast(msg, isErr = false) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.className = "p-3 rounded-xl border text-xs font-medium " +
+      (isErr ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-700");
+    toastEl.classList.remove("hidden");
+    setTimeout(() => toastEl.classList.add("hidden"), 4500);
+  }
+
+  const STAGE_COLORS = {
+    "Applied": "border-slate-300 bg-slate-50",
+    "Resume Screening": "border-blue-200 bg-blue-50/50",
+    "Shortlisted": "border-indigo-200 bg-indigo-50/50",
+    "Assessment Pending": "border-amber-200 bg-amber-50/50",
+    "Interview Scheduled": "border-cyan-200 bg-cyan-50/50",
+    "Interview Completed": "border-purple-200 bg-purple-50/50",
+    "Selected": "border-emerald-200 bg-emerald-50/60",
+    "Rejected": "border-red-200 bg-red-50/50",
+  };
+
+  async function moveStage(appId, newStage) {
+    try {
+      const res = await fetch(`/api/v1/jobs/pipeline/${encodeURIComponent(appId)}/stage`, {
+        method: "PATCH",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ new_stage: newStage }),
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        showToast(e.detail || "Invalid stage transition.", true);
+        return;
+      }
+      showToast(`Candidate moved to '${newStage}'.`);
+      loadPipeline();
+    } catch (e) {
+      showToast("Network error moving stage: " + e.message, true);
+    }
+  }
+
+  function renderHistoryItems(history) {
+    if (!histList) return;
+    if (!history || !history.length) {
+      histList.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-border text-muted text-center">No status history recorded yet.</div>`;
+      return;
+    }
+    histList.innerHTML = history.map(h => {
+      const ts = h.changed_at ? new Date(h.changed_at).toLocaleString() : "";
+      const transition = h.previous_stage && h.previous_stage !== h.new_stage
+        ? `${esc(h.previous_stage)} → ${esc(h.new_stage)}`
+        : `${esc(h.new_stage)}`;
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-border space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-primary">${transition}</span>
+            <span class="text-[10px] text-muted">${esc(ts)}</span>
+          </div>
+          <div class="text-[10px] text-slate-600 font-medium">By: ${esc(h.recruiter_name || "System")}</div>
+          ${h.note ? `<p class="text-[11px] text-text leading-snug">${esc(h.note)}</p>` : ""}
+        </div>
+      `;
+    }).join("");
+  }
+
+  async function openHistoryModal(appId) {
+    activeAppId = appId;
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    if (noteInput) noteInput.value = "";
+    if (histList) histList.innerHTML = `<div class="py-4 text-center text-muted">Loading history…</div>`;
+    const r = await fetch(`/api/v1/jobs/pipeline/${encodeURIComponent(appId)}/history`, {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (modalTitle) modalTitle.textContent = d.candidate_name || "Candidate History";
+    if (modalSub) modalSub.textContent = `${d.job_title || ""} • Stage: ${d.current_stage || ""}`;
+    renderHistoryItems(d.history || []);
+  }
+
+  if (modalClose && modal) modalClose.onclick = () => modal.classList.add("hidden");
+  if (noteSaveBtn) {
+    noteSaveBtn.onclick = async () => {
+      if (!activeAppId || !noteInput || !noteInput.value.trim()) return;
+      const r = await fetch(`/api/v1/jobs/pipeline/${encodeURIComponent(activeAppId)}/notes`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ note: noteInput.value.trim() }),
+      });
+      if (!r.ok) { showToast("Failed to save internal note.", true); return; }
+      const d = await r.json();
+      noteInput.value = "";
+      renderHistoryItems(d.history || []);
+      showToast("Internal note saved.");
+      loadPipeline();
+    };
+  }
+
+  async function loadPipeline() {
+    const params = new URLSearchParams();
+    if (searchInput && searchInput.value.trim()) params.set("search", searchInput.value.trim());
+    if (stageFilter && stageFilter.value !== "all") params.set("stage", stageFilter.value);
+    if (jobFilter && jobFilter.value) params.set("job_id", jobFilter.value);
+
+    try {
+      const res = await fetch(`/api/v1/jobs/pipeline?${params.toString()}`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        boardEl.innerHTML = `<div class="w-full py-8 text-center text-xs text-red-600">${esc(e.detail || "Unable to load pipeline.")}</div>`;
+        return;
+      }
+      const data = await res.json();
+      if (totalBadge) totalBadge.textContent = `${data.total_applications || 0} applications`;
+
+      // Populate job filter once/preserving selection
+      if (jobFilter && Array.isArray(data.jobs_filter)) {
+        const prev = jobFilter.value;
+        jobFilter.innerHTML = `<option value="">All Job Postings</option>` +
+          data.jobs_filter.map(j => `<option value="${esc(j.id)}">${esc(j.label)}</option>`).join("");
+        jobFilter.value = prev;
+      }
+
+      const stages = data.stages || [];
+      boardEl.innerHTML = stages.map(col => {
+        const colCls = STAGE_COLORS[col.stage] || "border-border bg-slate-50";
+        const cardsHtml = (col.candidates || []).map(c => {
+          const dt = c.applied_at ? new Date(c.applied_at).toLocaleDateString() : "—";
+          const nextOpts = (c.allowed_next_stages || []).map(st => `<option value="${esc(st)}">${esc(st)}</option>`).join("");
+          return `
+            <div draggable="true" data-drag-app-id="${esc(c.application_id)}" class="p-3 rounded-xl bg-white border border-border shadow-xs space-y-2 cursor-grab active:cursor-grabbing">
+              <div>
+                <div class="font-bold text-text text-xs truncate">${esc(c.candidate_name)}</div>
+                <div class="text-[11px] text-primary font-medium truncate">${esc(c.job_title)}</div>
+                <div class="text-[10px] text-muted mt-0.5">Applied: ${esc(dt)} • ${c.compatibility_score || 0}% match</div>
+              </div>
+              ${nextOpts ? `
+                <select data-move-app-id="${esc(c.application_id)}" class="w-full px-2 py-1 rounded-lg border border-border bg-slate-50 text-[10px] font-semibold text-slate-700">
+                  <option value="">Move to stage…</option>
+                  ${nextOpts}
+                </select>
+              ` : `<div class="text-[10px] text-muted italic">Terminal stage</div>`}
+              <button type="button" data-hist-app-id="${esc(c.application_id)}" class="w-full py-1 rounded-lg border border-border bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-700">
+                Notes &amp; History (${c.history_count || 0})
+              </button>
+            </div>
+          `;
+        }).join("") || `<div class="py-6 text-center text-[10px] text-muted italic">No candidates</div>`;
+
+        return `
+          <div data-drop-stage="${esc(col.stage)}" class="w-60 shrink-0 rounded-2xl border p-3 space-y-2.5 ${colCls}">
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-black/5">
+              <span class="text-xs font-bold text-text truncate">${esc(col.stage)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white text-slate-700 border border-border">${col.count}</span>
+            </div>
+            <div class="space-y-2">${cardsHtml}</div>
+          </div>
+        `;
+      }).join("");
+
+      // Stage dropdown handlers
+      boardEl.querySelectorAll("select[data-move-app-id]").forEach(sel => {
+        sel.onchange = () => { if (sel.value) moveStage(sel.dataset.moveAppId, sel.value); };
+      });
+      // History modal buttons
+      boardEl.querySelectorAll("button[data-hist-app-id]").forEach(btn => {
+        btn.onclick = () => openHistoryModal(btn.dataset.histAppId);
+      });
+      // HTML5 Drag & Drop across Kanban columns
+      boardEl.querySelectorAll("[data-drag-app-id]").forEach(card => {
+        card.addEventListener("dragstart", (e) => {
+          e.dataTransfer.setData("text/plain", card.dataset.dragAppId);
+        });
+      });
+      boardEl.querySelectorAll("[data-drop-stage]").forEach(col => {
+        col.addEventListener("dragover", (e) => { e.preventDefault(); col.classList.add("ring-2", "ring-primary/40"); });
+        col.addEventListener("dragleave", () => col.classList.remove("ring-2", "ring-primary/40"));
+        col.addEventListener("drop", (e) => {
+          e.preventDefault();
+          col.classList.remove("ring-2", "ring-primary/40");
+          const appId = e.dataTransfer.getData("text/plain");
+          if (appId) moveStage(appId, col.dataset.dropStage);
+        });
+      });
+    } catch (e) {
+      boardEl.innerHTML = `<div class="w-full py-8 text-center text-xs text-red-600">Network error loading pipeline.</div>`;
+    }
+  }
+
+  if (searchInput) searchInput.addEventListener("input", () => { if (searchTimer) clearTimeout(searchTimer); searchTimer = setTimeout(loadPipeline, 250); });
+  if (stageFilter) stageFilter.addEventListener("change", loadPipeline);
+  if (jobFilter) jobFilter.addEventListener("change", loadPipeline);
+  if (refreshBtn) refreshBtn.addEventListener("click", loadPipeline);
+  loadPipeline();
+});
+</script>
+"""
 
 
 @router.get("/recruiter-dashboard", response_class=HTMLResponse, summary="Recruiter Dashboard")
 def serve_recruiter_dashboard():
-    return HTMLResponse(load_stitch_page("smarthire_ai_recruiter_dashboard", extra_script=DASHBOARD_SCRIPT + RECRUITER_DASHBOARD_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_recruiter_dashboard", extra_script=DASHBOARD_SCRIPT + RECRUITER_DASHBOARD_SCRIPT + RECRUITER_PIPELINE_SCRIPT))
 
 
 @router.get("/admin-dashboard", response_class=HTMLResponse, summary="Admin Governance Dashboard")
 def serve_admin_dashboard():
-    return HTMLResponse(load_stitch_page("smarthire_ai_admin_dashboard", extra_script=DASHBOARD_SCRIPT + ADMIN_DASHBOARD_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_admin_dashboard", extra_script=DASHBOARD_SCRIPT + ADMIN_DASHBOARD_SCRIPT + ADMIN_CREATE_USER_SCRIPT))
+
+
+ADMIN_CREATE_USER_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token") || localStorage.getItem("smarthire_access_token");
+  const openBtn = document.getElementById("admin-create-user-open-btn");
+  const modal = document.getElementById("create-user-modal");
+  const closeBtn = document.getElementById("create-user-close-btn");
+  const cancelBtn = document.getElementById("create-user-cancel-btn");
+  const form = document.getElementById("create-user-form");
+  const errEl = document.getElementById("create-user-error");
+  const submitBtn = document.getElementById("create-user-submit-btn");
+  if (!openBtn || !modal || !form || !token) return;
+
+  const hide = () => { modal.classList.add("hidden"); if (errEl) errEl.classList.add("hidden"); };
+  const show = () => { modal.classList.remove("hidden"); if (errEl) errEl.classList.add("hidden"); };
+
+  openBtn.addEventListener("click", show);
+  if (closeBtn) closeBtn.addEventListener("click", hide);
+  if (cancelBtn) cancelBtn.addEventListener("click", hide);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (errEl) errEl.classList.add("hidden");
+    const password = document.getElementById("cu-password").value;
+    const confirmPassword = document.getElementById("cu-confirm-password").value;
+    if (password !== confirmPassword) {
+      if (errEl) { errEl.textContent = "Passwords do not match."; errEl.classList.remove("hidden"); }
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Creating…";
+    try {
+      const resp = await fetch("/api/v1/users/admin/users", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: document.getElementById("cu-name").value.trim(),
+          email: document.getElementById("cu-email").value.trim(),
+          role: document.getElementById("cu-role").value,
+          account_status: document.getElementById("cu-status").value,
+          password: password,
+          confirm_password: confirmPassword,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        if (errEl) { errEl.textContent = data.detail || "Failed to create user."; errEl.classList.remove("hidden"); }
+        return;
+      }
+      form.reset();
+      hide();
+      const refreshBtn = document.getElementById("admin-refresh-users");
+      if (refreshBtn) refreshBtn.click();
+      const toast = document.getElementById("admin-toast");
+      if (toast) {
+        toast.textContent = `User ${data.user?.email || ""} created successfully.`;
+        toast.className = "fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold bg-emerald-50 border-emerald-200 text-emerald-800";
+        setTimeout(() => toast.classList.add("hidden"), 4000);
+      }
+    } catch (err) {
+      if (errEl) { errEl.textContent = "Network error: " + err.message; errEl.classList.remove("hidden"); }
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Create Account";
+    }
+  });
+});
+</script>
+"""
+
+
+ADMIN_USER_DETAIL_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token") || localStorage.getItem("smarthire_access_token");
+  if (!token) { window.location.href = "/login"; return; }
+  const params = new URLSearchParams(window.location.search);
+  const userId = params.get("id");
+  const toastEl = document.getElementById("aud-toast");
+  if (!userId) {
+    if (toastEl) {
+      toastEl.textContent = "Missing user ID in URL. Returning to Admin Dashboard.";
+      toastEl.className = "p-3.5 rounded-xl border text-xs font-semibold bg-red-50 border-red-200 text-red-700";
+    }
+    return;
+  }
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+
+  let currentData = null;
+  let lastResetToken = null;
+
+  function showMsg(msg, isErr) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.className = "p-3.5 rounded-xl border text-xs font-semibold " + (
+      isErr ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-800"
+    );
+  }
+
+  async function apiFetch(url, opts = {}) {
+    const headers = Object.assign({ "Authorization": `Bearer ${token}` }, opts.headers || {});
+    return fetch(url, Object.assign({}, opts, { headers }));
+  }
+
+  function renderProfile(data) {
+    currentData = data;
+    const u = data.user;
+    const c = data.counts || {};
+    document.getElementById("aud-avatar").textContent = (u.full_name || u.email || "U").slice(0, 2).toUpperCase();
+    document.getElementById("aud-name").textContent = u.full_name || "User";
+    document.getElementById("aud-email").textContent = u.email || "";
+    document.getElementById("aud-user-id").textContent = u.id;
+    document.getElementById("aud-created-at").textContent = u.created_at ? new Date(u.created_at).toLocaleString() : "—";
+    document.getElementById("aud-last-login").textContent = u.last_login_at ? new Date(u.last_login_at).toLocaleString() : "Never";
+
+    const roleBadge = document.getElementById("aud-role-badge");
+    roleBadge.textContent = (u.role || "").toUpperCase();
+    roleBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold " + (
+      u.role === "admin" ? "bg-slate-900 text-white" :
+      u.role === "recruiter" ? "bg-purple-50 text-purple-700 border border-purple-200" :
+      "bg-blue-50 text-primary border border-blue-200"
+    );
+
+    const isActive = u.account_status === "active";
+    const statusBadge = document.getElementById("aud-status-badge");
+    statusBadge.textContent = (u.account_status || "").toUpperCase();
+    statusBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold " + (
+      isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
+      "bg-red-50 text-red-700 border border-red-200"
+    );
+    document.getElementById("aud-toggle-status-btn").textContent = isActive ? "Deactivate Account" : "Activate Account";
+
+    document.getElementById("aud-cnt-sessions").textContent = c.sessions || 0;
+    document.getElementById("aud-cnt-resumes").textContent = c.resumes || 0;
+    document.getElementById("aud-cnt-interviews").textContent = c.interviews || 0;
+    document.getElementById("aud-cnt-applications").textContent = c.applications || 0;
+    document.getElementById("aud-cnt-audit").textContent = (c.role_changes || 0) + (c.admin_actions || 0);
+
+    document.getElementById("aud-inp-name").value = u.full_name || "";
+    document.getElementById("aud-inp-email").value = u.email || "";
+    document.getElementById("aud-inp-phone").value = u.phone_number || "";
+    document.getElementById("aud-role-select").value = u.role || "candidate";
+
+    const candBox = document.getElementById("aud-candidate-fields");
+    const recBox = document.getElementById("aud-recruiter-fields");
+    if (u.role === "candidate") {
+      candBox.classList.remove("hidden"); recBox.classList.add("hidden");
+      document.getElementById("aud-inp-headline").value = u.headline || "";
+    } else if (u.role === "recruiter") {
+      recBox.classList.remove("hidden"); candBox.classList.add("hidden");
+      document.getElementById("aud-inp-company").value = u.company_name || "";
+      document.getElementById("aud-inp-designation").value = u.designation || "";
+    } else {
+      candBox.classList.add("hidden"); recBox.classList.add("hidden");
+    }
+
+    const tl = data.activity_timeline || [];
+    const tlEl = document.getElementById("aud-timeline");
+    if (!tl.length) {
+      tlEl.innerHTML = `<p class="py-6 text-center text-muted">No activity recorded for this user yet.</p>`;
+    } else {
+      tlEl.innerHTML = tl.map(item => `
+        <div class="p-3 rounded-xl border border-border bg-slate-50/70 flex items-start justify-between gap-3">
+          <div>
+            <div class="font-bold text-text">${esc(item.title)}</div>
+            <div class="text-[11px] text-muted mt-0.5">${esc(item.detail)}</div>
+          </div>
+          <span class="text-[10px] text-muted whitespace-nowrap">${item.timestamp ? esc(new Date(item.timestamp).toLocaleString()) : "—"}</span>
+        </div>
+      `).join("");
+    }
+  }
+
+  async function loadUser() {
+    const resp = await apiFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}/activity`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      showMsg(err.detail || "Unable to load user profile (Admin access required).", true);
+      return;
+    }
+    renderProfile(await resp.json());
+  }
+
+  document.getElementById("aud-edit-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      full_name: document.getElementById("aud-inp-name").value.trim(),
+      email: document.getElementById("aud-inp-email").value.trim(),
+      phone_number: document.getElementById("aud-inp-phone").value.trim() || null,
+    };
+    if (currentData?.user?.role === "candidate") {
+      payload.headline = document.getElementById("aud-inp-headline").value.trim();
+    } else if (currentData?.user?.role === "recruiter") {
+      payload.company_name = document.getElementById("aud-inp-company").value.trim();
+      payload.designation = document.getElementById("aud-inp-designation").value.trim();
+    }
+    const resp = await apiFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { showMsg(data.detail || "Failed to update profile.", true); return; }
+    showMsg("User profile updated and audit-logged.", false);
+    await loadUser();
+  });
+
+  document.getElementById("aud-role-save-btn").addEventListener("click", async () => {
+    const newRole = document.getElementById("aud-role-select").value;
+    if (!confirm(`Change this user's role to ${newRole.toUpperCase()}? Active sessions will be revoked.`)) return;
+    const resp = await apiFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: newRole }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { showMsg(data.detail || "Role change failed.", true); return; }
+    showMsg(`Role updated to ${newRole.toUpperCase()}.`, false);
+    await loadUser();
+  });
+
+  document.getElementById("aud-toggle-status-btn").addEventListener("click", async () => {
+    if (!currentData) return;
+    const next = currentData.user.account_status === "active" ? "inactive" : "active";
+    if (!confirm(`Set account status to ${next.toUpperCase()}?`)) return;
+    const resp = await apiFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account_status: next }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { showMsg(data.detail || "Status update failed.", true); return; }
+    showMsg(`Account status changed to ${next.toUpperCase()}.`, false);
+    await loadUser();
+  });
+
+  document.getElementById("aud-reset-pw-btn").addEventListener("click", async () => {
+    if (!confirm("Generate a one-time password reset token and revoke active sessions for this user?")) return;
+    const resp = await apiFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}/password-reset`, {
+      method: "POST",
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { showMsg(data.detail || "Unable to initiate password reset.", true); return; }
+    lastResetToken = data.reset_token;
+    document.getElementById("aud-reset-token-display").textContent = lastResetToken;
+    document.getElementById("aud-reset-box").classList.remove("hidden");
+    showMsg("One-time reset token generated (30 min expiry). Active sessions revoked.", false);
+    await loadUser();
+  });
+
+  document.getElementById("aud-reset-close").addEventListener("click", () => {
+    document.getElementById("aud-reset-box").classList.add("hidden");
+  });
+
+  document.getElementById("aud-complete-reset-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!lastResetToken) { showMsg("Generate a reset token first.", true); return; }
+    const resp = await apiFetch(`/api/v1/users/admin/users/${encodeURIComponent(userId)}/complete-password-reset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: lastResetToken,
+        new_password: document.getElementById("aud-new-pw").value,
+        confirm_password: document.getElementById("aud-confirm-pw").value,
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) { showMsg(data.detail || "Password reset failed.", true); return; }
+    document.getElementById("aud-reset-box").classList.add("hidden");
+    document.getElementById("aud-complete-reset-form").reset();
+    lastResetToken = null;
+    showMsg("Password reset completed securely.", false);
+    await loadUser();
+  });
+
+  loadUser();
+});
+</script>
+"""
+
+
+@router.get("/admin-user-detail", response_class=HTMLResponse, summary="Admin User Profile & Activity Page")
+def serve_admin_user_detail():
+    return HTMLResponse(load_stitch_page("smarthire_ai_admin_user_detail", extra_script=ADMIN_USER_DETAIL_SCRIPT))
+
+
+ADMIN_ANALYTICS_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token") || localStorage.getItem("smarthire_access_token");
+  if (!token) { window.location.href = "/login"; return; }
+
+  const errEl = document.getElementById("pa-error");
+  const startInp = document.getElementById("pa-start-date");
+  const endInp = document.getElementById("pa-end-date");
+  const granSel = document.getElementById("pa-granularity");
+  const applyBtn = document.getElementById("pa-apply-btn");
+  const csvBtn = document.getElementById("pa-export-csv");
+  const pdfBtn = document.getElementById("pa-export-pdf");
+  const metaEl = document.getElementById("pa-meta");
+
+  const charts = {};
+
+  function showError(msg) {
+    if (!errEl) return;
+    errEl.textContent = msg;
+    errEl.classList.remove("hidden");
+  }
+  function hideError() {
+    if (errEl) errEl.classList.add("hidden");
+  }
+
+  function setPresetDays(days) {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - (days - 1));
+    startInp.value = start.toISOString().slice(0, 10);
+    endInp.value = end.toISOString().slice(0, 10);
+    if (days >= 180) granSel.value = "monthly";
+    else if (days >= 60) granSel.value = "weekly";
+    else granSel.value = "daily";
+  }
+
+  function badgeChange(elId, item) {
+    const el = document.getElementById(elId);
+    if (!el || !item) return;
+    if (item.change_pct === null || item.change_pct === undefined) {
+      el.textContent = "N/A";
+      el.className = "text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500";
+      el.title = `Current: ${item.current}, Previous: ${item.previous} (no prior baseline)`;
+      return;
+    }
+    const sign = item.change_pct > 0 ? "+" : "";
+    el.textContent = `${sign}${item.change_pct}%`;
+    el.title = `Current: ${item.current} vs Previous: ${item.previous}`;
+    el.className = "text-[10px] font-bold px-1.5 py-0.5 rounded " + (
+      item.change_pct > 0 ? "bg-emerald-50 text-emerald-700" :
+      item.change_pct < 0 ? "bg-red-50 text-red-700" :
+      "bg-slate-100 text-slate-600"
+    );
+  }
+
+  function upsertChart(id, config) {
+    const canvas = document.getElementById(id);
+    if (!canvas || typeof Chart === "undefined") return;
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart(canvas.getContext("2d"), config);
+  }
+
+  function buildQuery() {
+    const p = new URLSearchParams();
+    if (startInp.value) p.set("start_date", startInp.value);
+    if (endInp.value) p.set("end_date", endInp.value);
+    p.set("granularity", granSel.value || "daily");
+    return p.toString();
+  }
+
+  async function loadAnalytics() {
+    hideError();
+    try {
+      const resp = await fetch(`/api/v1/admin/analytics?${buildQuery()}`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        const d = await resp.json().catch(() => ({}));
+        showError(d.detail || "Unable to load platform analytics (Admin access required).");
+        return;
+      }
+      const data = await resp.json();
+      const k = data.kpis || {};
+      const pc = data.period_changes || {};
+      const t = data.trends || {};
+      const dist = data.role_distribution || {};
+
+      document.getElementById("kpi-total-users").textContent = (k.total_users ?? 0).toLocaleString();
+      document.getElementById("kpi-candidates").textContent = (k.total_candidates ?? 0).toLocaleString();
+      document.getElementById("kpi-recruiters").textContent = (k.total_recruiters ?? 0).toLocaleString();
+      document.getElementById("kpi-admins").textContent = (k.total_admins ?? 0).toLocaleString();
+      document.getElementById("kpi-active-users").textContent = (k.active_users ?? 0).toLocaleString();
+      document.getElementById("kpi-new-reg").textContent = (k.new_registrations ?? 0).toLocaleString();
+      document.getElementById("kpi-total-jobs").textContent = (k.total_job_postings ?? 0).toLocaleString();
+      document.getElementById("kpi-active-jobs").textContent = (k.active_job_postings ?? 0).toLocaleString();
+      document.getElementById("kpi-total-apps").textContent = (k.total_applications ?? 0).toLocaleString();
+      document.getElementById("kpi-mock-iv").textContent = (k.total_completed_mock_interviews ?? 0).toLocaleString();
+      document.getElementById("kpi-rec-iv").textContent = (k.total_completed_recruiter_interviews ?? 0).toLocaleString();
+
+      badgeChange("chg-new-reg", pc.registrations);
+      badgeChange("chg-jobs", pc.job_postings);
+      badgeChange("chg-apps", pc.applications);
+      badgeChange("chg-mock-iv", pc.completed_mock_interviews);
+      badgeChange("chg-rec-iv", pc.completed_recruiter_interviews);
+
+      const commonOpts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: true, position: "bottom" } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+      };
+
+      upsertChart("chart-registrations", {
+        type: "line",
+        data: {
+          labels: t.labels || [],
+          datasets: [{
+            label: "New Registrations",
+            data: t.user_registrations || [],
+            borderColor: "#2563EB",
+            backgroundColor: "rgba(37,99,235,0.12)",
+            fill: true,
+            tension: 0.3,
+          }],
+        },
+        options: commonOpts,
+      });
+
+      upsertChart("chart-distribution", {
+        type: "doughnut",
+        data: {
+          labels: ["Candidates", "Recruiters", "Admins"],
+          datasets: [{
+            data: [dist.candidates || 0, dist.recruiters || 0, dist.admins || 0],
+            backgroundColor: ["#2563EB", "#7C3AED", "#0F172A"],
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } },
+      });
+
+      upsertChart("chart-jobs", {
+        type: "bar",
+        data: {
+          labels: t.labels || [],
+          datasets: [{
+            label: "Job Postings",
+            data: t.job_postings || [],
+            backgroundColor: "#059669",
+            borderRadius: 6,
+          }],
+        },
+        options: commonOpts,
+      });
+
+      upsertChart("chart-applications", {
+        type: "line",
+        data: {
+          labels: t.labels || [],
+          datasets: [{
+            label: "Applications",
+            data: t.applications || [],
+            borderColor: "#4F46E5",
+            backgroundColor: "rgba(79,70,229,0.12)",
+            fill: true,
+            tension: 0.3,
+          }],
+        },
+        options: commonOpts,
+      });
+
+      upsertChart("chart-interviews", {
+        type: "line",
+        data: {
+          labels: t.labels || [],
+          datasets: [
+            { label: "Mock Interviews", data: t.mock_interviews_completed || [], borderColor: "#2563EB", tension: 0.3 },
+            { label: "Recruiter Interviews", data: t.recruiter_interviews_completed || [], borderColor: "#9333EA", tension: 0.3 },
+          ],
+        },
+        options: commonOpts,
+      });
+
+      upsertChart("chart-activity", {
+        type: "line",
+        data: {
+          labels: t.labels || [],
+          datasets: [{
+            label: "Login Sessions",
+            data: t.user_activity || [],
+            borderColor: "#0EA5E9",
+            backgroundColor: "rgba(14,165,233,0.12)",
+            fill: true,
+            tension: 0.3,
+          }],
+        },
+        options: commonOpts,
+      });
+
+      const flt = data.filters || {};
+      if (metaEl) {
+        metaEl.textContent = `Showing ${flt.start_date} to ${flt.end_date} (${flt.granularity}) compared against ${flt.previous_start_date} to ${flt.previous_end_date}. Generated from live database.`;
+      }
+    } catch (err) {
+      showError("Network error loading analytics: " + err.message);
+    }
+  }
+
+  async function downloadReport(kind) {
+    const ext = kind === "pdf" ? "pdf" : "csv";
+    const resp = await fetch(`/api/v1/admin/analytics/export-${ext}?${buildQuery()}`, {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (!resp.ok) { showError("Failed to export " + ext.toUpperCase() + " report."); return; }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `SmartHire_Platform_Analytics_${startInp.value}_to_${endInp.value}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  document.querySelectorAll("[data-pa-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setPresetDays(Number(btn.getAttribute("data-pa-preset")));
+      loadAnalytics();
+    });
+  });
+  applyBtn.addEventListener("click", loadAnalytics);
+  granSel.addEventListener("change", loadAnalytics);
+  csvBtn.addEventListener("click", () => downloadReport("csv"));
+  pdfBtn.addEventListener("click", () => downloadReport("pdf"));
+
+  setPresetDays(30);
+  loadAnalytics();
+});
+</script>
+"""
+
+
+@router.get("/admin-analytics", response_class=HTMLResponse, summary="Admin Platform Analytics Dashboard")
+def serve_admin_analytics():
+    return HTMLResponse(load_stitch_page("smarthire_ai_admin_analytics", extra_script=ADMIN_ANALYTICS_SCRIPT))
+
+
+RESUME_IMPROVEMENT_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  if (!token) return;
+
+  const genBtn = document.getElementById("btn-generate-improvements");
+  const dlBtn = document.getElementById("btn-download-improved-pdf");
+  const roleSelect = document.getElementById("assistant-role-select");
+  const bodyEl = document.getElementById("assistant-body");
+  const statusEl = document.getElementById("assistant-status-msg");
+  const errEl = document.getElementById("assistant-error-msg");
+
+  let activeResumeId = null;
+  let editingSugId = null;
+
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  function showErr(msg) {
+    if (!errEl) return;
+    errEl.textContent = msg;
+    errEl.classList.remove("hidden");
+  }
+
+  function clearErr() {
+    if (errEl) errEl.classList.add("hidden");
+  }
+
+  function setStatus(msg) {
+    if (!statusEl) return;
+    if (!msg) { statusEl.classList.add("hidden"); return; }
+    statusEl.textContent = msg;
+    statusEl.classList.remove("hidden");
+  }
+
+  function renderImprovements(data) {
+    if (!bodyEl) return;
+    const suggestions = data.suggestions || [];
+    const weak = data.weak_sections || [];
+    const missingKw = data.missing_keywords || [];
+
+    if (!suggestions.length) {
+      if (dlBtn) dlBtn.classList.add("hidden");
+      bodyEl.innerHTML = `<p class="py-4 text-center text-muted">Click <strong>Generate Suggestions</strong> to analyze your primary resume and create before-and-after improvements.</p>`;
+      return;
+    }
+
+    if (dlBtn) dlBtn.classList.remove("hidden");
+    setStatus(`Target Role: ${data.target_role || "Auto"} • ${data.accepted_count || 0} accepted, ${data.rejected_count || 0} rejected, ${data.pending_count || 0} pending • Original resume preserved.`);
+
+    const weakHtml = weak.length
+      ? `<div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
+           <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 block">Weak Sections Identified (${weak.length})</span>
+           <div class="flex flex-wrap gap-1.5">${weak.map(w => `<span class="px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-800 text-[10px] font-semibold">${esc(w.section)}: ${w.score}/${w.max_score}</span>`).join("")}</div>
+         </div>`
+      : "";
+
+    const kwHtml = missingKw.length
+      ? `<div class="p-3.5 rounded-xl bg-red-50/60 border border-red-200 space-y-1.5">
+           <span class="text-[10px] font-bold uppercase tracking-wider text-red-800 block">Missing Keywords for ${esc(data.target_role)}</span>
+           <div class="flex flex-wrap gap-1.5">${missingKw.map(k => `<span class="px-2 py-0.5 rounded bg-white border border-red-200 text-red-700 text-[10px] font-semibold">${esc(k)}</span>`).join("")}</div>
+           <p class="text-[10px] text-red-800">Only add keywords that reflect skills you genuinely have.</p>
+         </div>`
+      : "";
+
+    const cardsHtml = suggestions.map(s => {
+      const st = s.status || "pending";
+      const badgeCls = st === "accepted"
+        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+        : (st === "rejected" ? "bg-slate-100 text-slate-600 border border-slate-200" : "bg-blue-50 text-primary border border-blue-200");
+      const effectiveAfter = s.edited_text != null ? s.edited_text : s.after_text;
+      const isEditing = editingSugId === s.id;
+
+      return `
+        <div class="p-4 rounded-xl bg-slate-50/70 border border-border space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-primary mr-2">${esc(s.section)}</span>
+              <span class="font-bold text-text">${esc(s.title)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${badgeCls}">${esc(st)}</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="p-3 rounded-lg bg-white border border-red-100 space-y-1">
+              <span class="text-[10px] font-bold uppercase text-red-600 block">Before</span>
+              <p class="text-[11px] text-slate-600 leading-relaxed whitespace-pre-wrap">${esc(s.before_text)}</p>
+            </div>
+            <div class="p-3 rounded-lg bg-white border border-emerald-200 space-y-1">
+              <span class="text-[10px] font-bold uppercase text-emerald-700 block">After ${s.edited_text != null ? "(Edited)" : "(Suggested)"}</span>
+              ${isEditing
+                ? `<textarea data-edit-area="${esc(s.id)}" rows="3" class="w-full p-2 rounded border border-border text-[11px] text-text focus:outline-none focus:ring-2 focus:ring-primary/20">${esc(effectiveAfter)}</textarea>`
+                : `<p class="text-[11px] text-text leading-relaxed whitespace-pre-wrap">${esc(effectiveAfter)}</p>`}
+            </div>
+          </div>
+
+          <p class="text-[10px] text-muted italic">${esc(s.reason || "")}</p>
+
+          <div class="flex flex-wrap items-center justify-end gap-1.5">
+            ${isEditing
+              ? `<button type="button" data-sug-action="save-edit" data-sug-id="${esc(s.id)}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700">Save &amp; Accept</button>
+                 <button type="button" data-sug-action="cancel-edit" class="px-3 py-1 rounded-lg border border-border bg-white text-slate-700 text-[11px] font-semibold">Cancel</button>`
+              : `<button type="button" data-sug-action="edit" data-sug-id="${esc(s.id)}" class="px-2.5 py-1 rounded-lg border border-border bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-100">Edit</button>
+                 <button type="button" data-sug-action="reject" data-sug-id="${esc(s.id)}" class="px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-red-700 text-[11px] font-semibold hover:bg-red-100">Reject</button>
+                 <button type="button" data-sug-action="accept" data-sug-id="${esc(s.id)}" class="px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-semibold hover:bg-emerald-100">Accept</button>`}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    bodyEl.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${weakHtml}${kwHtml}</div><div class="space-y-3">${cardsHtml}</div>`;
+
+    bodyEl.querySelectorAll("button[data-sug-action]").forEach(btn => {
+      btn.onclick = async () => {
+        const act = btn.dataset.sugAction;
+        const sid = btn.dataset.sugId;
+        if (act === "edit") { editingSugId = sid; renderImprovements(data); return; }
+        if (act === "cancel-edit") { editingSugId = null; renderImprovements(data); return; }
+        let payload = null;
+        if (act === "accept") payload = { status: "accepted" };
+        if (act === "reject") payload = { status: "rejected" };
+        if (act === "save-edit") {
+          const ta = bodyEl.querySelector(`textarea[data-edit-area="${sid}"]`);
+          payload = { status: "accepted", edited_text: ta ? ta.value : "" };
+        }
+        if (!payload || !activeResumeId) return;
+        clearErr();
+        const r = await fetch(`/api/v1/resumes/${encodeURIComponent(activeResumeId)}/improvements/${encodeURIComponent(sid)}`, {
+          method: "PATCH",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); showErr(e.detail || "Failed to save suggestion."); return; }
+        editingSugId = null;
+        renderImprovements(await r.json());
+      };
+    });
+  }
+
+  async function resolveActiveResume() {
+    const r = await fetch("/api/v1/resumes/my-resumes", { headers: { "Authorization": `Bearer ${token}` } });
+    if (!r.ok) return null;
+    const list = await r.json();
+    const active = list.find(x => x.is_primary) || list[0] || null;
+    activeResumeId = active ? active.id : null;
+    return activeResumeId;
+  }
+
+  async function loadExisting() {
+    const id = await resolveActiveResume();
+    if (!id) return;
+    const r = await fetch(`/api/v1/resumes/${encodeURIComponent(id)}/improvements`, {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (r.ok) renderImprovements(await r.json());
+  }
+
+  if (genBtn) {
+    genBtn.onclick = async () => {
+      clearErr();
+      const id = activeResumeId || await resolveActiveResume();
+      if (!id) { showErr("Please upload a resume first."); return; }
+      genBtn.disabled = true;
+      setStatus("Analyzing your resume and generating improvement suggestions…");
+      try {
+        const r = await fetch(`/api/v1/resumes/${encodeURIComponent(id)}/improvements/generate`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ target_role: (roleSelect && roleSelect.value) || null }),
+        });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); showErr(e.detail || "Failed to generate suggestions."); return; }
+        renderImprovements(await r.json());
+      } finally {
+        genBtn.disabled = false;
+      }
+    };
+  }
+
+  if (dlBtn) {
+    dlBtn.onclick = async () => {
+      clearErr();
+      if (!activeResumeId) return;
+      const r = await fetch(`/api/v1/resumes/${encodeURIComponent(activeResumeId)}/improvements/download-pdf`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); showErr(e.detail || "Failed to download improved PDF."); return; }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "SmartHire_Improved_Resume.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    };
+  }
+
+  loadExisting();
+});
+</script>
+"""
 
 
 @router.get("/my-resume", response_class=HTMLResponse, summary="Candidate Resume Management")
 def serve_my_resume():
-    return HTMLResponse(load_stitch_page("smarthire_ai_my_resume", extra_script=DASHBOARD_SCRIPT + RESUME_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_my_resume", extra_script=DASHBOARD_SCRIPT + RESUME_SCRIPT + RESUME_IMPROVEMENT_SCRIPT))
 
 
 @router.get("/user-profile", response_class=HTMLResponse, summary="User Profile")
@@ -5394,7 +7776,7 @@ CANDIDATE_ANALYTICS_SCRIPT = """
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const token = localStorage.getItem("smarthire_token");
-  let charts = { score: null, category: null, skill: null, filler: null };
+  let charts = { score: null, radar: null, comparison: null, rating: null, comm: null, conf: null, skill: null, filler: null };
   let activeRange = "all";
 
   function destroyChart(key) {
@@ -5411,15 +7793,113 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderDashboard(data) {
     const sum = data.summary || {};
+    const wp = data.weighted_pillars || {};
     const comm = data.communication || {};
     const fw = data.filler_stats || {};
     const cats = data.category_averages || {};
+
+    function ratingBadgeCls(rating) {
+      if (rating === "Excellent") return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      if (rating === "Good") return "bg-blue-50 text-primary border-blue-200";
+      if (rating === "Average") return "bg-amber-50 text-amber-700 border-amber-200";
+      if (rating === "Needs Improvement") return "bg-orange-50 text-orange-700 border-orange-200";
+      if (rating === "Poor") return "bg-red-50 text-red-700 border-red-200";
+      return "bg-slate-100 text-slate-600 border-slate-200";
+    }
 
     document.getElementById("kpi-completed").textContent = sum.total_completed ?? 0;
     document.getElementById("kpi-total-sessions").textContent = `of ${sum.total_sessions ?? 0} total (${sum.completion_rate ?? 0}%)`;
     document.getElementById("bar-completion-rate").style.width = `${Math.min(100, Math.round(sum.completion_rate || 0))}%`;
 
-    document.getElementById("kpi-avg-score").textContent = (sum.total_completed > 0) ? Number(sum.average_score).toFixed(1) : "—";
+    const hasCompleted = (sum.total_completed || 0) > 0;
+    const avgOverall = hasCompleted ? Number(wp.overall_weighted_score ?? sum.average_score ?? 0) : 0;
+    const overallRating = hasCompleted ? (wp.performance_rating || sum.performance_rating || "Average") : "No Data";
+    document.getElementById("kpi-avg-score").textContent = hasCompleted ? avgOverall.toFixed(1) : "—";
+
+    const sTrendAll = data.score_trend || [];
+    const latestPoint = sTrendAll.length > 0 ? sTrendAll[sTrendAll.length - 1] : null;
+    const latestScoreEl = document.getElementById("kpi-latest-score");
+    const latestDateEl = document.getElementById("kpi-latest-date");
+    const latestPdfBtn = document.getElementById("download-latest-pdf-btn");
+    if (latestScoreEl) latestScoreEl.textContent = latestPoint ? Number(latestPoint.overall_score).toFixed(1) : "—";
+    if (latestDateEl) latestDateEl.textContent = latestPoint ? `${latestPoint.role_title || "Interview"} • ${latestPoint.date || ""}` : "No completed interview yet";
+    if (latestPdfBtn) {
+      if (latestPoint && latestPoint.session_id) {
+        latestPdfBtn.classList.remove("hidden");
+        latestPdfBtn.onclick = async () => {
+          const orig = latestPdfBtn.innerHTML;
+          latestPdfBtn.disabled = true;
+          latestPdfBtn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">refresh</span><span>Generating PDF...</span>';
+          try {
+            const r = await fetch(`/api/v1/interviews/sessions/${latestPoint.session_id}/report/pdf`, {
+              headers: { "Authorization": `Bearer ${token}` }
+            });
+            if (!r.ok) throw new Error("Failed");
+            const blob = await r.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `SmartHire_Report_${latestPoint.session_id.substring(0, 8)}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+          } catch (e) {
+            alert("Could not download PDF report.");
+          } finally {
+            latestPdfBtn.disabled = false;
+            latestPdfBtn.innerHTML = orig;
+          }
+        };
+      } else {
+        latestPdfBtn.classList.add("hidden");
+      }
+    }
+
+    const rBadge = document.getElementById("kpi-rating-badge");
+    if (rBadge) {
+      rBadge.textContent = overallRating;
+      rBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold border ${ratingBadgeCls(overallRating)}`;
+    }
+    const pPill = document.getElementById("pillar-rating-pill");
+    if (pPill) {
+      pPill.textContent = hasCompleted ? `${avgOverall.toFixed(1)}/100 • ${overallRating}` : "No Data";
+      pPill.className = `px-2.5 py-1 rounded-full text-[11px] font-bold border self-start sm:self-auto ${ratingBadgeCls(overallRating)}`;
+    }
+
+    function setPillar(id, barId, val) {
+      const el = document.getElementById(id);
+      const bar = document.getElementById(barId);
+      if (el) el.textContent = hasCompleted ? `${Number(val || 0).toFixed(1)}` : "—";
+      if (bar) bar.style.width = hasCompleted ? `${Math.min(100, Math.max(0, Math.round(Number(val || 0))))}%` : "0%";
+    }
+    setPillar("pillar-comm", "bar-pillar-comm", wp.communication_score);
+    setPillar("pillar-conf", "bar-pillar-conf", wp.confidence_score);
+    setPillar("pillar-tech", "bar-pillar-tech", wp.technical_relevance_score);
+    setPillar("pillar-prof", "bar-pillar-prof", wp.professionalism_score);
+
+    const strongBox = document.getElementById("strongest-skills-list");
+    const weakBox = document.getElementById("weakest-skills-list");
+    const recBox = document.getElementById("recommendations-list");
+    if (strongBox) {
+      const st = data.strongest_skills || [];
+      strongBox.innerHTML = st.length > 0
+        ? st.map(s => `<span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">${s}</span>`).join("")
+        : '<span class="text-muted">No strongest skills recorded yet.</span>';
+    }
+    if (weakBox) {
+      const wk = data.weakest_skills || [];
+      weakBox.innerHTML = wk.length > 0
+        ? wk.map(s => `<span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">${s}</span>`).join("")
+        : '<span class="text-muted">No skill gaps identified yet.</span>';
+    }
+    if (recBox) {
+      const recs = data.recommendations || [];
+      recBox.innerHTML = recs.length > 0
+        ? recs.map(r => `<li class="flex items-start gap-1.5"><span class="text-primary font-bold">•</span><span>${r}</span></li>`).join("")
+        : '<li class="text-muted">Complete an interview to receive personalized recommendations.</li>';
+    }
+
     const trendEl = document.getElementById("kpi-score-trend");
     if (sum.total_completed >= 2) {
       const delta = Number(sum.score_improvement || 0);
@@ -5483,28 +7963,153 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
-    // 2. Category Bar Chart
-    destroyChart("category");
-    const catLabels = ["Relevance", "Skill Match", "Completeness", "Clarity", "Speech Pace", "Filler Control"];
-    const catVals = [
-      cats.answer_relevance || 0,
-      cats.keyword_skill_match || 0,
-      cats.answer_completeness || 0,
-      cats.communication_clarity || 0,
-      cats.speech_pace || 0,
-      cats.filler_word_control || 0,
-    ];
-    const hasCats = catVals.some(v => v > 0);
-    setEmptyState("categoryBarEmpty", !hasCats);
-    if (hasCats && typeof Chart !== "undefined") {
-      charts.category = new Chart(document.getElementById("categoryBarChart"), {
-        type: "bar",
+    // 2. Skill Assessment Radar Chart
+    destroyChart("radar");
+    setEmptyState("skillRadarEmpty", !hasCompleted);
+    if (hasCompleted && typeof Chart !== "undefined") {
+      charts.radar = new Chart(document.getElementById("skillRadarChart"), {
+        type: "radar",
         data: {
-          labels: catLabels,
+          labels: ["Communication (30%)", "Confidence (25%)", "Tech Relevance (30%)", "Professionalism (15%)"],
           datasets: [{
             label: "Average Score",
-            data: catVals,
-            backgroundColor: ["#2563EB", "#4F46E5", "#0EA5E9", "#10B981", "#6366F1", "#14B8A6"],
+            data: [
+              wp.communication_score || 0,
+              wp.confidence_score || 0,
+              wp.technical_relevance_score || 0,
+              wp.professionalism_score || 0,
+            ],
+            backgroundColor: "rgba(37, 99, 235, 0.16)",
+            borderColor: "#2563EB",
+            pointBackgroundColor: "#2563EB",
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { r: { beginAtZero: true, max: 100, ticks: { stepSize: 25 } } },
+        },
+      });
+    }
+
+    // 3. Performance Comparison Chart (Previous Avg vs Latest)
+    destroyChart("comparison");
+    const cmp = data.comparison || {};
+    const hasCmp = !!cmp.has_previous;
+    setEmptyState("comparisonBarEmpty", !hasCmp);
+    if (hasCmp && typeof Chart !== "undefined") {
+      const cmpLabels = ["Overall", "Communication", "Confidence", "Tech Relevance", "Professionalism"];
+      const cmpKeys = ["overall", "communication", "confidence", "technical_relevance", "professionalism"];
+      charts.comparison = new Chart(document.getElementById("comparisonBarChart"), {
+        type: "bar",
+        data: {
+          labels: cmpLabels,
+          datasets: [
+            {
+              label: "Previous Average",
+              data: cmpKeys.map(k => (cmp.previous_avg || {})[k] || 0),
+              backgroundColor: "#94A3B8",
+              borderRadius: 5,
+            },
+            {
+              label: "Latest Interview",
+              data: cmpKeys.map(k => (cmp.latest || {})[k] || 0),
+              backgroundColor: "#2563EB",
+              borderRadius: 5,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 100 } },
+        },
+      });
+    }
+
+    // 7. Performance Distribution Doughnut Chart
+    destroyChart("rating");
+    const rDist = data.rating_distribution || {};
+    const rLabels = ["Excellent", "Good", "Average", "Needs Improvement", "Poor"];
+    const rVals = rLabels.map(l => rDist[l] || 0);
+    const hasDist = rVals.some(v => v > 0);
+    setEmptyState("ratingDistEmpty", !hasDist);
+    if (hasDist && typeof Chart !== "undefined") {
+      charts.rating = new Chart(document.getElementById("ratingDistChart"), {
+        type: "doughnut",
+        data: {
+          labels: rLabels,
+          datasets: [{
+            data: rVals,
+            backgroundColor: ["#10B981", "#2563EB", "#F59E0B", "#F97316", "#EF4444"],
+            borderWidth: 2,
+            borderColor: "#FFFFFF",
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } } },
+        },
+      });
+    }
+
+    // 4. Communication Analysis Chart
+    destroyChart("comm");
+    const ca = data.communication_analysis || {};
+    const commVals = [ca.speech_clarity || 0, ca.grammar_quality || 0, ca.filler_control || 0, ca.speaking_pace || 0];
+    const hasComm = commVals.some(v => v > 0);
+    setEmptyState("commAnalysisEmpty", !hasComm);
+    if (hasComm && typeof Chart !== "undefined") {
+      charts.comm = new Chart(document.getElementById("commAnalysisChart"), {
+        type: "bar",
+        data: {
+          labels: ["Speech Clarity", "Grammar / Structure", "Filler Control", "Speaking Pace"],
+          datasets: [{
+            label: "Score (0–100)",
+            data: commVals,
+            backgroundColor: ["#2563EB", "#4F46E5", "#14B8A6", "#0EA5E9"],
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, max: 100 } },
+        },
+      });
+    }
+
+    // 5. Confidence Analysis Chart (shows ONLY real recorded metrics)
+    destroyChart("conf");
+    const cf = data.confidence_analysis || {};
+    const confLabels = ["Confidence Indicator", "Hesitation Control"];
+    const confVals = [cf.confidence_indicator || 0, cf.hesitation_control || 0];
+    const confColors = ["#6366F1", "#10B981"];
+    if (cf.has_eye_contact_data && cf.eye_contact_consistency != null) {
+      confLabels.push("Eye-Contact Consistency");
+      confVals.push(cf.eye_contact_consistency);
+      confColors.push("#0EA5E9");
+    }
+    const confNote = document.getElementById("confidence-chart-note");
+    if (confNote) {
+      confNote.textContent = cf.has_eye_contact_data
+        ? "Vocal • Hesitation • Opted-in Eye-Contact"
+        : "Vocal • Hesitation (enable webcam tracking for eye-contact)";
+    }
+    const hasConf = confVals.some(v => v > 0);
+    setEmptyState("confAnalysisEmpty", !hasConf);
+    if (hasConf && typeof Chart !== "undefined") {
+      charts.conf = new Chart(document.getElementById("confAnalysisChart"), {
+        type: "bar",
+        data: {
+          labels: confLabels,
+          datasets: [{
+            label: "Score (0–100)",
+            data: confVals,
+            backgroundColor: confColors,
             borderRadius: 6,
           }],
         },
@@ -5578,41 +8183,98 @@ document.addEventListener("DOMContentLoaded", () => {
           <tr class="border-b border-border hover:bg-slate-50/80 transition-colors">
             <td class="py-3 px-4 font-medium text-muted">${s.date || "—"}</td>
             <td class="py-3 px-4 font-semibold text-text">${s.role_title}</td>
-            <td class="py-3 px-4 text-muted">${s.difficulty}</td>
+            <td class="py-3 px-4 text-muted capitalize">${(s.interview_type || "mixed").replace("_", " ")}</td>
             <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border capitalize ${badge}">${(s.status || "").replace("_", " ")}</span></td>
             <td class="py-3 px-4 font-bold text-primary">${s.status === "completed" ? Number(s.overall_score).toFixed(1) + "/100" : "—"}</td>
-            <td class="py-3 px-4 text-muted">${s.cadence_wpm > 0 ? Math.round(s.cadence_wpm) + " WPM" : "—"}</td>
+            <td class="py-3 px-4">${s.performance_rating ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${ratingBadgeCls(s.performance_rating)}">${s.performance_rating}</span>` : "—"}</td>
             <td class="py-3 px-4 text-muted">${s.filler_words_count ?? 0}</td>
-            <td class="py-3 px-4 text-right">
-              <a href="/candidate-assessment-report?session_id=${s.session_id}" class="text-primary font-semibold hover:underline">View Report</a>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
+              <a href="/candidate-assessment-report?session_id=${s.session_id}" class="text-primary font-semibold hover:underline">View</a>
+              ${s.status === "completed" ? `<button type="button" data-pdf-sid="${s.session_id}" class="download-history-pdf-btn px-2 py-1 rounded-lg bg-blue-50 text-primary border border-blue-100 text-[10px] font-bold hover:bg-blue-100 transition-colors">PDF</button>` : ""}
             </td>
           </tr>
         `;
       }).join("");
+      tbody.querySelectorAll(".download-history-pdf-btn").forEach(btn => {
+        btn.onclick = async () => {
+          const sid = btn.dataset.pdfSid;
+          const orig = btn.textContent;
+          btn.textContent = "...";
+          btn.disabled = true;
+          try {
+            const r = await fetch(`/api/v1/interviews/sessions/${sid}/report/pdf`, {
+              headers: { "Authorization": `Bearer ${token}` }
+            });
+            if (!r.ok) throw new Error("Failed");
+            const blob = await r.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `SmartHire_Report_${sid.substring(0, 8)}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+          } catch (e) {
+            alert("Could not download PDF report.");
+          } finally {
+            btn.textContent = orig;
+            btn.disabled = false;
+          }
+        };
+      });
     }
   }
 
+  let lastQueryStr = "";
+
   async function loadAnalytics(queryStr = "") {
+    lastQueryStr = queryStr;
+    const loadingBanner = document.getElementById("analytics-loading-banner");
+    const errBanner = document.getElementById("analytics-error-banner");
+    const errText = document.getElementById("analytics-error-text");
+
     if (!token) {
+      if (loadingBanner) loadingBanner.classList.add("hidden");
+      if (errBanner) errBanner.classList.add("hidden");
       document.getElementById("analytics-auth-notice").classList.remove("hidden");
       document.getElementById("analytics-sessions-tbody").innerHTML = `<tr><td colspan="8" class="py-8 text-center text-muted">Please log in to view your real interview analytics.</td></tr>`;
       return;
     }
+
+    if (loadingBanner) loadingBanner.classList.remove("hidden");
+    if (errBanner) errBanner.classList.add("hidden");
+
     try {
       const resp = await fetch(`/api/v1/interviews/analytics/candidate${queryStr}`, {
         headers: { "Authorization": `Bearer ${token}` }
       });
+      if (resp.status === 401) {
+        document.getElementById("analytics-auth-notice").classList.remove("hidden");
+        throw new Error("Session expired. Please log in again.");
+      }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
+      const welcomeEl = document.getElementById("analytics-welcome-heading");
+      if (welcomeEl) welcomeEl.textContent = `Welcome back, ${data.candidate_name}!`;
       document.getElementById("analytics-subtitle").textContent =
         `Showing real interview performance for ${data.candidate_name}` +
         (data.filter_start_date ? ` from ${data.filter_start_date}` : "") +
         (data.filter_end_date ? ` to ${data.filter_end_date}` : " (all time)");
       renderDashboard(data);
     } catch (err) {
+      if (errText) errText.textContent = `Failed to load analytics (${err.message}).`;
+      if (errBanner) errBanner.classList.remove("hidden");
       document.getElementById("analytics-sessions-tbody").innerHTML =
         `<tr><td colspan="8" class="py-8 text-center text-red-600 font-semibold">Failed to load analytics (${err.message}).</td></tr>`;
+    } finally {
+      if (loadingBanner) loadingBanner.classList.add("hidden");
     }
+  }
+
+  const retryBtn = document.getElementById("analytics-retry-btn");
+  if (retryBtn) {
+    retryBtn.onclick = () => loadAnalytics(lastQueryStr);
   }
 
   document.querySelectorAll(".range-btn").forEach(btn => {
@@ -5644,16 +8306,1248 @@ document.addEventListener("DOMContentLoaded", () => {
 """
 
 
+FIVE_PILLAR_ANALYTICS_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  const token = localStorage.getItem("smarthire_token");
+  const errBanner = document.getElementById("pa-error-banner");
+  const noticeBanner = document.getElementById("pa-notice-banner");
+  const qModal = document.getElementById("pa-question-modal");
+  const qModalBody = document.getElementById("pa-modal-body");
+  const qModalTitle = document.getElementById("pa-modal-title");
+  const qModalClose = document.getElementById("pa-modal-close");
+
+  if (qModalClose && qModal) qModalClose.onclick = () => qModal.classList.add("hidden");
+
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  function showEmpty(id, show) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("hidden", !show);
+  }
+
+  function statusBadge(st) {
+    if (st === "Correct") return "bg-emerald-50 text-emerald-700 border border-emerald-200";
+    if (st === "Partially Correct") return "bg-amber-50 text-amber-800 border border-amber-200";
+    if (st === "Incorrect") return "bg-red-50 text-red-700 border border-red-200";
+    return "bg-slate-100 text-slate-600 border border-slate-200";
+  }
+
+  let charts = [];
+  function destroyCharts() { charts.forEach(c => c && c.destroy()); charts = []; }
+
+  function openQuestionModal(ev) {
+    if (!qModal || !qModalBody) return;
+    if (qModalTitle) qModalTitle.textContent = `Question #${ev.question_number} — ${ev.related_skill || ev.category} (${ev.score_out_of_10}/10)`;
+    const crit = ev.criteria_scores || {};
+    const critRows = Object.entries(crit).map(([k, v]) => `
+      <div class="space-y-0.5">
+        <div class="flex justify-between text-[11px]"><span class="capitalize font-medium text-text">${esc(k.replace(/_/g, " "))}</span><span class="font-bold text-primary">${v} / 10</span></div>
+        <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-primary rounded-full" style="width:${Math.min(100, Number(v||0)*10)}%"></div></div>
+      </div>
+    `).join("");
+
+    const listBlock = (title, items, cls) => (items && items.length)
+      ? `<div class="p-3 rounded-xl border ${cls} space-y-1"><span class="text-[10px] font-bold uppercase tracking-wider block">${esc(title)}</span><ul class="list-disc pl-4 space-y-0.5">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`
+      : "";
+
+    qModalBody.innerHTML = `
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-border space-y-1">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-muted block">Question</span>
+        <p class="font-semibold text-text leading-relaxed">${esc(ev.question_text)}</p>
+      </div>
+      <div class="p-3.5 rounded-xl bg-blue-50/40 border border-blue-100 space-y-1">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-primary block">Candidate's Actual Answer</span>
+        <p class="text-slate-700 leading-relaxed whitespace-pre-wrap">${ev.candidate_answer ? esc(ev.candidate_answer) : "<em class='text-muted'>No answer submitted (Unanswered — 0/10).</em>"}</p>
+      </div>
+      ${critRows ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-border">${critRows}</div>` : ""}
+      ${listBlock("What Went Well", ev.what_went_well, "bg-emerald-50/60 border-emerald-200 text-emerald-900")}
+      ${listBlock("What Was Missing", ev.what_was_missing, "bg-amber-50/60 border-amber-200 text-amber-900")}
+      ${listBlock("Technical Mistakes", ev.technical_mistakes, "bg-red-50/60 border-red-200 text-red-900")}
+      ${listBlock("Concepts to Include", ev.required_concepts, "bg-slate-50 border-border text-slate-800")}
+      ${ev.improved_sample_answer ? `<div class="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-200 space-y-1"><span class="text-[10px] font-bold uppercase tracking-wider text-indigo-800 block">Reference Sample Answer</span><p class="text-slate-700 leading-relaxed">${esc(ev.improved_sample_answer)}</p></div>` : ""}
+      ${listBlock("Improvement Suggestions", ev.improvement_suggestions, "bg-blue-50/50 border-blue-200 text-blue-900")}
+    `;
+    qModal.classList.remove("hidden");
+  }
+
+  if (!token) {
+    if (errBanner) { errBanner.textContent = "Please log in as a candidate to view your performance analytics."; errBanner.classList.remove("hidden"); }
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/v1/interviews/analytics/performance-summary", {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      if (errBanner) { errBanner.textContent = err.detail || "Unable to load performance analytics."; errBanner.classList.remove("hidden"); }
+      return;
+    }
+    const data = await res.json();
+
+    if (noticeBanner && (!data.data_complete || data.status_message)) {
+      noticeBanner.textContent = data.status_message || "";
+      noticeBanner.classList.toggle("hidden", data.data_complete);
+    }
+
+    const ov = data.overview;
+    if (ov) {
+      document.getElementById("pa-overall-score").textContent = `${ov.overall_score}/100`;
+      document.getElementById("pa-total-completed").textContent = ov.total_completed_interviews;
+      document.getElementById("pa-avg-score").textContent = `${ov.average_score}/100`;
+      document.getElementById("pa-latest-score").textContent = `${ov.latest_score}/100`;
+      document.getElementById("pa-highest-score").textContent = `${ov.highest_score}/100`;
+      const rb = document.getElementById("pa-rating-badge");
+      if (rb) rb.textContent = ov.rating;
+    }
+
+    destroyCharts();
+    const cs = data.category_scores;
+    if (window.Chart && cs) {
+      const radarCtx = document.getElementById("paRadarChart");
+      if (radarCtx) {
+        charts.push(new Chart(radarCtx, {
+          type: "radar",
+          data: {
+            labels: ["Technical (30%)", "Communication (25%)", "Problem Solving (20%)", "Confidence (15%)", "Relevance (10%)"],
+            datasets: [{
+              label: "Candidate Score",
+              data: [cs.technical_knowledge || 0, cs.communication_skills || 0, cs.problem_solving || 0, cs.confidence_professionalism ?? 0, cs.answer_relevance || 0],
+              backgroundColor: "rgba(37, 99, 235, 0.18)",
+              borderColor: "#2563EB",
+              borderWidth: 2,
+              pointBackgroundColor: "#2563EB",
+            }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true, max: 100 } }, plugins: { legend: { display: false } } },
+        }));
+      }
+
+      const catCtx = document.getElementById("paCategoryBarChart");
+      if (catCtx) {
+        charts.push(new Chart(catCtx, {
+          type: "bar",
+          data: {
+            labels: ["Technical", "Comm.", "Prob. Solv.", "Confidence", "Relevance"],
+            datasets: [{
+              label: "Score / 100",
+              data: [cs.technical_knowledge || 0, cs.communication_skills || 0, cs.problem_solving || 0, cs.confidence_professionalism ?? 0, cs.answer_relevance || 0],
+              backgroundColor: ["#2563EB", "#0EA5E9", "#8B5CF6", "#10B981", "#F59E0B"],
+              borderRadius: 6,
+            }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } }, plugins: { legend: { display: false } } },
+        }));
+      }
+    } else {
+      showEmpty("paRadarEmpty", true);
+      showEmpty("paCategoryEmpty", true);
+    }
+
+    // Trend Chart
+    const trend = data.trend || [];
+    if (window.Chart && trend.length > 0) {
+      charts.push(new Chart(document.getElementById("paTrendChart"), {
+        type: "line",
+        data: {
+          labels: trend.map(t => t.label),
+          datasets: [{ label: "Overall Score", data: trend.map(t => t.score), borderColor: "#2563EB", backgroundColor: "rgba(37,99,235,0.1)", fill: true, tension: 0.3 }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } },
+      }));
+    } else {
+      showEmpty("paTrendEmpty", true);
+    }
+
+    // Question-wise Bar Chart & Table
+    const qList = data.question_evaluations || [];
+    const qCount = document.getElementById("pa-question-count");
+    if (qCount) qCount.textContent = `${qList.length} ${qList.length === 1 ? "question" : "questions"}`;
+
+    if (window.Chart && qList.length > 0) {
+      charts.push(new Chart(document.getElementById("paQuestionBarChart"), {
+        type: "bar",
+        data: {
+          labels: qList.map(q => `Q${q.question_number}`),
+          datasets: [{ label: "Score / 10", data: qList.map(q => q.score_out_of_10), backgroundColor: "#2563EB", borderRadius: 6 }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 10 } }, plugins: { legend: { display: false } } },
+      }));
+    } else {
+      showEmpty("paQuestionEmpty", true);
+    }
+
+    const qTbody = document.getElementById("pa-questions-tbody");
+    if (qTbody) {
+      if (!qList.length) {
+        qTbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-muted">No evaluated interview questions yet.</td></tr>`;
+      } else {
+        qTbody.innerHTML = qList.map((q, i) => `
+          <tr data-q-idx="${i}" class="hover:bg-blue-50/40 cursor-pointer transition-colors">
+            <td class="py-3 px-4 font-bold text-primary">Q${q.question_number}</td>
+            <td class="py-3 px-4 text-text font-medium">${esc(q.question_text)}</td>
+            <td class="py-3 px-4 font-bold text-text">${q.score_out_of_10} / 10</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge(q.evaluation_status)}">${esc(q.evaluation_status)}</span></td>
+          </tr>
+        `).join("");
+        qTbody.querySelectorAll("tr[data-q-idx]").forEach(tr => {
+          tr.onclick = () => openQuestionModal(qList[Number(tr.dataset.qIdx)]);
+        });
+      }
+    }
+
+    // Technical Skill Analysis Bar Chart
+    const topics = (data.technical && data.technical.topic_scores) || [];
+    if (window.Chart && topics.length > 0) {
+      charts.push(new Chart(document.getElementById("paTopicBarChart"), {
+        type: "bar",
+        data: {
+          labels: topics.map(t => t.topic),
+          datasets: [{ label: "Topic Score", data: topics.map(t => t.score), backgroundColor: "#10B981", borderRadius: 6 }],
+        },
+        options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, scales: { x: { beginAtZero: true, max: 100 } }, plugins: { legend: { display: false } } },
+      }));
+    } else {
+      showEmpty("paTopicEmpty", true);
+    }
+
+    // Strengths & Weaknesses
+    const swEl = document.getElementById("pa-strengths-weaknesses");
+    if (swEl && ((data.strengths || []).length || (data.weaknesses || []).length)) {
+      const sHtml = (data.strengths || []).map(x => `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="flex justify-between font-bold text-emerald-800"><span>Strength: ${esc(x.area)}</span><span>${x.score}/100</span></div><p class="text-[11px] text-emerald-900 mt-0.5">${esc(x.explanation)}</p></div>`).join("");
+      const wHtml = (data.weaknesses || []).map(x => `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><div class="flex justify-between font-bold text-amber-800"><span>Needs Focus: ${esc(x.area)}</span><span>${x.score}/100</span></div><p class="text-[11px] text-amber-900 mt-0.5">${esc(x.explanation)}</p></div>`).join("");
+      swEl.innerHTML = sHtml + wHtml;
+    }
+
+    // Recommendations
+    const recEl = document.getElementById("pa-recommendations");
+    if (recEl && (data.recommendations || []).length) {
+      recEl.innerHTML = data.recommendations.map(r => `<li>${esc(r)}</li>`).join("");
+    }
+
+    // Recent Interview History Table
+    const rhTbody = document.getElementById("pa-recent-history-tbody");
+    const hist = data.recent_history || [];
+    if (rhTbody) {
+      if (!hist.length) {
+        rhTbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-muted">No completed mock interviews yet.</td></tr>`;
+      } else {
+        rhTbody.innerHTML = hist.map(h => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 text-muted">${h.date ? new Date(h.date).toLocaleDateString() : "—"}</td>
+            <td class="py-3 px-4 font-semibold text-text capitalize">${esc(h.category)}</td>
+            <td class="py-3 px-4 text-slate-700">${esc(h.difficulty)}</td>
+            <td class="py-3 px-4 font-bold text-primary">${h.overall_score} / 100</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-primary">${esc(h.rating)}</span></td>
+          </tr>
+        `).join("");
+      }
+    }
+  } catch (err) {
+    if (errBanner) { errBanner.textContent = "Network error loading analytics: " + err.message; errBanner.classList.remove("hidden"); }
+  }
+
+  // Interview Progress Tracking (separate live fetch)
+  try {
+    const pRes = await fetch("/api/v1/interviews/analytics/progress-tracking", {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (pRes.ok) {
+      const pData = await pRes.json();
+      const statusEl = document.getElementById("pa-progress-status");
+      const badgeEl = document.getElementById("pa-overall-delta-badge");
+      const kpisEl = document.getElementById("pa-progress-kpis");
+      const insEl = document.getElementById("pa-progress-insights");
+      const series = pData.trend_series || [];
+
+      if (statusEl) statusEl.textContent = pData.status_message || "";
+
+      if (pData.comparison_available && pData.improvements) {
+        const ov = pData.improvements.overall;
+        if (badgeEl) {
+          const sign = ov.delta_points >= 0 ? "+" : "";
+          const pct = ov.improvement_percentage != null ? ` (${sign}${ov.improvement_percentage}%)` : "";
+          badgeEl.textContent = `${sign}${ov.delta_points} pts${pct}`;
+          badgeEl.className = "px-2.5 py-1 rounded-full text-[11px] font-bold border self-start sm:self-auto " +
+            (ov.delta_points >= 0 ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-red-50 text-red-700 border-red-200");
+          badgeEl.classList.remove("hidden");
+        }
+
+        if (kpisEl) {
+          kpisEl.classList.remove("hidden");
+          const cards = [
+            ["Overall", pData.improvements.overall],
+            ["Technical", pData.improvements.technical_knowledge],
+            ["Communication", pData.improvements.communication],
+            ["Problem Solving", pData.improvements.problem_solving],
+            ["Relevance", pData.improvements.answer_relevance],
+          ];
+          kpisEl.innerHTML = cards.map(([label, m]) => {
+            const sign = m.delta_points >= 0 ? "+" : "";
+            const cls = m.delta_points > 0 ? "text-emerald-700" : (m.delta_points < 0 ? "text-red-600" : "text-slate-600");
+            const pct = m.improvement_percentage != null ? `${sign}${m.improvement_percentage}%` : "—";
+            return `<div class="p-3 rounded-xl bg-slate-50 border border-border"><span class="text-[10px] font-bold uppercase text-muted block">${label}</span><div class="text-sm font-extrabold text-text mt-0.5">${m.first} → ${m.latest}</div><span class="text-[11px] font-bold ${cls}">${sign}${m.delta_points} pts (${pct})</span></div>`;
+          }).join("");
+        }
+
+        if (window.Chart && series.length >= 2) {
+          new Chart(document.getElementById("paProgressChart"), {
+            type: "line",
+            data: {
+              labels: series.map(s => s.label),
+              datasets: [
+                { label: "Overall", data: series.map(s => s.overall_score), borderColor: "#2563EB", borderWidth: 2.5, tension: 0.3 },
+                { label: "Technical", data: series.map(s => s.technical_knowledge), borderColor: "#10B981", tension: 0.3 },
+                { label: "Communication", data: series.map(s => s.communication), borderColor: "#0EA5E9", tension: 0.3 },
+                { label: "Problem Solving", data: series.map(s => s.problem_solving), borderColor: "#8B5CF6", tension: 0.3 },
+                { label: "Relevance", data: series.map(s => s.answer_relevance), borderColor: "#F59E0B", tension: 0.3 },
+              ],
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } },
+          });
+        }
+
+        if (insEl) {
+          insEl.classList.remove("hidden");
+          const listBox = (title, items, cls) => items.length
+            ? `<div class="p-3 rounded-xl border ${cls} space-y-1"><span class="text-[10px] font-bold uppercase tracking-wider block">${esc(title)}</span><ul class="list-disc pl-4 space-y-0.5">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`
+            : "";
+          insEl.innerHTML = [
+            listBox("Improved Skills", (pData.improved_skills || []).map(x => `${x.name}: ${x.first} → ${x.latest} (+${x.delta_points})`), "bg-emerald-50 border-emerald-200 text-emerald-900"),
+            listBox("Declined Skills", (pData.declined_skills || []).map(x => `${x.name}: ${x.first} → ${x.latest} (${x.delta_points})`), "bg-red-50 border-red-200 text-red-900"),
+            listBox("Previously Weak Topics Improved", (pData.weak_topics_improved || []).map(x => `${x.topic}: ${x.first} → ${x.latest} (+${x.delta_points})`), "bg-blue-50 border-blue-200 text-blue-900"),
+            listBox("Topics Remaining Weak", (pData.topics_remaining_weak || []).map(x => `${x.topic} (latest: ${x.latest_score}/100)`), "bg-amber-50 border-amber-200 text-amber-900"),
+            listBox("Repeated Mistakes", (pData.repeated_mistakes || []).map(x => `${x.mistake} (${x.occurrences} sessions)`), "bg-red-50/60 border-red-200 text-red-900"),
+            listBox("Recommended Next Learning Topics", pData.recommended_next_topics || [], "bg-slate-50 border-border text-slate-800"),
+          ].filter(Boolean).join("");
+        }
+      } else {
+        showEmpty("paProgressEmpty", true);
+      }
+    }
+  } catch (_) {}
+});
+</script>
+"""
+
+
 @router.get("/analytics", response_class=HTMLResponse, summary="Candidate Analytics Dashboard")
 def serve_candidate_analytics():
-    return HTMLResponse(load_stitch_page("smarthire_ai_candidate_analytics", extra_script=DASHBOARD_SCRIPT + CANDIDATE_ANALYTICS_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_candidate_analytics", extra_script=DASHBOARD_SCRIPT + CANDIDATE_ANALYTICS_SCRIPT + FIVE_PILLAR_ANALYTICS_SCRIPT))
+
+
+RECRUITER_CANDIDATE_MANAGEMENT_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  const tbody = document.getElementById("rcm-candidates-tbody");
+  const errEl = document.getElementById("rcm-error-banner");
+  const countLabel = document.getElementById("rcm-count-label");
+  const searchInput = document.getElementById("rcm-search-input");
+  const refreshBtn = document.getElementById("rcm-refresh-btn");
+  const totalEl = document.getElementById("rcm-total-candidates");
+  const withResumeEl = document.getElementById("rcm-with-resume");
+  const avgAtsEl = document.getElementById("rcm-avg-ats");
+
+  let searchTimer = null;
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function showErr(msg) {
+    if (!errEl) return;
+    errEl.textContent = msg;
+    errEl.classList.remove("hidden");
+  }
+
+  async function downloadResume(resumeId, filename) {
+    try {
+      const r = await fetch(`/api/v1/resumes/download/${encodeURIComponent(resumeId)}`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!r.ok) { showErr("Unable to download candidate resume."); return; }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || "resume.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      showErr("Network error downloading resume: " + e.message);
+    }
+  }
+
+  async function loadCandidates() {
+    if (!token) {
+      showErr("Please sign in as a Recruiter or Admin to view candidates.");
+      if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-muted"><a href="/login" class="text-primary font-semibold underline">Sign in</a> to access the candidate pipeline.</td></tr>`;
+      return;
+    }
+    const q = searchInput ? searchInput.value.trim() : "";
+    const params = new URLSearchParams({ limit: "100" });
+    if (q) params.set("search", q);
+
+    if (errEl) errEl.classList.add("hidden");
+    try {
+      const res = await fetch(`/api/v1/users/candidates?${params.toString()}`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (res.status === 403 || res.status === 401) {
+        const e = await res.json().catch(() => ({}));
+        showErr(e.detail || "Recruiter or Admin permission required.");
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-red-600 font-medium">${esc(e.detail || "Access denied.")}</td></tr>`;
+        return;
+      }
+      if (!res.ok) { showErr("Failed to load candidates."); return; }
+      const candidates = await res.json();
+
+      if (countLabel) countLabel.textContent = `${candidates.length} ${candidates.length === 1 ? "candidate" : "candidates"}`;
+      if (totalEl) totalEl.textContent = candidates.length;
+
+      let resumeCount = 0;
+      const atsScores = [];
+      candidates.forEach(c => {
+        const r = c.resumes && c.resumes.length ? c.resumes[0] : null;
+        if (r) {
+          resumeCount += 1;
+          if (r.ats_score != null && Number(r.ats_score) > 0) atsScores.push(Number(r.ats_score));
+        }
+      });
+      if (withResumeEl) withResumeEl.textContent = resumeCount;
+      if (avgAtsEl) avgAtsEl.textContent = atsScores.length ? `${Math.round(atsScores.reduce((a,b)=>a+b,0)/atsScores.length)}%` : "—";
+
+      if (!tbody) return;
+      if (!candidates.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-muted">No active candidates found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = candidates.map(c => {
+        const resume = c.resumes && c.resumes.length ? c.resumes[0] : null;
+        const prof = c.candidate_profile || {};
+        const role = prof.headline || (resume && resume.detected_role) || "Candidate";
+        let skills = [];
+        if (prof.skills) skills = prof.skills.split(",").map(s => s.trim()).filter(Boolean).slice(0, 4);
+        else if (resume && resume.skills && Array.isArray(resume.skills.all_skills)) skills = resume.skills.all_skills.slice(0, 4);
+        else if (resume && resume.extracted_skills && Array.isArray(resume.extracted_skills.all_skills)) skills = resume.extracted_skills.all_skills.slice(0, 4);
+
+        const atsVal = resume && Number(resume.ats_score || 0) > 0 ? `${Math.round(resume.ats_score)}/100` : "—";
+        const joined = c.created_at ? new Date(c.created_at).toLocaleDateString() : "—";
+        const initial = (c.full_name || c.email || "C").charAt(0).toUpperCase();
+
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="py-3 px-4 whitespace-nowrap">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-blue-100 text-primary font-bold text-xs flex items-center justify-center border border-blue-200">${esc(initial)}</div>
+                <div>
+                  <div class="font-bold text-text">${esc(c.full_name || "Candidate")}</div>
+                  <div class="text-[11px] text-muted">${esc(c.email)}</div>
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-4 text-slate-700 max-w-[220px] truncate" title="${esc(role)}">${esc(role)}</td>
+            <td class="py-3 px-4">
+              <div class="flex flex-wrap gap-1">${skills.length ? skills.map(s => `<span class="px-2 py-0.5 rounded bg-blue-50 text-primary border border-blue-100 text-[10px] font-semibold">${esc(s)}</span>`).join("") : `<span class="text-muted text-[11px]">—</span>`}</div>
+            </td>
+            <td class="py-3 px-4 font-bold text-emerald-700 whitespace-nowrap">${esc(atsVal)}</td>
+            <td class="py-3 px-4 text-muted whitespace-nowrap">${esc(joined)}</td>
+            <td class="py-3 px-4 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1.5">
+                ${resume ? `<button type="button" data-dl-id="${esc(resume.id)}" data-dl-name="${esc(resume.original_filename || "resume.pdf")}" class="px-2.5 py-1 rounded-lg border border-border bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-semibold">Resume</button>` : ""}
+                <a href="/recruiter-candidate-analytics?candidate_id=${encodeURIComponent(c.id)}" class="px-2.5 py-1 rounded-lg bg-primary text-white hover:bg-primary-hover text-[11px] font-semibold">Analytics</a>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("button[data-dl-id]").forEach(btn => {
+        btn.onclick = () => downloadResume(btn.dataset.dlId, btn.dataset.dlName);
+      });
+    } catch (e) {
+      showErr("Network error loading candidates: " + e.message);
+    }
+  }
+
+  if (searchInput) searchInput.addEventListener("input", () => { if (searchTimer) clearTimeout(searchTimer); searchTimer = setTimeout(loadCandidates, 250); });
+  if (refreshBtn) refreshBtn.addEventListener("click", loadCandidates);
+  loadCandidates();
+});
+</script>
+"""
+
+
+RECRUITER_CANDIDATE_ANALYTICS_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  const selectEl = document.getElementById("rca-candidate-select");
+  const errEl = document.getElementById("rca-error-banner");
+  const noticeEl = document.getElementById("rca-notice-banner");
+  let charts = [];
+
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function destroyCharts() { charts.forEach(c => c && c.destroy()); charts = []; }
+  function showEmpty(id, show) { const el = document.getElementById(id); if (el) el.classList.toggle("hidden", !show); }
+  function showErr(msg) { if (errEl) { errEl.textContent = msg; errEl.classList.remove("hidden"); } }
+  function statusBadge(st) {
+    if (st === "Correct") return "bg-emerald-50 text-emerald-700 border border-emerald-200";
+    if (st === "Partially Correct") return "bg-amber-50 text-amber-800 border border-amber-200";
+    if (st === "Incorrect") return "bg-red-50 text-red-700 border border-red-200";
+    return "bg-slate-100 text-slate-600 border border-slate-200";
+  }
+
+  async function loadCandidateAnalytics(candidateId) {
+    if (!candidateId) return;
+    if (errEl) errEl.classList.add("hidden");
+    if (noticeEl) noticeEl.classList.add("hidden");
+    destroyCharts();
+
+    try {
+      const [sumRes, progRes] = await Promise.all([
+        fetch(`/api/v1/interviews/analytics/performance-summary?candidate_id=${encodeURIComponent(candidateId)}`, { headers: { "Authorization": `Bearer ${token}` } }),
+        fetch(`/api/v1/interviews/analytics/progress-tracking?candidate_id=${encodeURIComponent(candidateId)}`, { headers: { "Authorization": `Bearer ${token}` } }),
+      ]);
+
+      if (!sumRes.ok) {
+        const e = await sumRes.json().catch(() => ({}));
+        showErr(e.detail || "Unable to load candidate analytics.");
+        return;
+      }
+
+      const data = await sumRes.json();
+      const prog = progRes.ok ? await progRes.json() : null;
+
+      if (noticeEl && data.status_message && !data.data_complete) {
+        noticeEl.textContent = data.status_message;
+        noticeEl.classList.remove("hidden");
+      }
+
+      const ov = data.overview;
+      document.getElementById("rca-overall").textContent = ov ? `${ov.overall_score}/100` : "—";
+      document.getElementById("rca-rating").textContent = ov ? ov.rating : "—";
+      document.getElementById("rca-completed").textContent = ov ? ov.total_completed_interviews : 0;
+      document.getElementById("rca-average").textContent = ov ? `${ov.average_score}/100` : "—";
+      document.getElementById("rca-latest").textContent = ov ? `${ov.latest_score}/100` : "—";
+
+      const cs = data.category_scores;
+      if (window.Chart && cs) {
+        showEmpty("rcaRadarEmpty", false);
+        charts.push(new Chart(document.getElementById("rcaRadarChart"), {
+          type: "radar",
+          data: {
+            labels: ["Technical (30%)", "Communication (25%)", "Problem Solving (20%)", "Confidence (15%)", "Relevance (10%)"],
+            datasets: [{
+              label: "Score",
+              data: [cs.technical_knowledge || 0, cs.communication_skills || 0, cs.problem_solving || 0, cs.confidence_professionalism ?? 0, cs.answer_relevance || 0],
+              backgroundColor: "rgba(37, 99, 235, 0.18)",
+              borderColor: "#2563EB",
+              borderWidth: 2,
+            }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true, max: 100 } }, plugins: { legend: { display: false } } },
+        }));
+      } else {
+        showEmpty("rcaRadarEmpty", true);
+      }
+
+      const series = (prog && prog.trend_series) || [];
+      if (window.Chart && series.length >= 2) {
+        showEmpty("rcaTrendEmpty", false);
+        charts.push(new Chart(document.getElementById("rcaTrendChart"), {
+          type: "line",
+          data: {
+            labels: series.map(s => s.label),
+            datasets: [
+              { label: "Overall", data: series.map(s => s.overall_score), borderColor: "#2563EB", borderWidth: 2.5, tension: 0.3 },
+              { label: "Technical", data: series.map(s => s.technical_knowledge), borderColor: "#10B981", tension: 0.3 },
+              { label: "Communication", data: series.map(s => s.communication), borderColor: "#0EA5E9", tension: 0.3 },
+            ],
+          },
+          options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } },
+        }));
+      } else {
+        showEmpty("rcaTrendEmpty", true);
+      }
+
+      const swEl = document.getElementById("rca-sw-body");
+      if (swEl) {
+        const sHtml = (data.strengths || []).map(x => `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="flex justify-between font-bold text-emerald-800"><span>Strength: ${esc(x.area)}</span><span>${x.score}/100</span></div><p class="text-[11px] text-emerald-900 mt-0.5">${esc(x.explanation)}</p></div>`).join("");
+        const wHtml = (data.weaknesses || []).map(x => `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><div class="flex justify-between font-bold text-amber-800"><span>Needs Focus: ${esc(x.area)}</span><span>${x.score}/100</span></div><p class="text-[11px] text-amber-900 mt-0.5">${esc(x.explanation)}</p></div>`).join("");
+        swEl.innerHTML = (sHtml + wHtml) || `<p class="text-muted">No completed evaluated mock interviews for this candidate yet.</p>`;
+      }
+
+      const recsEl = document.getElementById("rca-recs-body");
+      if (recsEl) {
+        const items = [...((data.technical && data.technical.misunderstood_concepts) || []), ...(data.recommendations || [])];
+        recsEl.innerHTML = items.length ? items.map(x => `<li>${esc(x)}</li>`).join("") : `<li class="list-none -ml-4 text-muted">No evaluation data available yet.</li>`;
+      }
+
+      const qList = data.question_evaluations || [];
+      const qCount = document.getElementById("rca-q-count");
+      if (qCount) qCount.textContent = `${qList.length} ${qList.length === 1 ? "question" : "questions"}`;
+      const qTbody = document.getElementById("rca-q-tbody");
+      if (qTbody) {
+        qTbody.innerHTML = qList.length ? qList.map(q => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 font-bold text-primary">Q${q.question_number}</td>
+            <td class="py-3 px-4 text-text">${esc(q.question_text)}</td>
+            <td class="py-3 px-4 text-slate-700">${esc(q.related_skill)}</td>
+            <td class="py-3 px-4 font-bold text-text">${q.score_out_of_10}/10</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge(q.evaluation_status)}">${esc(q.evaluation_status)}</span></td>
+          </tr>
+        `).join("") : `<tr><td colspan="5" class="py-8 text-center text-muted">No evaluated questions for this candidate yet.</td></tr>`;
+      }
+
+      const hist = data.recent_history || [];
+      const hTbody = document.getElementById("rca-history-tbody");
+      if (hTbody) {
+        hTbody.innerHTML = hist.length ? hist.map(h => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 text-muted">${h.date ? new Date(h.date).toLocaleDateString() : "—"}</td>
+            <td class="py-3 px-4 font-semibold text-text">${esc(h.role_title)}</td>
+            <td class="py-3 px-4 capitalize text-slate-700">${esc(h.category)}</td>
+            <td class="py-3 px-4 text-slate-700">${esc(h.difficulty)}</td>
+            <td class="py-3 px-4 font-bold text-primary">${h.overall_score}/100</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-primary">${esc(h.rating)}</span></td>
+          </tr>
+        `).join("") : `<tr><td colspan="6" class="py-8 text-center text-muted">No completed interviews for this candidate yet.</td></tr>`;
+      }
+    } catch (e) {
+      showErr("Network error loading candidate analytics: " + e.message);
+    }
+  }
+
+  async function init() {
+    if (!token) { showErr("Please sign in as a Recruiter or Admin to view candidate analytics."); return; }
+    try {
+      const res = await fetch("/api/v1/users/candidates?limit=100", { headers: { "Authorization": `Bearer ${token}` } });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        showErr(e.detail || "Recruiter or Admin permission required.");
+        return;
+      }
+      const candidates = await res.json();
+      if (!selectEl) return;
+      if (!candidates.length) {
+        selectEl.innerHTML = `<option value="">No active candidates</option>`;
+        return;
+      }
+      selectEl.innerHTML = candidates.map(c => `<option value="${esc(c.id)}">${esc(c.full_name || c.email)} (${esc(c.email)})</option>`).join("");
+
+      const urlId = new URLSearchParams(window.location.search).get("candidate_id");
+      const chosen = (urlId && candidates.some(c => c.id === urlId)) ? urlId : candidates[0].id;
+      selectEl.value = chosen;
+      selectEl.onchange = () => {
+        const newUrl = new URL(window.location.href);
+        newUrl.searchParams.set("candidate_id", selectEl.value);
+        window.history.replaceState({}, "", newUrl);
+        loadCandidateAnalytics(selectEl.value);
+      };
+      await loadCandidateAnalytics(chosen);
+    } catch (e) {
+      showErr("Network error loading candidates: " + e.message);
+    }
+  }
+
+  init();
+});
+</script>
+"""
+
+
+RECRUITER_COMPARISON_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_token");
+  const jobSelect = document.getElementById("cmp-job-select");
+  if (!jobSelect || !token) return;
+
+  const pickerEl = document.getElementById("cmp-applicants-picker");
+  const countEl = document.getElementById("cmp-selected-count");
+  const runBtn = document.getElementById("cmp-run-btn");
+  const pdfBtn = document.getElementById("cmp-export-pdf-btn");
+  const msgEl = document.getElementById("cmp-msg-banner");
+  const resContainer = document.getElementById("cmp-results-container");
+  const summaryBox = document.getElementById("cmp-summary-box");
+  const tableEl = document.getElementById("cmp-table");
+  const discEl = document.getElementById("cmp-disclaimer");
+
+  let selectedIds = [];
+  let cmpChart = null;
+
+  function esc(v) {
+    return String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+
+  function showMsg(txt, isErr = false) {
+    if (!msgEl) return;
+    msgEl.textContent = txt;
+    msgEl.className = "p-3 rounded-xl border text-xs font-medium " +
+      (isErr ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-700");
+    msgEl.classList.remove("hidden");
+  }
+
+  function updateCount() {
+    if (countEl) countEl.textContent = `${selectedIds.length} / 4 candidate(s) selected`;
+  }
+
+  async function loadApplicantsForJob(jobId) {
+    selectedIds = [];
+    updateCount();
+    if (resContainer) resContainer.classList.add("hidden");
+    if (pdfBtn) pdfBtn.classList.add("hidden");
+    if (!pickerEl) return;
+    if (!jobId) { pickerEl.innerHTML = ""; return; }
+
+    pickerEl.innerHTML = `<span class="text-muted">Loading applicants…</span>`;
+    const r = await fetch(`/api/v1/jobs/${encodeURIComponent(jobId)}/applicants`, { headers: { "Authorization": `Bearer ${token}` } });
+    if (!r.ok) { pickerEl.innerHTML = `<span class="text-red-600">Unable to load applicants.</span>`; return; }
+    const data = await r.json();
+    const apps = data.applicants || [];
+    if (!apps.length) {
+      pickerEl.innerHTML = `<span class="text-muted italic">No candidates have applied to this job yet.</span>`;
+      return;
+    }
+
+    pickerEl.innerHTML = apps.map(a => `
+      <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-slate-50 cursor-pointer hover:border-primary">
+        <input type="checkbox" value="${esc(a.candidate_id)}" class="cmp-cand-cb rounded border-slate-300 text-primary" />
+        <span class="font-semibold text-text">${esc(a.candidate_name)}</span>
+        <span class="text-[10px] text-muted">(${a.compatibility_score}% • ${esc(a.current_stage)})</span>
+      </label>
+    `).join("");
+
+    pickerEl.querySelectorAll(".cmp-cand-cb").forEach(cb => {
+      cb.onchange = () => {
+        if (cb.checked) {
+          if (selectedIds.length >= 4) {
+            cb.checked = false;
+            showMsg("You can compare at most 4 candidates at a time.", true);
+            return;
+          }
+          if (!selectedIds.includes(cb.value)) selectedIds.push(cb.value);
+        } else {
+          selectedIds = selectedIds.filter(id => id !== cb.value);
+        }
+        updateCount();
+      };
+    });
+  }
+
+  function renderComparison(data) {
+    if (!resContainer || !tableEl) return;
+    const cands = data.candidates || [];
+    if (!cands.length) return;
+    resContainer.classList.remove("hidden");
+    if (pdfBtn) pdfBtn.classList.remove("hidden");
+
+    if (summaryBox) summaryBox.innerHTML = `<span class="text-[10px] font-bold uppercase tracking-wider text-primary block mb-1">Evidence-Based Comparison Summary</span>${esc(data.comparison_summary || "")}`;
+    if (discEl) discEl.textContent = data.disclaimer || "";
+
+    const headerCols = cands.map(c => `<th class="py-3 px-4 min-w-[200px]"><div class="font-bold text-text">${esc(c.candidate_name)}</div><div class="text-[10px] text-muted font-normal">${esc(c.application_stage)}</div></th>`).join("");
+    const row = (label, fn) => `<tr class="border-t border-border hover:bg-slate-50/50"><td class="py-2.5 px-4 font-bold text-slate-700 bg-slate-50 whitespace-nowrap">${label}</td>${cands.map(c => `<td class="py-2.5 px-4 align-top">${fn(c)}</td>`).join("")}</tr>`;
+    const pills = (arr, cls, emptyTxt) => (arr && arr.length) ? `<div class="flex flex-wrap gap-1">${arr.map(x => `<span class="px-2 py-0.5 rounded text-[10px] font-semibold ${cls}">${esc(x)}</span>`).join("")}</div>` : `<span class="text-muted">${emptyTxt}</span>`;
+
+    tableEl.innerHTML = `
+      <thead><tr class="bg-slate-50 border-b border-border text-[11px] font-bold uppercase text-muted"><th class="py-3 px-4 w-44">Criteria</th>${headerCols}</tr></thead>
+      <tbody>
+        ${row("Compatibility Score", c => `<span class="font-extrabold text-primary">${c.compatibility_score}%</span>`)}
+        ${row("ATS Resume Score", c => c.ats_score != null ? `<span class="font-bold text-emerald-700">${Math.round(c.ats_score)}/100</span>` : `<span class="text-muted italic">Not available</span>`)}
+        ${row("Required Skills Matched", c => pills(c.matching_skills, "bg-emerald-50 text-emerald-700 border border-emerald-200", "None matched"))}
+        ${row("Missing Skills", c => pills(c.missing_skills, "bg-red-50 text-red-700 border border-red-200", "None missing"))}
+        ${row("Relevant Experience", c => c.experience_years != null ? `${c.experience_years} yrs (${esc(c.experience_level || "")})` : `<span class="text-muted italic">Not available</span>`)}
+        ${row("Education", c => esc(c.education))}
+        ${row("Projects", c => esc(c.projects_display))}
+        ${row("Certifications", c => esc(c.certifications_display))}
+        ${row("Technical Interview", c => c.technical_interview_score != null ? `<span class="font-bold text-text">${c.technical_interview_score}/100</span>` : `<span class="text-muted italic">Not available</span>`)}
+        ${row("Communication", c => c.communication_score != null ? `<span class="font-bold text-text">${c.communication_score}/100</span>` : `<span class="text-muted italic">Not available</span>`)}
+        ${row("Coding Assessment", () => `<span class="text-muted italic">Not available</span>`)}
+        ${row("Action", c => (c.application_id && c.application_stage !== "Shortlisted" && c.application_stage !== "Selected" && c.application_stage !== "Rejected")
+          ? `<button type="button" data-shortlist-app="${esc(c.application_id)}" class="px-3 py-1 rounded-lg bg-primary text-white text-[11px] font-semibold hover:bg-primary-hover">Shortlist</button>`
+          : `<span class="text-[11px] font-semibold text-muted">${esc(c.application_stage)}</span>`)}
+      </tbody>
+    `;
+
+    tableEl.querySelectorAll("button[data-shortlist-app]").forEach(btn => {
+      btn.onclick = async () => {
+        const sr = await fetch(`/api/v1/jobs/pipeline/${encodeURIComponent(btn.dataset.shortlistApp)}/stage`, {
+          method: "PATCH",
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ new_stage: "Shortlisted", note: "Shortlisted via Candidate Comparison Tool." }),
+        });
+        if (!sr.ok) { const e = await sr.json().catch(() => ({})); showMsg(e.detail || "Unable to shortlist.", true); return; }
+        showMsg("Candidate shortlisted successfully.");
+        runCompare();
+      };
+    });
+
+    // Comparison Chart
+    if (window.Chart) {
+      if (cmpChart) cmpChart.destroy();
+      const ctx = document.getElementById("cmpBarChart");
+      cmpChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: cands.map(c => c.candidate_name),
+          datasets: [
+            { label: "Compatibility %", data: cands.map(c => c.compatibility_score || 0), backgroundColor: "#2563EB", borderRadius: 4 },
+            { label: "ATS Score", data: cands.map(c => c.ats_score || 0), backgroundColor: "#10B981", borderRadius: 4 },
+            { label: "Technical Interview", data: cands.map(c => c.technical_interview_score || 0), backgroundColor: "#8B5CF6", borderRadius: 4 },
+            { label: "Communication", data: cands.map(c => c.communication_score || 0), backgroundColor: "#0EA5E9", borderRadius: 4 },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } },
+      });
+    }
+  }
+
+  async function runCompare() {
+    if (msgEl) msgEl.classList.add("hidden");
+    const jid = jobSelect.value;
+    if (!jid) { showMsg("Please select a job posting first.", true); return; }
+    if (selectedIds.length < 1 || selectedIds.length > 4) { showMsg("Select between 1 and 4 candidates to compare.", true); return; }
+    const r = await fetch(`/api/v1/jobs/${encodeURIComponent(jid)}/compare`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ candidate_ids: selectedIds }),
+    });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); showMsg(e.detail || "Comparison failed.", true); return; }
+    renderComparison(await r.json());
+  }
+
+  if (runBtn) runBtn.onclick = runCompare;
+  if (pdfBtn) {
+    pdfBtn.onclick = async () => {
+      const jid = jobSelect.value;
+      if (!jid || !selectedIds.length) return;
+      const r = await fetch(`/api/v1/jobs/${encodeURIComponent(jid)}/compare/export-pdf`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ candidate_ids: selectedIds }),
+      });
+      if (!r.ok) { showMsg("Failed to export comparison PDF.", true); return; }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Candidate_Comparison_Report.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    };
+  }
+
+  // Load jobs list for dropdown
+  (async () => {
+    const r = await fetch("/api/v1/jobs");
+    if (!r.ok) return;
+    const jobs = await r.json();
+    if (!jobs.length) {
+      jobSelect.innerHTML = `<option value="">No active job postings</option>`;
+      return;
+    }
+    jobSelect.innerHTML = `<option value="">Select a job posting…</option>` +
+      jobs.map(j => `<option value="${esc(j.id)}">${esc(j.title)} — ${esc(j.company)}</option>`).join("");
+    jobSelect.onchange = () => loadApplicantsForJob(jobSelect.value);
+  })();
+});
+</script>
+"""
+
+
+RECRUITER_FEEDBACK_SCRIPT = """
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("smarthire_access_token") || localStorage.getItem("access_token");
+  const candidateSelect = document.getElementById("fb-candidate-select");
+  const metaPill = document.getElementById("fb-meta-pill");
+  const banner = document.getElementById("fb-msg-banner");
+  const exportBtn = document.getElementById("fb-export-pdf-btn");
+  const form = document.getElementById("fb-form");
+  const submitBtn = document.getElementById("fb-submit-btn");
+  const liveAvgEl = document.getElementById("fb-live-avg");
+  const ratingBandEl = document.getElementById("fb-rating-band");
+  const consolidatedBody = document.getElementById("fb-consolidated-body");
+  const historyList = document.getElementById("fb-history-list");
+  if (!candidateSelect || !form || !token) return;
+
+  const esc = (s) => String(s || "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem("smarthire_user") || "{}"); } catch { return {}; }
+  })();
+
+  let candidates = [];
+  let selectedEntry = null;
+
+  const sliderPairs = [
+    ["fb-score-technical", "fb-val-technical"],
+    ["fb-score-communication", "fb-val-communication"],
+    ["fb-score-problem", "fb-val-problem"],
+    ["fb-score-domain", "fb-val-domain"],
+    ["fb-score-project", "fb-val-project"],
+  ];
+
+  function updateLiveAverage() {
+    let sum = 0;
+    sliderPairs.forEach(([inputId, valId]) => {
+      const inp = document.getElementById(inputId);
+      const out = document.getElementById(valId);
+      const v = Number(inp ? inp.value : 7);
+      if (out) out.textContent = String(v);
+      sum += v;
+    });
+    if (liveAvgEl) liveAvgEl.textContent = `Overall: ${(sum / 5).toFixed(1)} / 10`;
+  }
+
+  sliderPairs.forEach(([inputId]) => {
+    const inp = document.getElementById(inputId);
+    if (inp) inp.addEventListener("input", updateLiveAverage);
+  });
+  updateLiveAverage();
+
+  function showBanner(msg, isError) {
+    if (!banner) return;
+    banner.textContent = msg;
+    banner.className = "p-3 rounded-xl border text-xs font-medium " + (
+      isError
+        ? "bg-red-50 border-red-200 text-red-700"
+        : "bg-emerald-50 border-emerald-200 text-emerald-700"
+    );
+    banner.classList.remove("hidden");
+  }
+
+  function hideBanner() {
+    if (banner) banner.classList.add("hidden");
+  }
+
+  function splitList(raw) {
+    return String(raw || "")
+      .split(/[\\n,]+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
+  function recBadgeClass(rec) {
+    if (rec === "Strong Hire") return "bg-emerald-100 text-emerald-800 border-emerald-200";
+    if (rec === "Hire") return "bg-green-50 text-green-700 border-green-200";
+    if (rec === "No Hire") return "bg-amber-50 text-amber-800 border-amber-200";
+    if (rec === "Strong No Hire") return "bg-red-50 text-red-700 border-red-200";
+    return "bg-slate-100 text-slate-700 border-slate-200";
+  }
+
+  function renderConsolidated(report) {
+    if (!consolidatedBody) return;
+    const total = report.total_submissions || 0;
+    const band = report.rating_band || "No Feedback Yet";
+    if (ratingBandEl) {
+      ratingBandEl.textContent = band;
+      ratingBandEl.className = "px-2.5 py-0.5 rounded-full font-semibold text-[11px] " + (
+        report.consolidated_score == null
+          ? "bg-slate-100 text-slate-600"
+          : report.consolidated_score >= 7
+          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+          : report.consolidated_score >= 5.5
+          ? "bg-amber-50 text-amber-700 border border-amber-200"
+          : "bg-red-50 text-red-700 border border-red-200"
+      );
+    }
+
+    if (total === 0) {
+      consolidatedBody.innerHTML = `<div class="py-6 text-center text-muted">No interview feedback submitted yet for this candidate. Use the form to add the first independent evaluation.</div>`;
+      return;
+    }
+
+    const cats = report.category_averages || {};
+    const catHtml = Object.keys(cats).map(k => {
+      const c = cats[k];
+      const avg = c.average != null ? c.average : 0;
+      const pct = Math.max(0, Math.min(100, avg * 10));
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-medium text-text">${esc(c.label)}</span>
+            <span class="font-bold text-indigo-700">${avg.toFixed(1)} / 10 <span class="text-muted font-normal">(min ${c.min}, max ${c.max})</span></span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div class="h-full rounded-full bg-indigo-600" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const recBd = report.recommendation_breakdown || {};
+    const recPills = Object.entries(recBd)
+      .filter(([, count]) => count > 0)
+      .map(([label, count]) => `<span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${recBadgeClass(label)}">${esc(label)}: ${count}</span>`)
+      .join(" ");
+
+    const strengths = (report.consolidated_strengths || [])
+      .map(s => `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">${esc(s)}</span>`)
+      .join(" ") || `<span class="text-muted italic">None recorded</span>`;
+
+    const improvements = (report.consolidated_improvement_areas || [])
+      .map(s => `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-medium">${esc(s)}</span>`)
+      .join(" ") || `<span class="text-muted italic">None recorded</span>`;
+
+    consolidatedBody.innerHTML = `
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100">
+          <div class="text-lg font-extrabold text-indigo-700">${report.consolidated_score != null ? report.consolidated_score.toFixed(1) : "—"}</div>
+          <div class="text-[10px] text-indigo-600 font-semibold uppercase">Avg / 10</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-border">
+          <div class="text-lg font-extrabold text-text">${total}</div>
+          <div class="text-[10px] text-muted font-semibold uppercase">Reviews</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-border">
+          <div class="text-lg font-extrabold text-text">${report.unique_interviewers || 0}</div>
+          <div class="text-[10px] text-muted font-semibold uppercase">Interviewers</div>
+        </div>
+      </div>
+      <div class="space-y-2.5 pt-1">${catHtml}</div>
+      <div class="pt-1 flex flex-wrap gap-1.5 items-center">
+        <span class="text-[10px] font-bold uppercase text-muted mr-1">Recommendations:</span>
+        ${recPills}
+      </div>
+      <div class="space-y-1.5 pt-1">
+        <div class="text-[10px] font-bold uppercase text-emerald-700">Consolidated Strengths</div>
+        <div class="flex flex-wrap gap-1.5">${strengths}</div>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-bold uppercase text-amber-700">Consolidated Improvement Areas</div>
+        <div class="flex flex-wrap gap-1.5">${improvements}</div>
+      </div>
+    `;
+  }
+
+  function renderHistory(items) {
+    if (!historyList) return;
+    if (!items || !items.length) {
+      historyList.innerHTML = `<p class="py-3 text-muted">No previous interview feedback recorded for this candidate.</p>`;
+      return;
+    }
+
+    historyList.innerHTML = items.map(fb => {
+      const sc = fb.scores || {};
+      const dateStr = fb.created_at ? new Date(fb.created_at).toLocaleString() : "";
+      const canDelete = currentUser.role === "admin" || fb.interviewer_id === currentUser.id;
+      const strTags = (fb.strengths || []).map(s => `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px]">${esc(s)}</span>`).join(" ");
+      const impTags = (fb.improvement_areas || []).map(s => `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">${esc(s)}</span>`).join(" ");
+
+      return `
+        <div class="p-4 rounded-xl border border-border bg-white space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-text">${esc(fb.interviewer_name)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">${esc(fb.interview_round)}</span>
+              <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${recBadgeClass(fb.recommendation)}">${esc(fb.recommendation)}</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px]">${Number(fb.overall_score).toFixed(1)} / 10</span>
+              <span class="text-[10px] text-muted">${esc(dateStr)}</span>
+              ${canDelete ? `<button type="button" data-fb-del="${esc(fb.id)}" class="text-[10px] font-semibold text-red-600 hover:underline">Delete</button>` : ""}
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10px]">
+            <div class="p-2 rounded-lg bg-slate-50 border border-border">Tech: <strong>${sc.technical_knowledge}/10</strong></div>
+            <div class="p-2 rounded-lg bg-slate-50 border border-border">Comm: <strong>${sc.communication}/10</strong></div>
+            <div class="p-2 rounded-lg bg-slate-50 border border-border">Problem: <strong>${sc.problem_solving}/10</strong></div>
+            <div class="p-2 rounded-lg bg-slate-50 border border-border">Domain: <strong>${sc.domain_knowledge}/10</strong></div>
+            <div class="p-2 rounded-lg bg-slate-50 border border-border">Projects: <strong>${sc.project_understanding}/10</strong></div>
+          </div>
+          ${fb.observations ? `<p class="text-xs text-slate-700 leading-relaxed">${esc(fb.observations)}</p>` : ""}
+          ${(strTags || impTags) ? `
+            <div class="flex flex-wrap gap-3 pt-0.5">
+              ${strTags ? `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] font-bold text-emerald-700">Strengths:</span>${strTags}</div>` : ""}
+              ${impTags ? `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] font-bold text-amber-700">Improve:</span>${impTags}</div>` : ""}
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }).join("");
+
+    historyList.querySelectorAll("[data-fb-del]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const id = btn.getAttribute("data-fb-del");
+        if (!id || !confirm("Delete this feedback entry?")) return;
+        const resp = await fetch(`/api/v1/feedback/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          showBanner(err.detail || "Unable to delete feedback.", true);
+          return;
+        }
+        showBanner("Feedback entry deleted.", false);
+        await loadCandidateFeedback();
+      });
+    });
+  }
+
+  async function loadCandidateFeedback() {
+    hideBanner();
+    const idx = candidateSelect.value;
+    if (idx === "" || !candidates[Number(idx)]) {
+      selectedEntry = null;
+      if (exportBtn) exportBtn.classList.add("hidden");
+      if (metaPill) metaPill.textContent = "Select a candidate";
+      if (consolidatedBody) consolidatedBody.innerHTML = `<div class="py-6 text-center text-muted">Select a candidate to view consolidated feedback.</div>`;
+      if (historyList) historyList.innerHTML = `<p class="py-3 text-muted">No candidate selected yet.</p>`;
+      return;
+    }
+
+    selectedEntry = candidates[Number(idx)];
+    const qs = selectedEntry.job_id ? `?job_id=${encodeURIComponent(selectedEntry.job_id)}` : "";
+    const resp = await fetch(`/api/v1/feedback/candidate/${encodeURIComponent(selectedEntry.candidate_id)}${qs}`, {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      showBanner(err.detail || "Failed to load feedback report.", true);
+      if (exportBtn) exportBtn.classList.add("hidden");
+      return;
+    }
+    const report = await resp.json();
+    if (metaPill) {
+      metaPill.textContent = `${report.total_submissions} review(s) • ${report.unique_interviewers} interviewer(s)`;
+    }
+    if (exportBtn) exportBtn.classList.remove("hidden");
+    renderConsolidated(report);
+    renderHistory(report.previous_feedback || []);
+  }
+
+  async function loadAuthorizedCandidates() {
+    const resp = await fetch("/api/v1/feedback/candidates", {
+      headers: { "Authorization": `Bearer ${token}` },
+    });
+    if (!resp.ok) {
+      candidateSelect.innerHTML = `<option value="">Unable to load candidates</option>`;
+      return;
+    }
+    const data = await resp.json();
+    candidates = data.candidates || [];
+    if (!candidates.length) {
+      candidateSelect.innerHTML = `<option value="">No applicants in your job postings yet</option>`;
+      return;
+    }
+    candidateSelect.innerHTML =
+      `<option value="">-- Select candidate &amp; job --</option>` +
+      candidates.map((c, i) => {
+        const badge = c.feedback_count > 0 ? ` (${c.feedback_count} review${c.feedback_count === 1 ? "" : "s"}, avg ${c.average_score}/10)` : "";
+        return `<option value="${i}">${esc(c.candidate_name)} — ${esc(c.job_title)}${esc(badge)}</option>`;
+      }).join("");
+  }
+
+  candidateSelect.addEventListener("change", loadCandidateFeedback);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!selectedEntry) {
+      showBanner("Please select a candidate before submitting feedback.", true);
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Submitting…";
+    try {
+      const payload = {
+        candidate_id: selectedEntry.candidate_id,
+        job_id: selectedEntry.job_id || null,
+        application_id: selectedEntry.application_id || null,
+        interview_round: (document.getElementById("fb-round").value || "Technical Round").trim(),
+        recommendation: document.getElementById("fb-recommendation").value,
+        technical_knowledge: Number(document.getElementById("fb-score-technical").value),
+        communication: Number(document.getElementById("fb-score-communication").value),
+        problem_solving: Number(document.getElementById("fb-score-problem").value),
+        domain_knowledge: Number(document.getElementById("fb-score-domain").value),
+        project_understanding: Number(document.getElementById("fb-score-project").value),
+        observations: (document.getElementById("fb-observations").value || "").trim(),
+        strengths: splitList(document.getElementById("fb-strengths").value),
+        improvement_areas: splitList(document.getElementById("fb-improvements").value),
+      };
+      const resp = await fetch("/api/v1/feedback", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showBanner(err.detail || "Failed to submit feedback.", true);
+        return;
+      }
+      document.getElementById("fb-observations").value = "";
+      document.getElementById("fb-strengths").value = "";
+      document.getElementById("fb-improvements").value = "";
+      showBanner("Interview feedback saved and consolidated report updated.", false);
+      const prevIdx = candidateSelect.value;
+      await loadAuthorizedCandidates();
+      candidateSelect.value = prevIdx;
+      await loadCandidateFeedback();
+    } catch (err) {
+      showBanner("Network error submitting feedback: " + err.message, true);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Submit Independent Feedback";
+    }
+  });
+
+  if (exportBtn) {
+    exportBtn.addEventListener("click", async () => {
+      if (!selectedEntry) return;
+      exportBtn.disabled = true;
+      try {
+        const qs = selectedEntry.job_id ? `?job_id=${encodeURIComponent(selectedEntry.job_id)}` : "";
+        const resp = await fetch(`/api/v1/feedback/candidate/${encodeURIComponent(selectedEntry.candidate_id)}/export-pdf${qs}`, {
+          headers: { "Authorization": `Bearer ${token}` },
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          showBanner(err.detail || "Failed to export PDF.", true);
+          return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Feedback_Report_${(selectedEntry.candidate_name || "Candidate").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } finally {
+        exportBtn.disabled = false;
+      }
+    });
+  }
+
+  loadAuthorizedCandidates();
+});
+</script>
+"""
 
 
 @router.get("/recruiter-candidate-management", response_class=HTMLResponse, summary="Recruiter Candidate Management")
 def serve_recruiter_candidate_management():
-    return HTMLResponse(load_stitch_page("smarthire_ai_recruiter_candidate_management", extra_script=DASHBOARD_SCRIPT + RECRUITER_DASHBOARD_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_recruiter_candidate_management", extra_script=DASHBOARD_SCRIPT + RECRUITER_CANDIDATE_MANAGEMENT_SCRIPT + RECRUITER_COMPARISON_SCRIPT + RECRUITER_FEEDBACK_SCRIPT))
 
 
 @router.get("/recruiter-candidate-analytics", response_class=HTMLResponse, summary="Recruiter Candidate Analytics")
 def serve_recruiter_candidate_analytics():
-    return HTMLResponse(load_stitch_page("smarthire_ai_recruiter_candidate_analytics", extra_script=DASHBOARD_SCRIPT))
+    return HTMLResponse(load_stitch_page("smarthire_ai_recruiter_candidate_analytics", extra_script=DASHBOARD_SCRIPT + RECRUITER_CANDIDATE_ANALYTICS_SCRIPT))

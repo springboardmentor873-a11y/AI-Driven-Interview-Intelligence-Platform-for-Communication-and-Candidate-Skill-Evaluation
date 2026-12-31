@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Union, Optional
+import uuid
 import jwt
 import bcrypt
 
@@ -41,6 +42,7 @@ def create_access_token(
     to_encode = {
         "sub": str(subject),
         "role": role,
+        "jti": uuid.uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
     }

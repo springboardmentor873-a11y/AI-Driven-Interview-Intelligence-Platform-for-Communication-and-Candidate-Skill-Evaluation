@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.models.notification import Notification
 from app.models.interview import InterviewSession
+from app.models.user import User
+from app.services.email_service import EmailNotificationService
 
 logger = logging.getLogger("smarthire_ai.notifications")
 
@@ -71,10 +73,75 @@ class NotificationService:
                 action_url=report_url,
                 commit=False,
             )
+
+            # Real Performance Improvement Alert: compare against previous completed interview
+            prev_session = (
+                db.query(InterviewSession)
+                .filter(
+                    InterviewSession.user_id == session.user_id,
+                    InterviewSession.status == "completed",
+                    InterviewSession.id != session.id,
+                )
+                .order_by(InterviewSession.completed_at.desc(), InterviewSession.created_at.desc())
+                .first()
+            )
+            if prev_session and float(session.overall_score or 0.0) > float(prev_session.overall_score or 0.0):
+                delta = round(float(session.overall_score) - float(prev_session.overall_score), 1)
+                NotificationService.create(
+                    db=db,
+                    user_id=session.user_id,
+                    session_id=session.id,
+                    notification_type="performance_improvement",
+                    title="Performance Improvement Alert!",
+                    message=(
+                        f"Great progress! Your score improved by +{delta} points "
+                        f"(from {round(float(prev_session.overall_score), 1)} to {round(float(session.overall_score), 1)})."
+                    ),
+                    action_url="/analytics",
+                    commit=False,
+                )
+
             db.commit()
+
+            # Optional SMTP email notification (no-op if EMAIL_ENABLED=false)
+            user = db.query(User).filter(User.id == session.user_id).first()
+            if user and user.email:
+                EmailNotificationService.send_email(
+                    to_email=user.email,
+                    subject=f"SmartHire AI: Your {session.role_title} Interview Report Is Ready",
+                    body_text=(
+                        f"Hi {user.full_name or 'Candidate'},\n\n"
+                        f"You completed your {session.difficulty} {session.role_title} mock interview "
+                        f"with an overall score of {score_str}.\n\n"
+                        f"Your detailed assessment and PDF report are ready in your dashboard.\n"
+                    ),
+                )
         except Exception as exc:
             db.rollback()
             logger.warning(f"Completion notification notice: {exc}")
+
+    @staticmethod
+    def notify_report_generated(db: Session, session: InterviewSession) -> None:
+        """Creates a report_generated notification when a PDF report is generated."""
+        try:
+            existing = db.query(Notification).filter(
+                Notification.user_id == session.user_id,
+                Notification.session_id == session.id,
+                Notification.notification_type == "report_generated",
+            ).first()
+            if not existing:
+                NotificationService.create(
+                    db=db,
+                    user_id=session.user_id,
+                    session_id=session.id,
+                    notification_type="report_generated",
+                    title=f"PDF Report Generated: {session.role_title}",
+                    message=f"Your downloadable PDF performance report for {session.role_title} was generated.",
+                    action_url=f"/candidate-assessment-report?session_id={session.id}",
+                )
+        except Exception as exc:
+            db.rollback()
+            logger.warning(f"Report notification notice: {exc}")
 
     @staticmethod
     def notify_new_feedback(db: Session, session: InterviewSession, overall_score: float, tier: str) -> None:

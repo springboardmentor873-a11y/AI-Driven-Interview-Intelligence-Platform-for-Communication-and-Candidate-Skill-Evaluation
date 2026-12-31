@@ -93,32 +93,58 @@ class PDFReportService:
         draw_text(cls.MARGIN_L, cls.PAGE_H - 58, "Interview Performance & Assessment Report", size=12, bold=False, rgb=(0.86, 0.92, 1.0))
 
         overall = float(report.get("overall_score") or 0.0)
-        tier = (report.get("metrics", {}).get("evaluation", {}) or {}).get("performance_tier", "Evaluated")
-        draw_rect(cls.PAGE_W - cls.MARGIN_R - 110, cls.PAGE_H - 76, 110, 56, (1, 1, 1))
-        draw_text(cls.PAGE_W - cls.MARGIN_R - 94, cls.PAGE_H - 42, f"{round(overall, 1)}", size=20, bold=True, rgb=(0.145, 0.388, 0.922))
-        draw_text(cls.PAGE_W - cls.MARGIN_R - 46, cls.PAGE_H - 42, "/100", size=9, bold=False, rgb=(0.39, 0.45, 0.55))
-        draw_text(cls.PAGE_W - cls.MARGIN_R - 94, cls.PAGE_H - 64, tier[:16], size=9, bold=True, rgb=(0.06, 0.09, 0.16))
+        pillars = report.get("weighted_pillars") or {}
+        if pillars.get("overall_weighted_score") is not None:
+            overall = float(pillars["overall_weighted_score"])
+
+        def _rating_label(score: float) -> str:
+            if score >= 90:
+                return "Excellent"
+            if score >= 75:
+                return "Good"
+            if score >= 60:
+                return "Average"
+            if score >= 40:
+                return "Needs Improvement"
+            return "Poor"
+
+        tier = pillars.get("performance_rating") or _rating_label(overall)
+        draw_rect(cls.PAGE_W - cls.MARGIN_R - 118, cls.PAGE_H - 76, 118, 56, (1, 1, 1))
+        draw_text(cls.PAGE_W - cls.MARGIN_R - 104, cls.PAGE_H - 42, f"{round(overall, 1)}", size=20, bold=True, rgb=(0.145, 0.388, 0.922))
+        draw_text(cls.PAGE_W - cls.MARGIN_R - 50, cls.PAGE_H - 42, "/100", size=9, bold=False, rgb=(0.39, 0.45, 0.55))
+        draw_text(cls.PAGE_W - cls.MARGIN_R - 104, cls.PAGE_H - 64, tier[:18], size=9, bold=True, rgb=(0.06, 0.09, 0.16))
 
         y = cls.PAGE_H - 116
 
         # 1. Candidate & Interview Details
         section_header("Candidate & Interview Details")
         cand_name = report.get("candidate_name", "Candidate")
+        cand_email = report.get("candidate_email", "")
         role_title = report.get("role_title", "N/A")
+        category = str(report.get("interview_type") or "mixed").replace("_", " ").title()
         difficulty = report.get("difficulty", "Medium")
         status_val = str(report.get("status", "completed")).title()
         completed_at = str(report.get("completed_at") or "N/A")[:19].replace("T", " ")
         session_id = report.get("session_id", "")
 
-        draw_text(cls.MARGIN_L + 4, y, f"Candidate: {cand_name}", size=10, bold=True)
-        draw_text(cls.MARGIN_L + 275, y, f"Role: {role_title}", size=10, bold=True)
-        y -= 15
-        draw_text(cls.MARGIN_L + 4, y, f"Difficulty: {difficulty}", size=9, rgb=(0.39, 0.45, 0.55))
-        draw_text(cls.MARGIN_L + 150, y, f"Status: {status_val}", size=9, rgb=(0.39, 0.45, 0.55))
-        draw_text(cls.MARGIN_L + 275, y, f"Completed: {completed_at}", size=9, rgb=(0.39, 0.45, 0.55))
+        draw_text(cls.MARGIN_L + 4, y, f"Candidate: {cand_name}" + (f" ({cand_email})" if cand_email else ""), size=9, bold=True)
+        draw_text(cls.MARGIN_L + 300, y, f"Role: {role_title}", size=9, bold=True)
         y -= 14
-        draw_text(cls.MARGIN_L + 4, y, f"Session ID: {session_id}", size=8, rgb=(0.45, 0.50, 0.58))
+        draw_text(cls.MARGIN_L + 4, y, f"Category: {category}", size=9, rgb=(0.39, 0.45, 0.55))
+        draw_text(cls.MARGIN_L + 150, y, f"Difficulty: {difficulty}", size=9, rgb=(0.39, 0.45, 0.55))
+        draw_text(cls.MARGIN_L + 300, y, f"Date & Time: {completed_at}", size=9, rgb=(0.39, 0.45, 0.55))
+        y -= 13
+        draw_text(cls.MARGIN_L + 4, y, f"Status: {status_val}  |  Rating: {tier}  |  Session ID: {session_id}", size=8, rgb=(0.45, 0.50, 0.58))
         y -= 16
+
+        # 1b. Weighted 4-Pillar Score Summary (30 / 25 / 30 / 15)
+        if pillars:
+            section_header("Weighted Performance Summary (30 / 25 / 30 / 15)")
+            score_bar("Communication Score", float(pillars.get("communication_score", 0.0)), "(30% weight)")
+            score_bar("Confidence Score", float(pillars.get("confidence_score", 0.0)), "(25% weight)")
+            score_bar("Technical Relevance Score", float(pillars.get("technical_relevance_score", 0.0)), "(30% weight)")
+            score_bar("Professionalism Score", float(pillars.get("professionalism_score", 0.0)), "(15% weight)")
+            score_bar("Overall Weighted Score", overall, f"({tier})")
 
         # 2. Category-wise Evaluation Scores
         metrics = report.get("metrics") or {}
@@ -202,6 +228,38 @@ class PDFReportService:
         # 6. Actionable AI Recommendations
         section_header("AI Improvement Recommendations")
         bullet_lines(evaluation.get("recommendations") or report.get("recommendations") or ["Review technical trade-offs and quantify impact metrics."])
+
+        # 7. Recommended Practice Topics
+        practice_topics = report.get("recommended_practice_topics") or []
+        if practice_topics:
+            section_header("Recommended Practice Topics")
+            bullet_lines(practice_topics)
+
+        # 8. Interview Questions & Answers
+        q_list = report.get("questions_evaluated") or []
+        if q_list:
+            section_header("Interview Questions & Answers")
+            for idx, q in enumerate(q_list, start=1):
+                ensure_space(48)
+                q_cat = q.get("category", "General")
+                q_score = q.get("score", 0.0)
+                draw_text(cls.MARGIN_L + 4, y, f"Q{idx} ({q_cat}) - Score: {round(float(q_score or 0), 1)}/100", size=9, bold=True, rgb=(0.145, 0.388, 0.922))
+                y -= 12
+                for ln in _wrap(q.get("question_text", ""), width=86):
+                    ensure_space(12)
+                    draw_text(cls.MARGIN_L + 4, y, ln, size=9, bold=True)
+                    y -= 12
+                ans_txt = (q.get("transcript") or "").strip() or "(No response recorded)"
+                for ln in _wrap(f"Answer: {ans_txt}", width=86):
+                    ensure_space(11)
+                    draw_text(cls.MARGIN_L + 8, y, ln, size=8, rgb=(0.25, 0.30, 0.38))
+                    y -= 11
+                if q.get("ai_feedback"):
+                    for ln in _wrap(f"Feedback: {q['ai_feedback']}", width=86):
+                        ensure_space(11)
+                        draw_text(cls.MARGIN_L + 8, y, ln, size=8, rgb=(0.06, 0.45, 0.28))
+                        y -= 11
+                y -= 6
 
         # Footer on every page
         total_pages = len(pages_cmds)
