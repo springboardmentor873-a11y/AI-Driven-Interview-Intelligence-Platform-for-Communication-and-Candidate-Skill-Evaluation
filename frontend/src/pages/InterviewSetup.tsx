@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -18,6 +17,8 @@ import {
   LoaderCircle,
   CheckCircle2,
   ClipboardList,
+  Clock3,
+  ShieldCheck,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -31,27 +32,31 @@ import {
 
 const InterviewSetup = () => {
   const navigate = useNavigate();
+  useEffect(() => {
+    window.scrollTo({
+      top: 0,
+      left: 0,
+      behavior: "instant",
+    });
+  }, []);
   const location = useLocation();
 
   const [interviewType, setInterviewType] = useState<InterviewType>(
     location.state?.interviewType || "Technical"
   );
-  const [difficulty, setDifficulty] = useState<Difficulty>("Intermediate");
+  const [difficulty, setDifficulty] =
+    useState<Difficulty>("Intermediate");
   const [domain, setDomain] = useState("Java");
   const [questionCount, setQuestionCount] = useState("10");
 
-  // Recruiter interview templates
-  const [templates, setTemplates] = useState<InterviewTemplate[]>([]);
-  const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [templateLoading, setTemplateLoading] = useState(true);
-  const [templateError, setTemplateError] = useState("");
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<InterviewTemplate | null>(null);
 
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [resumeId, setResumeId] = useState("");
   const [resumeLoading, setResumeLoading] = useState(true);
   const [resumeError, setResumeError] = useState("");
 
-  // Camera and microphone verification
   const [deviceStream, setDeviceStream] = useState<MediaStream | null>(null);
   const [isCheckingDevices, setIsCheckingDevices] = useState(true);
   const [deviceError, setDeviceError] = useState("");
@@ -60,24 +65,38 @@ const InterviewSetup = () => {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Load recruiter-created templates available to candidates.
   useEffect(() => {
-    const loadTemplates = async () => {
+    const templateId = location.state?.templateId;
+
+    if (!templateId) return;
+
+    const loadSelectedTemplate = async () => {
       try {
         const data = await getAvailableInterviewTemplates();
-        setTemplates(data.templates || []);
+
+        const template =
+          data.templates?.find(
+            (item) => item.id === Number(templateId)
+          ) || null;
+
+        if (template) {
+          setSelectedTemplate(template);
+          setInterviewType(template.interview_type);
+          setDifficulty(template.difficulty);
+          setDomain(template.domain);
+          setQuestionCount(String(template.question_count));
+        }
       } catch (error) {
-        console.error("Failed to load interview templates:", error);
-        setTemplateError("Unable to load recruiter interview templates.");
-      } finally {
-        setTemplateLoading(false);
+        console.error(
+          "Failed to load selected recruiter template:",
+          error
+        );
       }
     };
 
-    loadTemplates();
-  }, []);
+    void loadSelectedTemplate();
+  }, [location.state?.templateId]);
 
-  // Load the user's resumes.
   useEffect(() => {
     const loadResumes = async () => {
       try {
@@ -94,7 +113,6 @@ const InterviewSetup = () => {
     loadResumes();
   }, []);
 
-  // Automatically request camera and microphone access.
   useEffect(() => {
     let cancelled = false;
     let activeStream: MediaStream | null = null;
@@ -175,7 +193,6 @@ const InterviewSetup = () => {
     };
   }, [deviceRetry]);
 
-  // Connect the camera stream to the live preview.
   useEffect(() => {
     const video = videoRef.current;
 
@@ -201,27 +218,6 @@ const InterviewSetup = () => {
     { name: "Aptitude", icon: Target },
   ];
 
-  const selectedTemplate = templates.find(
-    (template) => String(template.id) === selectedTemplateId
-  );
-
-  const isTemplateSelected = Boolean(selectedTemplate);
-
-  const handleTemplateChange = (value: string) => {
-    setSelectedTemplateId(value);
-
-    const template = templates.find(
-      (item) => String(item.id) === value
-    );
-
-    if (template) {
-      setInterviewType(template.interview_type);
-      setDifficulty(template.difficulty);
-      setDomain(template.domain);
-      setQuestionCount(String(template.question_count));
-    }
-  };
-
   const interviewDuration = Number(questionCount);
 
   const handleStart = () => {
@@ -245,457 +241,457 @@ const InterviewSetup = () => {
     });
   };
 
+  const inputClass =
+    "w-full rounded border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0b4f8a] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-70";
+
+  const labelClass =
+    "mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-700";
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#080b18] px-5 py-8 text-white sm:px-8">
-      <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -left-40 top-20 h-96 w-96 rounded-full bg-purple-600/20 blur-[120px]" />
-        <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-cyan-500/10 blur-[120px]" />
+    <div className="min-h-screen bg-[#eef2f6] text-slate-800">
+      {/* Top JKBOSE-style Latest Update Ticker */}
+      <div className="flex items-center border-b border-amber-500 bg-[#f4b400] text-slate-900">
+        <div className="shrink-0 bg-[#083b68] px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-white">
+          Latest Update
+        </div>
+        <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap px-4 py-1.5 text-xs font-semibold">
+          <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+            Setup
+          </span>
+          <span>
+            SmartHire AI Pre-Interview Checklist — Configure track &amp; verify camera/mic before starting.
+          </span>
+        </div>
       </div>
 
-      <div className="relative z-10 mx-auto max-w-4xl">
-        <button
-          onClick={() => navigate("/interviews")}
-          className="mb-8 flex items-center gap-2 text-sm text-gray-400 transition hover:text-cyan-300"
-        >
-          <ArrowLeft size={18} />
-          Back to Interviews
-        </button>
+      {/* Portal Top Header */}
+      <header className="border-b border-slate-200 bg-[#0b4f8a] px-4 py-3.5 text-white shadow-sm sm:px-8">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => navigate("/job-seeker")}
+            className="inline-flex items-center gap-2 rounded bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+          >
+            <ArrowLeft size={15} />
+            Back to Dashboard
+          </button>
+          <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+            Interview Configuration
+          </span>
+        </div>
+      </header>
 
+      <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm"
         >
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-sm text-purple-300">
-            <Sparkles size={16} />
-            Personalize Your Practice
+          <div className="flex items-center justify-between bg-[#0b4f8a] px-5 py-2.5 text-white">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+              <Sparkles size={15} className="text-[#f4b400]" />
+              <span>Interview Preparation</span>
+            </div>
+            <span className="rounded bg-[#f4b400] px-2.5 py-0.5 text-[10px] font-bold text-slate-950">
+              READY CHECK
+            </span>
           </div>
 
-          <h1 className="text-3xl font-bold sm:text-4xl">
-            Interview Setup
-          </h1>
-
-          <p className="mt-3 text-gray-400">
-            Configure your interview preferences and verify your devices.
-          </p>
+          <div className="border-l-4 border-l-[#f4b400] p-5 sm:p-6">
+            <h1 className="text-2xl font-bold text-[#0b4f8a] sm:text-3xl">
+              Interview Setup
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Configure your interview and verify your devices before getting started.
+            </p>
+          </div>
         </motion.div>
 
-        <div className="mt-9 space-y-8 rounded-3xl border border-white/10 bg-white/[0.04] p-6 shadow-2xl backdrop-blur-xl sm:p-9">
-
-          {/* Recruiter Interview Template */}
-          <section>
-            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
-              <ClipboardList size={20} className="text-purple-300" />
-              Recruiter Interview Template (Optional)
-            </h2>
-
-            <select
-              value={selectedTemplateId}
-              onChange={(event) => handleTemplateChange(event.target.value)}
-              disabled={templateLoading}
-              className="w-full rounded-xl border border-white/10 bg-[#151a2e] px-4 py-4 text-white outline-none transition focus:border-purple-400 disabled:opacity-60"
-            >
-              <option value="">
-                {templateLoading
-                  ? "Loading recruiter templates..."
-                  : "Choose your own interview settings"}
-              </option>
-
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.title} â€” {template.interview_type} ({template.domain})
-                </option>
-              ))}
-            </select>
-
-            {templateLoading && (
-              <p className="mt-2 flex items-center gap-2 text-sm text-purple-300">
-                <LoaderCircle size={15} className="animate-spin" />
-                Loading available templates...
-              </p>
-            )}
-
-            {templateError && (
-              <p className="mt-2 text-sm text-yellow-400">
-                {templateError} You can continue with your own interview settings.
-              </p>
-            )}
-
-            {!templateLoading && !templateError && templates.length === 0 && (
-              <p className="mt-2 text-sm text-gray-400">
-                No recruiter templates are currently available. You can create your own interview.
-              </p>
-            )}
-
-            {selectedTemplate && (
-              <div className="mt-4 rounded-xl border border-purple-400/20 bg-purple-400/5 p-4">
-                <p className="font-semibold text-purple-300">
-                  {selectedTemplate.title}
-                </p>
-
-                <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-gray-500">Interview Type</p>
-                    <p className="mt-1">{selectedTemplate.interview_type}</p>
-                  </div>
-
-                  <div>
-                    <p className="text-gray-500">Difficulty</p>
-                    <p className="mt-1">{selectedTemplate.difficulty}</p>
-                  </div>
-
-                  <div>
-                    <p className="text-gray-500">Domain</p>
-                    <p className="mt-1">{selectedTemplate.domain}</p>
-                  </div>
-
-                  <div>
-                    <p className="text-gray-500">Questions</p>
-                    <p className="mt-1">{selectedTemplate.question_count}</p>
-                  </div>
+        <div className="space-y-5">
+          {/* Recruiter template information */}
+          {selectedTemplate && (
+            <section className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b4f8a] px-5 py-3 text-white">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+                  <ClipboardList size={15} className="text-[#f4b400]" />
+                  <span>Recruiter Interview Template</span>
                 </div>
 
-                <p className="mt-3 text-xs text-purple-200/80">
-                  The selected template determines your interview settings.
-                </p>
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-400 px-2.5 py-0.5 text-[10px] font-bold text-slate-950">
+                  <ShieldCheck size={12} />
+                  Settings Applied
+                </span>
               </div>
-            )}
-          </section>
 
-          <section>
-            <h2 className="mb-4 text-lg font-semibold">
-              1. Select Interview Type
-            </h2>
+              <div className="border-l-4 border-l-[#f4b400] p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-[#0b4f8a]">
+                      {selectedTemplate.title}
+                    </h2>
+                  </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {types.map((type) => (
-                <button
-                  key={type.name}
-                  disabled={isTemplateSelected}
-                  onClick={() => setInterviewType(type.name)}
-                  className={`rounded-xl border p-4 transition ${
-                    interviewType === type.name
-                      ? "border-cyan-400 bg-cyan-400/10 text-cyan-300 shadow-lg shadow-cyan-950/20"
-                      : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-purple-400/40"
-                  } disabled:cursor-not-allowed disabled:opacity-70`}
-                >
-                  <type.icon size={25} className="mx-auto mb-3" />
-                  <span className="text-sm font-medium">{type.name}</span>
-                </button>
-              ))}
-            </div>
-          </section>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/recruiter-interviews")}
+                    className="rounded border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100"
+                  >
+                    Back to Interviews
+                  </button>
+                </div>
 
-          <section>
-            <h2 className="mb-4 text-lg font-semibold">
-              2. Choose Difficulty
-            </h2>
-
-            <div className="grid grid-cols-3 gap-3">
-              {(["Beginner", "Intermediate", "Advanced"] as Difficulty[]).map((level) => (
-                <button
-                  key={level}
-                  disabled={isTemplateSelected}
-                  onClick={() => setDifficulty(level)}
-                  className={`rounded-xl border px-3 py-4 text-sm font-medium transition ${
-                    difficulty === level
-                      ? "border-purple-400 bg-purple-500/15 text-purple-300"
-                      : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-purple-400/40"
-                  } disabled:cursor-not-allowed disabled:opacity-70`}
-                >
-                  {level}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <h2 className="mb-4 text-lg font-semibold">
-              3. Select Your Domain
-            </h2>
-
-            <select
-              value={domain}
-              disabled={isTemplateSelected}
-              onChange={(event) => setDomain(event.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#151a2e] px-4 py-4 text-white outline-none transition focus:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              <option value="Java">Java Development</option>
-              <option value="Python">Python Development</option>
-              <option value="C++">C++ Programming</option>
-              <option value="Web Development">Web Development</option>
-              <option value="Database">Database Management</option>
-              <option value="Data Structures and Algorithms">
-                Data Structures & Algorithms
-              </option>
-              <option value="AI/ML">Artificial Intelligence / ML</option>
-              <option value="General">General</option>
-            </select>
-          </section>
-
-          <section>
-            <h2 className="mb-4 text-lg font-semibold">
-              4. Number of Questions
-            </h2>
-
-            <div className="grid grid-cols-3 gap-3">
-              {["5", "10", "15"].map((count) => (
-                <button
-                  key={count}
-                  disabled={isTemplateSelected}
-                  onClick={() => setQuestionCount(count)}
-                  className={`rounded-xl border px-4 py-4 font-semibold transition ${
-                    questionCount === count
-                      ? "border-cyan-400 bg-cyan-400/10 text-cyan-300"
-                      : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-cyan-400/40"
-                  } disabled:cursor-not-allowed disabled:opacity-70`}
-                >
-                  {count} Questions
-                </button>
-              ))}
-            </div>
-
-            <p className="mt-3 text-sm text-cyan-300">
-              <span className="font-semibold">Interview Duration:</span>{" "}
-              {interviewDuration} minutes
-            </p>
-          </section>
-
-          <section>
-            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
-              <FileText size={20} className="text-cyan-300" />
-              5. Select Resume (Optional)
-            </h2>
-
-            <select
-              value={resumeId}
-              onChange={(event) => setResumeId(event.target.value)}
-              disabled={resumeLoading}
-              className="w-full rounded-xl border border-white/10 bg-[#151a2e] px-4 py-4 text-white outline-none transition focus:border-cyan-400 disabled:opacity-60"
-            >
-              <option value="">
-                {resumeLoading
-                  ? "Loading your resumes..."
-                  : "Continue without a resume"}
-              </option>
-
-              {resumes.map((resume) => (
-                <option key={resume.id} value={resume.id}>
-                  {resume.original_filename}
-                </option>
-              ))}
-            </select>
-
-            {resumeError && (
-              <p className="mt-2 text-sm text-yellow-400">
-                {resumeError} You can continue without a resume.
-              </p>
-            )}
-
-            <p className="mt-2 text-xs text-gray-500">
-              Selecting a resume allows AI to personalize questions
-              using your extracted skills and work experience.
-            </p>
-          </section>
-
-          {/* Camera and microphone verification */}
-          <section className="rounded-2xl border border-white/10 bg-[#101629] p-5 sm:p-6">
-            <h2 className="mb-2 text-lg font-semibold">
-              6. Camera & Microphone Check
-            </h2>
-
-            <p className="mb-5 text-sm text-gray-400">
-              Both devices must be available before you can start your interview.
-            </p>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <div className="overflow-hidden rounded-xl border border-white/10 bg-black">
-                <div className="relative aspect-video">
-                  {deviceStream && devicesReady ? (
-                    <video
-                      ref={videoRef}
-                      autoPlay
-                      muted
-                      playsInline
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 text-gray-500">
-                      <CameraOff size={34} />
-                      <span className="text-sm">Camera preview unavailable</span>
+                <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-4">
+                  {[
+                    ["Interview Type", selectedTemplate.interview_type],
+                    ["Difficulty", selectedTemplate.difficulty],
+                    ["Domain", selectedTemplate.domain],
+                    ["Questions", String(selectedTemplate.question_count)],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <p className="text-[11px] font-bold uppercase text-slate-400">{label}</p>
+                      <p className="mt-1 text-sm font-bold text-slate-800">
+                        {value}
+                      </p>
                     </div>
-                  )}
-
-                  {devicesReady && (
-                    <span className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-xs text-green-300">
-                      <span className="h-2 w-2 rounded-full bg-green-400" />
-                      Camera On
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between p-3">
-                  <span className="flex items-center gap-2 text-sm">
-                    <Camera size={17} className="text-cyan-300" />
-                    Camera
-                  </span>
-
-                  {devicesReady ? (
-                    <span className="flex items-center gap-1 text-xs text-green-400">
-                      <CheckCircle2 size={15} />
-                      Ready
-                    </span>
-                  ) : (
-                    <span className="text-xs text-gray-500">
-                      Not ready
-                    </span>
-                  )}
+                  ))}
                 </div>
               </div>
+            </section>
+          )}
 
-              <div className="flex flex-col justify-center rounded-xl border border-white/10 bg-white/[0.03] p-5">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-purple-400/10 p-3 text-purple-300">
-                    <Mic size={25} />
-                  </div>
-
-                  <div>
-                    <p className="font-semibold">Microphone</p>
-                    <p className="mt-1 text-xs text-gray-400">
-                      Audio input verification
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex items-center gap-2">
-                  {devicesReady ? (
-                    <>
-                      <CheckCircle2 size={19} className="text-green-400" />
-                      <span className="text-sm text-green-400">
-                        Microphone Ready
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <MicOff size={19} className="text-gray-500" />
-                      <span className="text-sm text-gray-500">
-                        Waiting for access
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <p className="mt-4 text-xs leading-5 text-gray-500">
-                  Your microphone will be available for spoken answers during
-                  the interview.
-                </p>
-              </div>
+          {/* Interview preferences */}
+          <section className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+            <div className="flex items-center gap-2.5 bg-[#0b4f8a] px-5 py-3 text-white">
+              <BrainCircuit size={16} className="text-[#f4b400]" />
+              <h2 className="text-sm font-bold uppercase tracking-wider">
+                Interview Preferences
+              </h2>
             </div>
 
-            {isCheckingDevices && (
-              <div className="mt-5 flex items-center gap-2 text-sm text-cyan-300">
-                <LoaderCircle size={17} className="animate-spin" />
-                Requesting camera and microphone access...
-              </div>
-            )}
+            <div className="p-5 sm:p-6">
+              <p className="mb-4 text-xs text-slate-500">
+                Choose your interview settings.
+              </p>
 
-            {devicesReady && !isCheckingDevices && (
-              <div className="mt-5 flex items-center gap-2 text-sm text-green-400">
-                <CheckCircle2 size={18} />
-                Both devices verified successfully.
-              </div>
-            )}
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Interview Type</label>
+                  <select
+                    value={interviewType}
+                    disabled={Boolean(selectedTemplate)}
+                    onChange={(event) =>
+                      setInterviewType(event.target.value as InterviewType)
+                    }
+                    className={inputClass}
+                  >
+                    {types.map((type) => (
+                      <option key={type.name} value={type.name}>
+                        {type.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {deviceError && (
-              <div className="mt-5 rounded-xl border border-red-400/20 bg-red-400/5 p-4">
-                <p className="text-sm leading-6 text-red-300">
-                  {deviceError}
-                </p>
+                <div>
+                  <label className={labelClass}>Difficulty</label>
+                  <select
+                    value={difficulty}
+                    disabled={Boolean(selectedTemplate)}
+                    onChange={(event) =>
+                      setDifficulty(event.target.value as Difficulty)
+                    }
+                    className={inputClass}
+                  >
+                    {["Beginner", "Intermediate", "Advanced"].map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => setDeviceRetry((previous) => previous + 1)}
-                  disabled={isCheckingDevices}
-                  className="mt-3 flex items-center gap-2 rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 transition hover:bg-red-400/10 disabled:opacity-50"
-                >
-                  <RefreshCw size={15} />
-                  Retry Device Check
-                </button>
+                <div>
+                  <label className={labelClass}>Domain</label>
+                  <select
+                    value={domain}
+                    disabled={Boolean(selectedTemplate)}
+                    onChange={(event) => setDomain(event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="Java">Java Development</option>
+                    <option value="Python">Python Development</option>
+                    <option value="C++">C++ Programming</option>
+                    <option value="Web Development">Web Development</option>
+                    <option value="Database">Database Management</option>
+                    <option value="Data Structures and Algorithms">
+                      Data Structures &amp; Algorithms
+                    </option>
+                    <option value="AI/ML">Artificial Intelligence / ML</option>
+                    <option value="General">General</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Number of Questions</label>
+                  <select
+                    value={questionCount}
+                    disabled={Boolean(selectedTemplate)}
+                    onChange={(event) => setQuestionCount(event.target.value)}
+                    className={inputClass}
+                  >
+                    {[5, 10, 15].map((value) => (
+                      <option key={value} value={value}>
+                        {value} Questions
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            )}
+
+              <div className="mt-5 flex items-center gap-2 rounded border border-blue-200 border-l-4 border-l-[#0b4f8a] bg-blue-50 px-4 py-3 text-sm text-[#0b4f8a]">
+                <Clock3 size={17} />
+                <span className="font-bold">Estimated Duration:</span>
+                <span className="font-semibold">{interviewDuration} minutes</span>
+              </div>
+            </div>
           </section>
 
-          {/* Interview summary */}
-          <div className="rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-5">
-            <h3 className="mb-3 flex items-center gap-2 font-semibold text-cyan-300">
-              <BrainCircuit size={20} />
-              Interview Summary
-            </h3>
+          {/* Resume selection */}
+          <section className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+            <div className="flex items-center gap-2.5 bg-[#0b4f8a] px-5 py-3 text-white">
+              <FileText size={16} className="text-[#f4b400]" />
+              <h2 className="text-sm font-bold uppercase tracking-wider">
+                Select Resume (Optional)
+              </h2>
+            </div>
 
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <p className="text-gray-500">Interview Type</p>
-                <p className="mt-1 font-medium">{interviewType}</p>
-              </div>
+            <div className="p-5 sm:p-6">
+              <p className="mb-3 text-xs text-slate-500">
+                Personalize questions using your resume.
+              </p>
 
-              <div>
-                <p className="text-gray-500">Difficulty</p>
-                <p className="mt-1 font-medium">{difficulty}</p>
-              </div>
+              <select
+                value={resumeId}
+                onChange={(event) => setResumeId(event.target.value)}
+                disabled={resumeLoading}
+                className={inputClass}
+              >
+                <option value="">
+                  {resumeLoading
+                    ? "Loading your resumes..."
+                    : "Continue without a resume"}
+                </option>
 
-              <div>
-                <p className="text-gray-500">Domain</p>
-                <p className="mt-1 font-medium">{domain}</p>
-              </div>
+                {resumes.map((resume) => (
+                  <option key={resume.id} value={resume.id}>
+                    {resume.original_filename}
+                  </option>
+                ))}
+              </select>
 
-              <div>
-                <p className="text-gray-500">Questions</p>
-                <p className="mt-1 font-medium">{questionCount}</p>
-              </div>
-
-              <div>
-                <p className="text-gray-500">Duration</p>
-                <p className="mt-1 font-medium text-cyan-300">
-                  {interviewDuration} minutes
+              {resumeError && (
+                <p className="mt-2 text-xs font-semibold text-amber-700">
+                  {resumeError} You can continue without a resume.
                 </p>
+              )}
+            </div>
+          </section>
+
+          {/* Device verification */}
+          <section className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+            <div className="flex items-center gap-2.5 bg-[#0b4f8a] px-5 py-3 text-white">
+              <Camera size={16} className="text-[#f4b400]" />
+              <h2 className="text-sm font-bold uppercase tracking-wider">
+                Camera &amp; Microphone
+              </h2>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <p className="mb-4 text-xs text-slate-500">
+                Both devices must be ready before starting.
+              </p>
+
+              <div className="grid items-stretch gap-4 md:grid-cols-[1.15fr_0.85fr]">
+                <div className="overflow-hidden rounded border border-slate-300 bg-slate-900">
+                  <div className="relative aspect-video min-h-[170px]">
+                    {deviceStream && devicesReady ? (
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        muted
+                        playsInline
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full min-h-[170px] flex-col items-center justify-center gap-2 text-slate-400">
+                        <CameraOff size={30} />
+                        <span className="text-xs">
+                          Camera preview unavailable
+                        </span>
+                      </div>
+                    )}
+                    {devicesReady && (
+                      <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded bg-slate-950/80 px-2.5 py-1 text-xs font-bold text-white">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        Camera On
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="flex items-center justify-between rounded border border-slate-200 border-l-4 border-l-[#0b4f8a] bg-slate-50 px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="rounded bg-blue-100 p-2 text-[#0b4f8a]">
+                        <Camera size={18} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-slate-800">
+                          Camera
+                        </p>
+                        <p className="text-xs text-slate-500">Video input</p>
+                      </div>
+                    </div>
+                    {devicesReady ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                        <CheckCircle2 size={14} /> Ready
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">
+                        Not ready
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between rounded border border-slate-200 border-l-4 border-l-[#f4b400] bg-slate-50 px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="rounded bg-amber-100 p-2 text-amber-700">
+                        <Mic size={18} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-slate-800">
+                          Microphone
+                        </p>
+                        <p className="text-xs text-slate-500">Audio input</p>
+                      </div>
+                    </div>
+                    {devicesReady ? (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                        <CheckCircle2 size={14} /> Ready
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">
+                        <MicOff size={14} className="inline" /> Not ready
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              <div className="col-span-2">
-                <p className="text-gray-500">Selected Resume</p>
-                <p className="mt-1 font-medium">
-                  {resumes.find(
-                    (resume) => String(resume.id) === resumeId
-                  )?.original_filename || "No resume selected"}
-                </p>
-              </div>
+              {isCheckingDevices && (
+                <div className="mt-4 flex items-center gap-2 rounded border border-blue-200 bg-blue-50 p-3 text-xs font-bold text-[#0b4f8a]">
+                  <LoaderCircle size={16} className="animate-spin" />
+                  Requesting camera and microphone access...
+                </div>
+              )}
 
-              {selectedTemplate && (
-                <div className="col-span-2">
-                  <p className="text-gray-500">Recruiter Template</p>
-                  <p className="mt-1 font-medium text-purple-300">
-                    {selectedTemplate.title}
+              {devicesReady && !isCheckingDevices && (
+                <div className="mt-4 flex items-center gap-2 rounded border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
+                  <CheckCircle2 size={16} />
+                  Both devices verified successfully.
+                </div>
+              )}
+
+              {deviceError && (
+                <div className="mt-4 rounded border-l-4 border-red-600 bg-red-50 p-4">
+                  <p className="text-xs font-medium leading-5 text-red-800">
+                    {deviceError}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeviceRetry((previous) => previous + 1)
+                    }
+                    disabled={isCheckingDevices}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded border border-red-300 bg-white px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                  >
+                    <RefreshCw size={14} />
+                    Retry Device Check
+                  </button>
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
-          <button
-            onClick={handleStart}
-            disabled={!devicesReady || isCheckingDevices || !deviceStream}
-            className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 py-4 font-semibold shadow-lg shadow-purple-950/30 transition hover:scale-[1.01] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
-          >
-            {!devicesReady || isCheckingDevices ? (
-              <>
-                <LoaderCircle size={19} className="animate-spin" />
-                Verify Camera & Microphone First
-              </>
-            ) : (
-              <>
-                Continue to Interview
-                <ArrowRight size={19} />
-              </>
-            )}
-          </button>
+          {/* Compact summary */}
+          <section className="overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+            <div className="flex items-center gap-2.5 bg-[#0b4f8a] px-5 py-3 text-white">
+              <ClipboardList size={16} className="text-[#f4b400]" />
+              <h2 className="text-sm font-bold uppercase tracking-wider">
+                Interview Summary
+              </h2>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <p className="mb-4 text-xs text-slate-500">
+                Review your settings before continuing.
+              </p>
+
+              <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-3">
+                {[
+                  ["Interview Type", interviewType],
+                  ["Difficulty", difficulty],
+                  ["Domain", domain],
+                  ["Questions", questionCount],
+                  ["Duration", `${interviewDuration} minutes`],
+                  [
+                    "Resume",
+                    resumes.find(
+                      (resume) => String(resume.id) === resumeId
+                    )?.original_filename || "Not selected",
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase text-slate-400">{label}</p>
+                    <p className="mt-1 break-words text-sm font-bold text-slate-800">
+                      {value}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Continue */}
+          <div className="rounded border border-slate-200 bg-white p-5 shadow-sm">
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={
+                !devicesReady ||
+                isCheckingDevices ||
+                !deviceStream
+              }
+              className="flex w-full items-center justify-center gap-2.5 rounded bg-[#0b4f8a] px-6 py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm transition hover:bg-[#083b68] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {!devicesReady || isCheckingDevices ? (
+                <>
+                  <LoaderCircle size={17} className="animate-spin" />
+                  Verify Camera &amp; Microphone First
+                </>
+              ) : (
+                <>
+                  Continue to Interview
+                  <ArrowRight size={17} />
+                </>
+              )}
+            </button>
+
+            <p className="mt-2 text-center text-xs text-slate-500">
+              Make sure both devices are ready before continuing.
+            </p>
+          </div>
         </div>
       </div>
     </div>

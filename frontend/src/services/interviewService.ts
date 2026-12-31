@@ -29,6 +29,20 @@ export interface InterviewTemplate {
   domain: string;
   question_count: number;
   created_at: string;
+  attempted: boolean;
+  session_id: number | null;
+  attempt_status: "not_started" | "active" | "completed";
+}
+
+export interface RecruiterInterviewTemplate {
+  id: number;
+  title: string;
+  interview_type: InterviewType;
+  difficulty: Difficulty;
+  domain: string;
+  question_count: number;
+  is_active: boolean;
+  created_at: string;
 }
 
 export interface InterviewTemplatesResponse {
@@ -344,6 +358,49 @@ export const createRecruiterInterviewTemplate = async (
   );
 
   return response.data;
+};
+
+export interface RecruiterInterviewTemplate extends InterviewTemplate {
+  is_active: boolean;
+}
+
+export interface RecruiterTemplatesResponse {
+  total_templates: number;
+  templates: RecruiterInterviewTemplate[];
+}
+
+export interface RecruiterTemplateUpdateRequest
+  extends RecruiterTemplateCreateRequest {
+  is_active: boolean;
+}
+
+export const getMyInterviewTemplates = async (): Promise<RecruiterTemplatesResponse> => {
+  const response = await api.get<RecruiterTemplatesResponse>(
+    "/api/interview-templates/mine",
+    { headers: getAuthHeaders() }
+  );
+
+  return response.data;
+};
+
+export const updateRecruiterInterviewTemplate = async (
+  templateId: number,
+  data: RecruiterTemplateUpdateRequest
+): Promise<void> => {
+  await api.patch(
+    `/api/interview-templates/${templateId}`,
+    data,
+    { headers: getAuthHeaders() }
+  );
+};
+
+export const deleteRecruiterInterviewTemplate = async (
+  templateId: number
+): Promise<void> => {
+  await api.delete(
+    `/api/interview-templates/${templateId}`,
+    { headers: getAuthHeaders() }
+  );
 };
 
 export const getRecruiterInterviewSessions =

@@ -182,12 +182,64 @@ def generate_interview(
             )
             .first()
         )
-
+        
         if template is None:
             raise HTTPException(
                 status_code=404,
                 detail="Interview template not found",
             )
+
+        # Check whether this candidate has already completed this template.
+        completed_session = (
+            db.query(InterviewSession)
+            .filter(
+                InterviewSession.user_id == current_user.id,
+                InterviewSession.template_id == template.id,
+                InterviewSession.status == "completed",
+            )
+            .first()
+        )
+
+        if completed_session is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="You have already completed this interview template. Only one attempt is allowed.",
+            )
+
+        # Resume the latest active session if one exists.
+        active_session = (
+            db.query(InterviewSession)
+            .filter(
+                InterviewSession.user_id == current_user.id,
+                InterviewSession.template_id == template.id,
+                InterviewSession.status == "active",
+            )
+            .order_by(InterviewSession.created_at.desc())
+            .first()
+        )
+
+        if active_session is not None:
+            return {
+                "message": "An active interview already exists. Resume your interview.",
+                "session_id": active_session.id,
+                "template_id": active_session.template_id,
+                "interview_type": active_session.interview_type,
+                "difficulty": active_session.difficulty,
+                "domain": active_session.domain,
+                "question_count": active_session.question_count,
+                "resume_id": active_session.resume_id,
+                "questions": active_session.questions,
+                "status": active_session.status,
+            }
+
+
+            raise HTTPException(
+                status_code=409,
+                detail="You have already attempted this interview template. Only one attempt is allowed.",
+            )
+
+        interview_type = template.interview_type
+
 
         interview_type = template.interview_type
         difficulty = template.difficulty
@@ -505,6 +557,7 @@ def submit_interview_answer(
                     weaknesses=evaluation_result["weaknesses"],
                     improvement_suggestions=evaluation_result["improvement_suggestions"],
                     practice_recommendations=evaluation_result["practice_recommendations"],
+                    question_feedback=evaluation_result["question_feedback"],
                 )
 
                 db.add(evaluation)
@@ -698,6 +751,7 @@ def get_interview_session(
             "weaknesses": evaluation.weaknesses,
             "improvement_suggestions": evaluation.improvement_suggestions,
             "practice_recommendations": evaluation.practice_recommendations,
+            "question_feedback": evaluation.question_feedback or [],
             "created_at": (
                 evaluation.created_at.isoformat()
                 if evaluation.created_at else None
@@ -1081,6 +1135,13 @@ def download_interview_report(
         Paragraph("Interview Questions and Answers", heading_style)
     )
 
+  
+    question_feedback_map = {
+        item.get("question_number"): item
+        for item in (evaluation.question_feedback or [])
+        if isinstance(item, dict)
+    }
+
     for answer in answers:
         story.append(
             make_paragraph(
@@ -1102,6 +1163,38 @@ def download_interview_report(
         story.append(
             make_paragraph(answer.answer_text, body_style)
         )
+
+        feedback = question_feedback_map.get(answer.question_number)
+
+        if feedback:
+            story.append(Spacer(1, 5))
+            story.append(
+                make_paragraph(
+                    f"Assessment: {feedback.get('assessment', 'N/A')}",
+                    small_style,
+                )
+            )
+            story.append(
+                make_paragraph(
+                    f"Feedback: {feedback.get('feedback', 'N/A')}",
+                    body_style,
+                )
+            )
+
+            for heading, key in [
+                ("Missing Points", "missing_points"),
+                ("Suggested Answer", "suggested_answer"),
+                ("Answer Improvements", "answer_improvements"),
+            ]:
+                story.append(
+                    make_paragraph(heading + ":", small_style)
+                )
+                story.append(
+                    make_paragraph(feedback.get(key), body_style)
+                )
+
+        story.append(Spacer(1, 10))
+
 
         story.append(Spacer(1, 10))
 
@@ -1386,6 +1479,12 @@ def download_recruiter_interview_report(
 
     story.append(Paragraph("Interview Questions and Answers", heading_style))
 
+    question_feedback_map = {
+        item.get("question_number"): item
+        for item in (evaluation.question_feedback or [])
+        if isinstance(item, dict)
+    }
+
     for answer in answers:
         story.append(make_paragraph(
             f"Question {answer.question_number}", body_style
@@ -1394,6 +1493,28 @@ def download_recruiter_interview_report(
         story.append(Spacer(1, 4))
         story.append(make_paragraph("Candidate Answer:", small_style))
         story.append(make_paragraph(answer.answer_text, body_style))
+
+        feedback = question_feedback_map.get(answer.question_number)
+
+        if feedback:
+            story.append(Spacer(1, 5))
+            story.append(make_paragraph(
+                f"Assessment: {feedback.get('assessment', 'N/A')}",
+                small_style,
+            ))
+            story.append(make_paragraph(
+                f"Feedback: {feedback.get('feedback', 'N/A')}",
+                body_style,
+            ))
+
+            for heading, key in [
+                ("Missing Points", "missing_points"),
+                ("Suggested Answer", "suggested_answer"),
+                ("Answer Improvements", "answer_improvements"),
+            ]:
+                story.append(make_paragraph(heading + ":", small_style))
+                story.append(make_paragraph(feedback.get(key), body_style))
+
         story.append(Spacer(1, 10))
 
     story.append(Spacer(1, 15))

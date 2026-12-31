@@ -25,6 +25,7 @@ import InterviewRoom from "./pages/InterviewRoom";
 import InterviewHistory from "./pages/InterviewHistory";
 import LandingPage from "./pages/LandingPage";
 import AdminLogin from "./pages/AdminLogin";
+import RecruiterInterviewsRoom from "./pages/RecruiterInterviewsRoom";
 
 const DashboardRedirect = () => {
   const { user, loading, isAuthenticated } = useAuth();
@@ -69,6 +70,10 @@ const AppRoutes = () => {
         }
       >
         <Route path="/job-seeker" element={<JobSeekerDashboard />} />
+        <Route
+  path="/recruiter-interviews"
+  element={<RecruiterInterviewsRoom />}
+/>
         <Route path="/interviews" element={<InterviewDashboard />} />
         <Route path="/interviews/setup" element={<InterviewSetup />} />
         <Route path="/interviews/room/preview" element={<InterviewRoom />} />

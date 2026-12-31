@@ -14,7 +14,13 @@ InterviewType = Literal[
     "Behavioral",
     "Aptitude",
 ]
-
+class QuestionFeedback(BaseModel):
+    question_number: int
+    assessment: Literal["Good", "Needs Improvement"]
+    feedback: str
+    missing_points: list[str]
+    suggested_answer: str
+    answer_improvements: list[str]
 
 class AnswerEvaluation(BaseModel):
     communication_score: int = Field(ge=0, le=100)
@@ -30,6 +36,7 @@ class AnswerEvaluation(BaseModel):
     weaknesses: list[str]
     improvement_suggestions: list[str]
     practice_recommendations: list[str]
+    question_feedback: list[QuestionFeedback]
 
 
 EVALUATION_SCHEMA = {
@@ -71,6 +78,44 @@ EVALUATION_SCHEMA = {
             "type": "array",
             "items": {"type": "string"},
         },
+                "question_feedback": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question_number": {
+                        "type": "integer",
+                    },
+                    "assessment": {
+                        "type": "string",
+                        "enum": ["Good", "Needs Improvement"],
+                    },
+                    "feedback": {
+                        "type": "string",
+                    },
+                    "missing_points": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                    "suggested_answer": {
+                        "type": "string",
+                    },
+                    "answer_improvements": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
+                },
+                "required": [
+                    "question_number",
+                    "assessment",
+                    "feedback",
+                    "missing_points",
+                    "suggested_answer",
+                    "answer_improvements",
+                ],
+                "additionalProperties": False,
+            },
+        },
     },
     "required": [
         "communication_score",
@@ -81,6 +126,7 @@ EVALUATION_SCHEMA = {
         "weaknesses",
         "improvement_suggestions",
         "practice_recommendations",
+        "question_feedback",
     ],
     "additionalProperties": False,
 }
@@ -332,6 +378,21 @@ Do not invent evidence or award unsupported scores.
 Scores must be integers from 0 to 100.
 
 Give specific, constructive feedback.
+
+For EVERY matched question, return one question_feedback object.
+
+Question feedback rules:
+1. Use the exact question_number supplied.
+2. Set assessment to "Good" when the answer adequately covers the expected points; otherwise use "Needs Improvement".
+3. Explain what the candidate answered correctly in feedback.
+4. List missing or incorrect concepts in missing_points.
+5. Provide a clear, accurate suggested_answer that addresses the question.
+6. Give practical answer_improvements.
+7. For HR and Behavioral questions, suggested_answer must be an example, not the only acceptable response.
+8. For Technical and Aptitude questions, use expected_answer_points to guide correctness.
+9. Never invent facts about the candidate or claim they said something absent from their answer.
+10. Return one feedback object for every matched question, including unanswered or empty answers if supplied.
+
 Return only data matching the JSON schema.
 """
                 },

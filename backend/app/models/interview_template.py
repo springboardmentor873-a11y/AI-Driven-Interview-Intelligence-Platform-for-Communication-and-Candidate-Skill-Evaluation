@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Boolean
 from sqlalchemy.sql import func
 
 from app.db.database import Base
@@ -21,6 +21,13 @@ class InterviewTemplate(Base):
     difficulty = Column(String(30), nullable=False)
     domain = Column(String(100), nullable=False)
     question_count = Column(Integer, nullable=False)
+
+    is_active = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
 
     created_at = Column(
         DateTime(timezone=True),
