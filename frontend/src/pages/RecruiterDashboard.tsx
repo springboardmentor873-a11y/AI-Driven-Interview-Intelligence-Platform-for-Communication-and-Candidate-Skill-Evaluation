@@ -196,7 +196,7 @@ const handleEditTemplate = (template: RecruiterInterviewTemplate) => {
   setInterviewType(template.interview_type);
   setDifficulty(template.difficulty);
   setDomain(template.domain);
-  setQuestionCount(template.question_count);
+  setQuestionCount(template.question_count as 5 | 10 | 15);
   setMessage("Editing interview template.");
   setError("");
 };
@@ -213,7 +213,7 @@ const handleToggleTemplateStatus = async (
       interview_type: template.interview_type,
       difficulty: template.difficulty,
       domain: template.domain,
-      question_count: template.question_count,
+      question_count: template.question_count as 5 | 10 | 15,
       is_active: !template.is_active,
     });
 
