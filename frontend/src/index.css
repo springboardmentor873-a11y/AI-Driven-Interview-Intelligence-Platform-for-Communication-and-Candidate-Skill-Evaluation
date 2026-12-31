@@ -1,1 +1,211 @@
 @import "tailwindcss";
+
+:root {
+  /* Primary Brand Colors */
+  --color-indigo: #635BEB;
+  --color-violet: #7957E8;
+  --color-navy: #15172B;
+  --color-navy-deep: #27214D;
+  --color-lavender: #F0EEFF;
+  --color-bg-light: #F7F8FC;
+  --color-surface: #FFFFFF;
+
+  /* Accent Colors */
+  --color-cyan: #38BDF8;
+  --color-teal: #20BFA5;
+  --color-coral: #F47C88;
+  --color-amber: #F5B94C;
+
+  /* Typography & Borders */
+  --color-text-primary: #20243A;
+  --color-text-secondary: #737B91;
+  --color-text-muted: #9AA2B2;
+  --color-border: #E8EAF2;
+
+  /* Gradients */
+  --gradient-brand: linear-gradient(120deg, #635BEB, #7957E8);
+  --gradient-ai: linear-gradient(135deg, #635BEB, #38BDF8);
+  --gradient-soft: linear-gradient(135deg, #F7F8FC, #F0EEFF);
+  --gradient-dark: linear-gradient(135deg, #15172B, #27214D);
+
+  /* Radii & Shadows */
+  --radius-card: 16px;
+  --radius-card-lg: 20px;
+  --shadow-card: 0 1px 2px rgba(21, 23, 43, 0.04), 0 6px 20px rgba(99, 91, 235, 0.04);
+  --shadow-card-hover: 0 8px 28px rgba(99, 91, 235, 0.10), 0 2px 6px rgba(21, 23, 43, 0.04);
+  --shadow-brand: 0 8px 20px rgba(99, 91, 235, 0.24);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--color-bg-light);
+    color: var(--color-text-primary);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer utilities {
+  .bg-brand-gradient {
+    background-image: var(--gradient-brand);
+  }
+
+  .bg-ai-gradient {
+    background-image: var(--gradient-ai);
+  }
+
+  .bg-soft-gradient {
+    background-image: var(--gradient-soft);
+  }
+
+  .bg-dark-gradient {
+    background-image: var(--gradient-dark);
+  }
+
+  .text-ai-gradient {
+    background-image: linear-gradient(120deg, #8B85FF 0%, #38BDF8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .text-brand-gradient {
+    background-image: var(--gradient-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+.luminous-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+.luminous-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: #D7D4FA;
+}
+
+.luminous-ai-card {
+  background: linear-gradient(145deg, #FFFFFF 0%, #F5F3FF 100%);
+  border: 1px solid #DFDBFF;
+  border-radius: var(--radius-card-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.luminous-glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.luminous-glass-dark {
+  background: rgba(21, 23, 43, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+}
+
+.bg-fine-grid {
+  background-image:
+    linear-gradient(to right, rgba(99, 91, 235, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(99, 91, 235, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.bg-fine-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Luminous AI Enhanced Surface & Tour Utilities */
+.luminous-gradient-border {
+  position: relative;
+  background: #FFFFFF;
+  border-radius: 20px;
+}
+
+.luminous-gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 21.5px;
+  padding: 1.5px;
+  background: linear-gradient(135deg, #635BEB 0%, #7957E8 50%, #38BDF8 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.luminous-tour-ring {
+  box-shadow: 0 0 0 3px rgba(99, 91, 235, 0.55), 0 0 28px rgba(56, 189, 248, 0.35);
+}
+
+@keyframes luminousShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.luminous-shimmer {
+  background: linear-gradient(90deg, #F0EEFF 25%, #F8F7FF 50%, #F0EEFF 75%);
+  background-size: 200% 100%;
+  animation: luminousShimmer 1.5s infinite linear;
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D8DCE8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #B8BEE0;
+}

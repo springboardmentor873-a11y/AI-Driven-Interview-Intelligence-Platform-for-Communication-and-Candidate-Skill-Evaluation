@@ -1,5 +1,27 @@
 from rest_framework import serializers
-from .models import InterviewSession, InterviewQuestion, InterviewEvaluation
+from .models import InterviewSession, InterviewQuestion, InterviewEvaluation, InterviewTemplate
+
+
+class InterviewTemplateSerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(source='created_by.username', read_only=True)
+
+    class Meta:
+        model = InterviewTemplate
+        fields = [
+            'id',
+            'title',
+            'target_role',
+            'interview_type',
+            'difficulty',
+            'total_questions',
+            'time_limit_per_question',
+            'focus_skills',
+            'description',
+            'is_active',
+            'created_by_username',
+            'created_at',
+        ]
+        read_only_fields = ['id', 'created_by_username', 'created_at']
 
 
 def _clean_monitoring_metrics(raw):
@@ -141,6 +163,7 @@ class InterviewSessionDetailSerializer(serializers.ModelSerializer):
 
 class CreateInterviewSessionSerializer(serializers.Serializer):
     resume_id = serializers.IntegerField(required=False, allow_null=True)
+    template_id = serializers.IntegerField(required=False, allow_null=True)
     target_role = serializers.CharField(max_length=150, default='Software Engineer')
     interview_type = serializers.ChoiceField(choices=InterviewSession.INTERVIEW_TYPES, default='technical')
     difficulty = serializers.ChoiceField(choices=InterviewSession.DIFFICULTY_LEVELS, default='medium')

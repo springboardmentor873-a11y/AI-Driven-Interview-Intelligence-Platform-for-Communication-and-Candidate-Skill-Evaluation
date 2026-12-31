@@ -3,6 +3,33 @@ from django.conf import settings
 from resumes.models import Resume
 
 
+class InterviewTemplate(models.Model):
+    """
+    Milestone 4: Recruiter-created standardized interview screening templates.
+    """
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='interview_templates'
+    )
+    title = models.CharField(max_length=160)
+    target_role = models.CharField(max_length=150)
+    interview_type = models.CharField(max_length=30, default='technical')
+    difficulty = models.CharField(max_length=20, default='medium')
+    total_questions = models.PositiveIntegerField(default=5)
+    time_limit_per_question = models.PositiveIntegerField(default=120)
+    focus_skills = models.JSONField(default=list, blank=True)
+    description = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Template: {self.title} ({self.target_role})"
+
+
 class InterviewSession(models.Model):
     INTERVIEW_TYPES = [
         ('technical', 'Technical Interview'),
@@ -36,6 +63,13 @@ class InterviewSession(models.Model):
         null=True,
         blank=True,
         related_name='interviews'
+    )
+    template = models.ForeignKey(
+        InterviewTemplate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='sessions'
     )
     target_role = models.CharField(max_length=150, default='Software Engineer')
     interview_type = models.CharField(max_length=30, choices=INTERVIEW_TYPES, default='technical')

@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: smarthire-ai-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput"
+    startCommand: "python manage.py migrate && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT"
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DB_NAME
+        fromDatabase:
+          name: smarthire-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: smarthire-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: smarthire-db
+          property: password
+      - key: DB_HOST
+        fromDatabase:
+          name: smarthire-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: smarthire-db
+          property: port
+
+databases:
+  - name: smarthire-db
+    databaseName: smarthire_ai
+    user: smarthire_user

@@ -20,8 +20,11 @@ SmartHire AI is a full-stack mock interview simulation and candidate evaluation 
   - **Speech-to-Text & Communication Analysis**: Live Web Speech API captions + server-side **Groq Whisper** (`whisper-large-v3-turbo` / `whisper-large-v3`) transcription, speaking pace (WPM), filler-word & repetition detection, grammar checking, pronunciation evaluation, and clarity scoring.
   - **Emotion Recognition & Eye-Contact Tracking**: Real-time browser face/gaze/blendshape monitoring (`@mediapipe/tasks-vision` FaceLandmarker served locally from `frontend/public/mediapipe/`) with server-side **OpenCV** (`opencv-python-headless`) Haar-cascade frame fallback and session timeline aggregation.
   - **Weighted Rubric Scoring & Feedback Report**: Multi-factor scoring engine generating strengths, weaknesses, improvement suggestions, practice recommendations, learning resources, per-question critiques, and downloadable JSON / printable PDF reports.
-- **Milestone 4 — Cross-Session Analytics, Notifications & Deployment (Planned)**
-  - Recruiter candidate comparison dashboards & interview templates, email reminders/notifications, and Docker/cloud deployment.
+- **Milestone 4 — Analytics, Reporting, Notifications, Testing & Deployment (Completed)**
+  - **Skill Analytics & Weak-Area Prediction** (`/analytics`): Cross-session score trajectory, skill-wise averages, round-type performance breakdown, and automated lowest-metric weak-area prediction.
+  - **Recruiter Enterprise Suite** (`/dashboard` + `/recruiter/templates`): Candidate ranking metrics (`#1`, `#2`...), side-by-side candidate comparison, role-specific `InterviewTemplate` builder, live candidate session monitor, and direct access to candidate evaluation reports.
+  - **Notifications, Reminders & Exportable Reports**: Real-time in-app notification center (`/api/notifications/`), interview practice reminder scheduler, Django email dispatch (console locally, SMTP-ready via `.env`), and JSON / CSV / Printable PDF report downloads.
+  - **Deployment & DevOps**: `backend/Dockerfile`, `frontend/Dockerfile` + Nginx reverse proxy, `docker-compose.yml` (PostgreSQL 16 + Gunicorn + Nginx), `.github/workflows/ci.yml` CI pipeline, `render.yaml`, and `backend/.env.example`.
 
 ---
 
@@ -158,12 +161,26 @@ InterviewAI/
 
 ## Verification & Testing
 
-- **Backend Tests** (`users`, `resumes`, `interviews`):
+- **Backend Tests** (`users`, `resumes`, `interviews`, `notifications`):
   ```powershell
-  .\backend\.venv\Scripts\python.exe backend\manage.py test users resumes interviews
+  .\backend\.venv\Scripts\python.exe backend\manage.py test users resumes interviews notifications
   ```
 - **Frontend Lint & Production Build**:
   ```powershell
   npm --prefix frontend run lint
   npm --prefix frontend run build
   ```
+
+---
+
+## Docker Compose & Cloud Deployment
+
+1. Copy `backend/.env.example` to `backend/.env` and configure `GROQ_API_KEY`, `SECRET_KEY`, and PostgreSQL credentials (optionally add `EMAIL_HOST*` for SMTP emails).
+2. Build and launch PostgreSQL + Django/Gunicorn + React/Nginx:
+   ```powershell
+   docker compose up --build
+   ```
+   - Frontend: **http://localhost:5173**
+   - Backend API: **http://localhost:8000**
+3. **CI/CD**: `.github/workflows/ci.yml` runs Django backend tests against PostgreSQL 16 plus frontend `oxlint` and `vite build` on every push/PR.
+4. **Render Blueprint**: `render.yaml` configures PostgreSQL + Gunicorn + WhiteNoise static serving for one-click cloud deployment.

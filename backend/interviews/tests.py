@@ -10,7 +10,7 @@ from resumes.models import Resume
 from services.speech_service import detect_filler_words, analyze_speech_communication
 from services.vision_service import analyze_webcam_frame, aggregate_monitoring_metrics
 from services.scoring_service import compute_overall_score, compute_rating_label
-from .models import InterviewSession, InterviewQuestion, InterviewEvaluation
+from .models import InterviewSession, InterviewQuestion, InterviewEvaluation, InterviewTemplate
 
 
 class InterviewEngineTests(TestCase):
@@ -259,3 +259,97 @@ class Milestone3SpeechVisionScoringTests(TestCase):
         self.client.force_authenticate(user=self.other_candidate)
         unauth_res = self.client.get(f'/api/interviews/sessions/{self.session.id}/evaluation/')
         self.assertEqual(unauth_res.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class Milestone4AnalyticsAndTemplatesTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.candidate = User.objects.create_user('m4_cand', 'm4c@test.com', 'Pass1234', role='candidate')
+        self.recruiter = User.objects.create_user('m4_rec', 'm4r@test.com', 'Pass1234', role='recruiter')
+
+    def test_recruiter_template_crud_and_candidate_usage(self):
+        # Candidate forbidden from creating template
+        self.client.force_authenticate(user=self.candidate)
+        forbidden = self.client.post('/api/interviews/templates/', {'title': 'Hack', 'target_role': 'SWE'}, format='json')
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Recruiter creates template
+        self.client.force_authenticate(user=self.recruiter)
+        tpl_res = self.client.post(
+            '/api/interviews/templates/',
+            {
+                'title': 'Python Screening L2',
+                'target_role': 'Backend Python Engineer',
+                'interview_type': 'technical',
+                'difficulty': 'medium',
+                'total_questions': 2,
+                'time_limit_per_question': 120,
+                'focus_skills': ['Python', 'Django', 'PostgreSQL'],
+            },
+            format='json',
+        )
+        self.assertEqual(tpl_res.status_code, status.HTTP_201_CREATED)
+        tpl_id = tpl_res.data['id']
+
+        # Candidate sees template and starts session from it
+        self.client.force_authenticate(user=self.candidate)
+        list_tpl = self.client.get('/api/interviews/templates/')
+        self.assertEqual(list_tpl.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_tpl.data), 1)
+
+        sess_res = self.client.post(
+            '/api/interviews/sessions/',
+            {'template_id': tpl_id, 'target_role': 'Backend Python Engineer', 'total_questions': 2},
+            format='json',
+        )
+        self.assertEqual(sess_res.status_code, status.HTTP_201_CREATED)
+        session = InterviewSession.objects.get(id=sess_res.data['id'])
+        self.assertEqual(session.template_id, tpl_id)
+
+    def test_candidate_analytics_weak_areas_and_recruiter_monitoring(self):
+        session = InterviewSession.objects.create(
+            candidate=self.candidate,
+            target_role='Full Stack Developer',
+            interview_type='technical',
+            difficulty='medium',
+            status='completed',
+            total_questions=1,
+        )
+        InterviewQuestion.objects.create(
+            session=session,
+            question_text='Explain REST idempotency.',
+            question_type='technical',
+            order=1,
+            expected_answer_points=['PUT vs POST', 'Safe retries'],
+            candidate_answer='PUT and DELETE are idempotent so safe retries do not duplicate resources.',
+            status='answered',
+            time_taken_seconds=30,
+        )
+
+        self.client.force_authenticate(user=self.candidate)
+        eval_res = self.client.post(f'/api/interviews/sessions/{session.id}/evaluate/')
+        self.assertEqual(eval_res.status_code, status.HTTP_200_OK)
+
+        # Notification created for candidate
+        notif_res = self.client.get('/api/notifications/')
+        self.assertGreaterEqual(notif_res.data['unread_count'], 1)
+
+        # Candidate Analytics & Weak-Area Prediction
+        an_res = self.client.get('/api/interviews/analytics/candidate/')
+        self.assertEqual(an_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(an_res.data['summary']['evaluated_sessions'], 1)
+        self.assertGreater(len(an_res.data['weak_areas']), 0)
+        self.assertEqual(len(an_res.data['round_breakdown']), 1)
+
+        # Recruiter can view candidate report, session monitor, and ranking metrics
+        self.client.force_authenticate(user=self.recruiter)
+        rep_res = self.client.get(f'/api/interviews/sessions/{session.id}/evaluation/')
+        self.assertEqual(rep_res.status_code, status.HTTP_200_OK)
+
+        mon_res = self.client.get('/api/interviews/monitor/')
+        self.assertEqual(mon_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(mon_res.data), 1)
+
+        rec_an = self.client.get('/api/auth/recruiter/analytics/')
+        self.assertEqual(rec_an.status_code, status.HTTP_200_OK)
+        self.assertEqual(rec_an.data['candidates'][0]['rank'], 1)

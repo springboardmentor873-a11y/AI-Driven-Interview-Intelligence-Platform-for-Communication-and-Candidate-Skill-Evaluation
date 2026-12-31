@@ -119,6 +119,7 @@ class RecruiterAnalyticsView(APIView):
                 "skills": skills_flat,
                 "sessions_count": c_sessions.count(),
                 "completed_count": c_sessions.filter(status='completed').count(),
+                "latest_session_id": latest_eval.session_id if latest_eval else None,
                 "overall_score": latest_eval.overall_score if latest_eval else None,
                 "performance_rating": latest_eval.performance_rating if latest_eval else None,
                 "communication_score": latest_eval.communication_score if latest_eval else None,
@@ -126,6 +127,19 @@ class RecruiterAnalyticsView(APIView):
                 "technical_relevance_score": latest_eval.technical_relevance_score if latest_eval else None,
                 "professionalism_score": latest_eval.professionalism_score if latest_eval else None,
             })
+
+        # Rank candidates (evaluated first by highest overall_score, then pending)
+        candidate_rows.sort(
+            key=lambda row: (row["overall_score"] is not None, row["overall_score"] or -1),
+            reverse=True,
+        )
+        rank_counter = 1
+        for row in candidate_rows:
+            if row["overall_score"] is not None:
+                row["rank"] = rank_counter
+                rank_counter += 1
+            else:
+                row["rank"] = None
 
         return Response({
             "summary": {

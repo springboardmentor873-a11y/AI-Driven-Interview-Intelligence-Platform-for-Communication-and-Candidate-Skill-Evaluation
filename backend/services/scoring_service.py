@@ -350,6 +350,23 @@ def evaluate_interview_session(session):
         session.completed_at = timezone.now()
     session.save(update_fields=["status", "completed_at"])
 
+    # Milestone 4: Dispatch in-app notification + email summary alert
+    try:
+        from notifications.services import notify_user
+        notify_user(
+            user=session.candidate,
+            title=f"AI Assessment Ready: {session.target_role}",
+            message=(
+                f"Your {session.interview_type} interview for {session.target_role} scored "
+                f"{overall_score}% ({performance_rating}). Open your report to view detailed skill breakdowns."
+            ),
+            category="report_ready",
+            link=f"/interview/report/{session.id}",
+            send_email=True,
+        )
+    except Exception as e:
+        logger.warning(f"Notification dispatch skipped for session #{session.id}: {e}")
+
     return evaluation
 
 

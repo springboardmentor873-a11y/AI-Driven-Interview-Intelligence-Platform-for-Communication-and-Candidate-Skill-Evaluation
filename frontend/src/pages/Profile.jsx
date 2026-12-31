@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { UserCog, ShieldCheck, Save, KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '../api';
-import Navbar from '../components/Navbar';
+import AppShell from '../components/AppShell';
+import { AIBadge, LuminousButton, PageMotion } from '../components/LuminousUI';
 
 export default function Profile() {
   const [user, setUser] = useState(null);
@@ -112,187 +114,204 @@ export default function Profile() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-slate-600 font-medium">Loading account settings...</div>
+      <div className="min-h-screen bg-[#F7F8FC] flex items-center justify-center">
+        <div className="text-sm font-medium text-[#737B91]">Loading account settings...</div>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
+  const inputClass =
+    'w-full px-3.5 py-2.5 bg-[#F7F8FC] border border-[#E8EAF2] rounded-xl text-sm text-[#20243A] placeholder-[#9AA2B2] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#635BEB]/25 focus:border-[#635BEB] transition';
 
-      <main className="max-w-4xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
-        <div>
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 mb-2 capitalize">
-            {user?.role} Account
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900">Account & Profile Settings</h1>
-          <p className="text-sm text-slate-500">Manage your personal details, target career role, and security credentials.</p>
+  return (
+    <AppShell user={user} pageTitle="Profile & Security">
+      <PageMotion className="max-w-4xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <AIBadge tone="violet">{user?.role} account</AIBadge>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#20243A] tracking-tight">
+              Account &amp; Profile Settings
+            </h1>
+            <p className="text-sm text-[#737B91]">
+              Manage your personal identity, career focus, and authentication security.
+            </p>
+          </div>
         </div>
 
         {message && (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
-            {message}
+          <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#E6FAF6] border border-[#A7EDE0] text-[#128A76] text-xs font-semibold">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{message}</span>
           </div>
         )}
         {error && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-            {error}
+          <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-[#FFF1F3] border border-[#FBC5CC] text-[#C24554] text-xs font-semibold">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleProfileSave} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-          <h2 className="text-lg font-semibold text-slate-900 border-b border-slate-100 pb-3">Profile Information</h2>
+        <form onSubmit={handleProfileSave} className="luminous-card p-6 sm:p-7 space-y-5">
+          <div className="flex items-center gap-3 border-b border-[#E8EAF2] pb-4">
+            <div className="w-9 h-9 rounded-xl bg-[#F0EEFF] text-[#635BEB] flex items-center justify-center">
+              <UserCog className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-[#20243A]">Profile Information</h2>
+              <p className="text-xs text-[#737B91]">Used to personalize AI evaluation summaries and reports</p>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Username</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Username</label>
               <input
                 value={user?.username || ''}
                 disabled
-                className="w-full px-3 py-2 border border-slate-200 bg-slate-50 rounded-lg text-sm text-slate-500"
+                className="w-full px-3.5 py-2.5 border border-[#E8EAF2] bg-[#F7F8FC] rounded-xl text-sm text-[#9AA2B2] cursor-not-allowed"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Email Address</label>
               <input
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className={inputClass}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">First Name</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">First Name</label>
               <input
                 value={form.first_name}
                 onChange={(e) => setForm({ ...form, first_name: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className={inputClass}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Last Name</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Last Name</label>
               <input
                 value={form.last_name}
                 onChange={(e) => setForm({ ...form, last_name: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className={inputClass}
               />
             </div>
           </div>
 
           {user?.role === 'candidate' && (
-            <div className="space-y-4 pt-2 border-t border-slate-100">
+            <div className="space-y-4 pt-3 border-t border-[#E8EAF2]">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Target Role</label>
+                  <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Target Role</label>
                   <input
                     value={form.target_role}
                     onChange={(e) => setForm({ ...form, target_role: e.target.value })}
                     placeholder="e.g. Full Stack Developer"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                  <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Phone</label>
                   <input
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="+1 555 0100"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    className={inputClass}
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Bio / Career Objective</label>
+                <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Bio / Career Objective</label>
                 <textarea
                   rows={3}
                   value={form.bio}
                   onChange={(e) => setForm({ ...form, bio: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className={inputClass}
                 />
               </div>
             </div>
           )}
 
           {user?.role === 'recruiter' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#E8EAF2]">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Company Name</label>
+                <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Company Name</label>
                 <input
                   value={form.company_name}
                   onChange={(e) => setForm({ ...form, company_name: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Designation</label>
+                <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Designation</label>
                 <input
                   value={form.designation}
                   onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  className={inputClass}
                 />
               </div>
             </div>
           )}
 
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50"
-            >
+          <div className="pt-1">
+            <LuminousButton type="submit" loading={savingProfile} icon={Save}>
               {savingProfile ? 'Saving...' : 'Save Profile Changes'}
-            </button>
+            </LuminousButton>
           </div>
         </form>
 
-        <form onSubmit={handlePasswordChange} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-          <h2 className="text-lg font-semibold text-slate-900 border-b border-slate-100 pb-3">Security & Password</h2>
+        <form onSubmit={handlePasswordChange} className="luminous-card p-6 sm:p-7 space-y-5">
+          <div className="flex items-center gap-3 border-b border-[#E8EAF2] pb-4">
+            <div className="w-9 h-9 rounded-xl bg-[#E6FAF6] text-[#20BFA5] flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-[#20243A]">Security &amp; Password</h2>
+              <p className="text-xs text-[#737B91]">Update your account password securely</p>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Current Password</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Current Password</label>
               <input
                 type="password"
                 value={pwdForm.old_password}
                 onChange={(e) => setPwdForm({ ...pwdForm, old_password: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className={inputClass}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">New Password</label>
               <input
                 type="password"
                 minLength={6}
                 value={pwdForm.new_password}
                 onChange={(e) => setPwdForm({ ...pwdForm, new_password: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className={inputClass}
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+              <label className="block text-xs font-semibold text-[#20243A] mb-1.5">Confirm New Password</label>
               <input
                 type="password"
                 minLength={6}
                 value={pwdForm.confirm_password}
                 onChange={(e) => setPwdForm({ ...pwdForm, confirm_password: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                className={inputClass}
                 required
               />
             </div>
           </div>
-          <button
-            type="submit"
-            disabled={savingPassword}
-            className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50"
-          >
+
+          <LuminousButton type="submit" variant="dark" loading={savingPassword} icon={KeyRound}>
             {savingPassword ? 'Updating...' : 'Update Password'}
-          </button>
+          </LuminousButton>
         </form>
-      </main>
-    </div>
+      </PageMotion>
+    </AppShell>
   );
 }

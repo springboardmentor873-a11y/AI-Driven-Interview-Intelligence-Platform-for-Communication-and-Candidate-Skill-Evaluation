@@ -1,11 +1,32 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  Mic,
+  Square,
+  Video,
+  Clock,
+  Sparkles,
+  Eye,
+  Activity,
+  SkipForward,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  BrainCircuit,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import api from '../api';
 import { getFaceLandmarker, analyzeVideoFrameWithMediaPipe } from '../utils/interviewMonitor';
+import { BrandMark, LuminousButton, AIBadge } from '../components/LuminousUI';
+import { useConfirm } from '../components/ConfirmProvider';
 
 export default function InterviewRoom() {
   const { id } = useParams();
   const nav = useNavigate();
+  const confirm = useConfirm();
+  const [isSpeakingTTS, setIsSpeakingTTS] = useState(false);
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -13,7 +34,6 @@ export default function InterviewRoom() {
   const [submitting, setSubmitting] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
 
-  // Active question & answer state
   const [currentIndex, setCurrentIndex] = useState(0);
   const [candidateAnswer, setCandidateAnswer] = useState('');
   const [liveTranscript, setLiveTranscript] = useState('');
@@ -23,10 +43,9 @@ export default function InterviewRoom() {
   const [timeLeft, setTimeLeft] = useState(120);
   const [elapsedTime, setElapsedTime] = useState(0);
 
-  // Live AI Vision & Audio Monitoring state
   const [cameraActive, setCameraActive] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
-  const [visionMode, setVisionMode] = useState('Initializing...');
+  const [visionMode, setVisionMode] = useState('Initializing Vision...');
   const [liveMonitor, setLiveMonitor] = useState({
     face_detected: false,
     eye_contact: false,
@@ -37,7 +56,6 @@ export default function InterviewRoom() {
     framesAnalyzed: 0,
   });
 
-  // Media & Hardware Refs
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -54,40 +72,43 @@ export default function InterviewRoom() {
   const sessionStartMsRef = useRef(0);
   const audioCtxRef = useRef(null);
   const micIntervalRef = useRef(null);
+  const submitRef = useRef(null);
 
-  // Flush visual telemetry to backend periodically
-  const flushTelemetry = useCallback(async (extraBase64Frame = null) => {
-    const batch = [...telemetryBufferRef.current];
-    telemetryBufferRef.current = [];
-    if (batch.length === 0 && !extraBase64Frame) return;
+  const flushTelemetry = useCallback(
+    async (extraBase64Frame = null) => {
+      const batch = [...telemetryBufferRef.current];
+      telemetryBufferRef.current = [];
+      if (batch.length === 0 && !extraBase64Frame) return;
 
-    try {
-      const payload = { samples: batch };
-      if (extraBase64Frame) {
-        payload.frame_base64 = extraBase64Frame;
-        payload.t = Math.round((Date.now() - (sessionStartMsRef.current || Date.now())) / 1000);
+      try {
+        const payload = { samples: batch };
+        if (extraBase64Frame) {
+          payload.frame_base64 = extraBase64Frame;
+          payload.t = Math.round((Date.now() - (sessionStartMsRef.current || Date.now())) / 1000);
+        }
+        const { data } = await api.post(`/interviews/sessions/${id}/telemetry/`, payload);
+        if (data?.frame_analysis && batch.length === 0) {
+          const fa = data.frame_analysis;
+          telemetryStatsRef.current.frames += 1;
+          if (fa.eye_contact) telemetryStatsRef.current.eyeYes += 1;
+          setLiveMonitor({
+            face_detected: fa.face_detected,
+            eye_contact: fa.eye_contact,
+            attention: Math.round(fa.attention || 0),
+            engagement: Math.round(fa.engagement || 0),
+            emotion: fa.emotion || 'Neutral',
+            eyeContactPct: Math.round(
+              (telemetryStatsRef.current.eyeYes / Math.max(telemetryStatsRef.current.frames, 1)) * 100
+            ),
+            framesAnalyzed: telemetryStatsRef.current.frames,
+          });
+        }
+      } catch {
+        // Non-fatal telemetry warning
       }
-      const { data } = await api.post(`/interviews/sessions/${id}/telemetry/`, payload);
-      if (data?.frame_analysis && batch.length === 0) {
-        const fa = data.frame_analysis;
-        telemetryStatsRef.current.frames += 1;
-        if (fa.eye_contact) telemetryStatsRef.current.eyeYes += 1;
-        setLiveMonitor({
-          face_detected: fa.face_detected,
-          eye_contact: fa.eye_contact,
-          attention: Math.round(fa.attention || 0),
-          engagement: Math.round(fa.engagement || 0),
-          emotion: fa.emotion || 'Neutral',
-          eyeContactPct: Math.round(
-            (telemetryStatsRef.current.eyeYes / Math.max(telemetryStatsRef.current.frames, 1)) * 100
-          ),
-          framesAnalyzed: telemetryStatsRef.current.frames,
-        });
-      }
-    } catch {
-      // Non-fatal: avoid disrupting interview flow
-    }
-  }, [id]);
+    },
+    [id]
+  );
 
   const cleanupAllHardware = useCallback(() => {
     clearInterval(timerRef.current);
@@ -159,7 +180,7 @@ export default function InterviewRoom() {
           videoRef.current.srcObject = stream;
         }
 
-        // Start full session video+audio recording for Milestone 2/3 session storage & playback
+        // Start full session video+audio recording
         try {
           videoChunksRef.current = [];
           const vidMime = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
@@ -181,7 +202,7 @@ export default function InterviewRoom() {
           console.warn('Session video MediaRecorder unavailable:', vidErr);
         }
 
-        // Initialize Web Audio volume meter
+        // Web Audio level meter
         try {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           const ctx = new AudioCtx();
@@ -197,14 +218,13 @@ export default function InterviewRoom() {
             setMicLevel(Math.min(100, Math.round((avg / 90) * 100)));
           }, 120);
         } catch {
-          // Ignore AudioContext restriction if blocked
+          // Optional level visualizer
         }
 
-        // Load MediaPipe FaceLandmarker for real-time Emotion + Eye-Contact + Attention tracking
         const lm = await getFaceLandmarker();
         if (cancelled) return;
         landmarkerRef.current = lm;
-        setVisionMode(lm ? 'MediaPipe FaceLandmarker (Live)' : 'OpenCV Backend Vision');
+        setVisionMode(lm ? 'MediaPipe FaceLandmarker' : 'OpenCV Vision');
 
         let lastFlushTs = Date.now();
         monitorLoopRef.current = setInterval(() => {
@@ -258,7 +278,6 @@ export default function InterviewRoom() {
     };
   }, [id, cleanupAllHardware, flushTelemetry]);
 
-  // Countdown tick effect
   useEffect(() => {
     if (session?.status === 'in_progress' && isRecording) {
       timerRef.current = setInterval(() => {
@@ -299,7 +318,6 @@ export default function InterviewRoom() {
     setIsRecording(true);
     setLiveTranscript('');
 
-    // Start Browser Web Speech Recognition for real-time instant captioning
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
       try {
@@ -323,11 +341,10 @@ export default function InterviewRoom() {
         rec.start();
         recognitionRef.current = rec;
       } catch {
-        // Browser speech API optional; Groq Whisper remains primary server transcriber
+        // Optional captioning
       }
     }
 
-    // Start Audio MediaRecorder for Groq Whisper Speech-to-Text
     if (streamRef.current) {
       try {
         const audioTracks = streamRef.current.getAudioTracks();
@@ -355,11 +372,6 @@ export default function InterviewRoom() {
         console.warn('Audio MediaRecorder error:', e);
       }
     }
-  };
-
-  const handlePauseAndTranscribe = async () => {
-    const audioBlob = await stopRecordingAndGetAudioBlob();
-    await runWhisperTranscription(audioBlob);
   };
 
   const runWhisperTranscription = async (audioBlob) => {
@@ -408,18 +420,10 @@ export default function InterviewRoom() {
     }
   };
 
-  const submitRef = useRef(null);
-
-  // Auto-submit when timer reaches zero while recording
-  useEffect(() => {
-    submitRef.current = handleSubmitAnswer;
-  });
-
-  useEffect(() => {
-    if (isRecording && timeLeft === 0 && !submitting && !evaluating && submitRef.current) {
-      submitRef.current('answered');
-    }
-  }, [isRecording, timeLeft, submitting, evaluating]);
+  const handlePauseAndTranscribe = async () => {
+    const audioBlob = await stopRecordingAndGetAudioBlob();
+    await runWhisperTranscription(audioBlob);
+  };
 
   const stopSessionVideoAndGetBlob = () => {
     return new Promise((resolve) => {
@@ -475,7 +479,6 @@ export default function InterviewRoom() {
     let finalAnswerText = candidateAnswer.trim();
 
     try {
-      // Transcribe & analyze audio via Groq Whisper before saving answer
       if (answerStatus === 'answered' && (audioBlob || (!speechMetrics && (finalAnswerText || liveTranscript.trim())))) {
         const transRes = await runWhisperTranscription(audioBlob);
         if (transRes?.transcript && !finalAnswerText) {
@@ -517,25 +520,58 @@ export default function InterviewRoom() {
     }
   };
 
-  const handleEndEarly = async () => {
-    if (!window.confirm('Conclude interview now and generate your AI Assessment Report?')) {
+  useEffect(() => {
+    submitRef.current = handleSubmitAnswer;
+  });
+
+  useEffect(() => {
+    if (isRecording && timeLeft === 0 && !submitting && !evaluating && submitRef.current) {
+      submitRef.current('answered');
+    }
+  }, [isRecording, timeLeft, submitting, evaluating]);
+
+  const handleToggleReadAloud = (text) => {
+    if (!('speechSynthesis' in window) || !text) return;
+    if (isSpeakingTTS) {
+      window.speechSynthesis.cancel();
+      setIsSpeakingTTS(false);
       return;
     }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 0.98;
+    utter.onend = () => setIsSpeakingTTS(false);
+    utter.onerror = () => setIsSpeakingTTS(false);
+    setIsSpeakingTTS(true);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const handleEndEarly = async () => {
+    const ok = await confirm({
+      title: 'Finish Interview & Score?',
+      message: 'This will stop recording, upload your session video, and trigger the AI Assessment Report right now.',
+      confirmLabel: 'Finish & Score',
+      variant: 'primary',
+    });
+    if (!ok) return;
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     await stopRecordingAndGetAudioBlob();
     await finalizeAndEvaluateSession(session.id);
   };
 
   if (loading || evaluating) {
     return (
-      <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-6">
-        <div className="text-center space-y-4 max-w-md">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-          <div className="text-lg font-bold text-slate-100">
-            {evaluating ? 'Running AI Scoring & Feedback Engine...' : 'Entering interview room...'}
+      <div className="min-h-screen bg-dark-gradient text-white flex items-center justify-center p-6">
+        <div className="luminous-glass-dark rounded-3xl p-8 text-center space-y-4 max-w-md shadow-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-ai-gradient flex items-center justify-center mx-auto shadow-lg">
+            <BrainCircuit className="w-6 h-6 text-white animate-pulse" />
+          </div>
+          <div className="font-display text-lg font-bold">
+            {evaluating ? 'Running Luminous AI Scoring Engine...' : 'Preparing Live Interview Room...'}
           </div>
           {evaluating && (
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Evaluating speech pace (WPM), filler-word frequency, grammar, eye contact, facial emotions, and technical relevance against rubric parameters.
+            <p className="text-xs text-[#9AA2B2] leading-relaxed">
+              Evaluating speech clarity, WPM pace, filler frequency, grammar, eye contact, facial expressions, and technical rubric coverage.
             </p>
           )}
         </div>
@@ -545,16 +581,13 @@ export default function InterviewRoom() {
 
   if (error && !session) {
     return (
-      <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4">
-        <div className="bg-slate-800 p-6 rounded-2xl max-w-md w-full text-center space-y-4 border border-slate-700">
-          <div className="text-3xl">⚠️</div>
-          <h2 className="text-lg font-bold">Interview Session Error</h2>
-          <p className="text-sm text-slate-400">{error}</p>
-          <Link
-            to="/interview/setup"
-            className="inline-block py-2.5 px-6 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition"
-          >
-            Return to Setup
+      <div className="min-h-screen bg-dark-gradient text-white flex items-center justify-center p-4">
+        <div className="luminous-glass-dark p-7 rounded-2xl max-w-md w-full text-center space-y-4">
+          <AlertTriangle className="w-9 h-9 text-[#F5B94C] mx-auto" />
+          <h2 className="font-display text-lg font-bold">Interview Session Error</h2>
+          <p className="text-xs text-[#9AA2B2]">{error}</p>
+          <Link to="/interview/setup" className="inline-block">
+            <LuminousButton variant="primary">Return to Setup</LuminousButton>
           </Link>
         </div>
       </div>
@@ -564,47 +597,45 @@ export default function InterviewRoom() {
   if (session?.status === 'completed') {
     const answeredCount = session.questions.filter((q) => q.status === 'answered').length;
     return (
-      <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4">
-        <div className="bg-slate-800/90 backdrop-blur-md p-8 rounded-3xl max-w-lg w-full text-center space-y-6 border border-slate-700 shadow-2xl">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-3xl mx-auto border border-emerald-500/30">
-            ✓
+      <div className="min-h-screen bg-dark-gradient text-white flex items-center justify-center p-4">
+        <div className="luminous-glass-dark p-8 rounded-3xl max-w-lg w-full text-center space-y-6 shadow-2xl">
+          <div className="w-16 h-16 rounded-2xl bg-[#20BFA5]/20 text-[#20BFA5] flex items-center justify-center mx-auto border border-[#20BFA5]/30">
+            <CheckCircle2 className="w-8 h-8" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Mock Interview Completed!</h2>
-            <p className="text-sm text-slate-400 mt-1">
+            <h2 className="font-display text-2xl font-bold tracking-tight">Interview Session Completed</h2>
+            <p className="text-xs text-[#9AA2B2] mt-1">
               {session.target_role} • {session.interview_type.toUpperCase()}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 bg-slate-900/50 p-4 rounded-2xl border border-slate-700/50 text-left">
+          <div className="grid grid-cols-3 gap-3 bg-white/5 p-4 rounded-2xl border border-white/10 text-left">
             <div>
-              <div className="text-xs text-slate-400">Questions</div>
-              <div className="text-xl font-bold text-slate-100">{session.total_questions}</div>
+              <div className="text-[11px] text-[#9AA2B2]">Questions</div>
+              <div className="text-xl font-bold text-white tabular-nums">{session.total_questions}</div>
             </div>
             <div>
-              <div className="text-xs text-slate-400">Answered</div>
-              <div className="text-xl font-bold text-emerald-400">{answeredCount}</div>
+              <div className="text-[11px] text-[#9AA2B2]">Answered</div>
+              <div className="text-xl font-bold text-[#20BFA5] tabular-nums">{answeredCount}</div>
             </div>
             <div>
-              <div className="text-xs text-slate-400">Eye Contact</div>
-              <div className="text-xl font-bold text-blue-400">
+              <div className="text-[11px] text-[#9AA2B2]">Eye Contact</div>
+              <div className="text-xl font-bold text-[#38BDF8] tabular-nums">
                 {session.monitoring_metrics?.eye_contact_percentage ?? 0}%
               </div>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
-            <Link
-              to={`/interview/report/${session.id}`}
-              className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-bold transition text-center shadow-lg"
-            >
-              View AI Evaluation Report →
+            <Link to={`/interview/report/${session.id}`} className="flex-1">
+              <LuminousButton variant="ai" className="w-full py-3">
+                View AI Evaluation Report
+              </LuminousButton>
             </Link>
-            <Link
-              to="/dashboard"
-              className="py-3 px-4 bg-slate-700 hover:bg-slate-600 rounded-xl text-xs font-bold transition text-center"
-            >
-              Dashboard
+            <Link to="/dashboard">
+              <LuminousButton variant="dark" className="w-full sm:w-auto py-3">
+                Dashboard
+              </LuminousButton>
             </Link>
           </div>
         </div>
@@ -615,125 +646,165 @@ export default function InterviewRoom() {
   const currentQ = session.questions[currentIndex] || session.questions[0];
 
   const emotionColors = {
-    Confident: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    Happy: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
-    Focused: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
-    Neutral: 'bg-slate-700/60 text-slate-300 border-slate-600',
-    Nervous: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-    Distracted: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-    'No Face Detected': 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+    Confident: 'bg-[#20BFA5]/20 text-[#20BFA5] border-[#20BFA5]/40',
+    Happy: 'bg-[#38BDF8]/20 text-[#38BDF8] border-[#38BDF8]/40',
+    Focused: 'bg-[#635BEB]/25 text-[#C4C0FF] border-[#635BEB]/50',
+    Neutral: 'bg-white/10 text-[#E8EAF2] border-white/15',
+    Nervous: 'bg-[#F5B94C]/20 text-[#F5B94C] border-[#F5B94C]/40',
+    Distracted: 'bg-[#F47C88]/20 text-[#F47C88] border-[#F47C88]/40',
+    'No Face Detected': 'bg-[#F47C88]/20 text-[#F47C88] border-[#F47C88]/40',
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Hidden canvas for OpenCV snapshot fallback */}
+    <div className="min-h-screen bg-[#15172B] text-white flex flex-col relative overflow-x-hidden">
+      <div className="fixed inset-0 bg-fine-grid-dark opacity-45 pointer-events-none" />
+      <div
+        className="fixed -top-40 right-10 w-[500px] h-[500px] rounded-full blur-3xl opacity-20 pointer-events-none"
+        style={{ background: 'radial-gradient(circle, #635BEB 0%, transparent 70%)' }}
+      />
       <canvas ref={canvasRef} className="hidden" />
 
-      {/* Top Bar */}
-      <header className="bg-slate-900 border-b border-slate-800 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link to="/dashboard" className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-sm text-white">
-            S
+      {/* Top Glassmorphic Studio Header */}
+      <header className="relative z-10 bg-[#15172B]/85 backdrop-blur-md border-b border-white/10 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <Link to="/dashboard">
+            <BrandMark dark compact />
           </Link>
           <div>
-            <h1 className="text-sm font-bold text-slate-100 flex items-center gap-2 flex-wrap">
-              {session.target_role}
-              <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30 capitalize">
+            <h1 className="font-display text-sm font-bold text-white flex items-center gap-2 flex-wrap">
+              <span>{session.target_role}</span>
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#635BEB]/25 text-[#C7C4FF] border border-[#635BEB]/40 capitalize">
                 {session.interview_type}
               </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 capitalize">
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-[#9AA2B2] capitalize">
                 {session.difficulty}
               </span>
             </h1>
-            <p className="text-[11px] text-slate-400">
-              AI Monitoring Active • {visionMode} • Groq Whisper STT
+            <p className="text-[11px] text-[#9AA2B2] flex items-center gap-1.5 mt-0.5">
+              <Sparkles className="w-3 h-3 text-[#38BDF8]" />
+              {visionMode} • Groq Whisper STT Active
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-xs font-bold text-slate-300 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">
+          <div className="text-xs font-semibold text-[#E8EAF2] bg-white/8 px-3 py-1.5 rounded-xl border border-white/10 tabular-nums">
             Question {currentIndex + 1} / {session.total_questions}
           </div>
 
           <div
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border tabular-nums transition ${
               timeLeft < 30
-                ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse'
-                : 'bg-slate-800 text-blue-400 border-slate-700'
+                ? 'bg-[#F47C88]/20 text-[#F47C88] border-[#F47C88]/40'
+                : 'bg-white/8 text-[#38BDF8] border-white/15'
             }`}
           >
-            <span>⏱️</span>
+            <Clock className="w-3.5 h-3.5" />
             <span>
               {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
             </span>
           </div>
 
-          <button
+          <LuminousButton
+            type="button"
+            variant="danger"
             onClick={handleEndEarly}
-            className="text-xs font-semibold px-3 py-1.5 rounded-lg text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 transition cursor-pointer"
+            className="py-1.5 px-3 text-xs"
           >
-            Finish & Score
-          </button>
+            Finish &amp; Score
+          </LuminousButton>
         </div>
       </header>
 
       {error && (
-        <div className="max-w-7xl w-full mx-auto px-6 pt-4">
-          <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-300 text-xs">
+        <div className="relative z-10 max-w-7xl w-full mx-auto px-6 pt-4">
+          <div className="p-3 bg-[#F47C88]/15 border border-[#F47C88]/35 rounded-xl text-[#FFB8C0] text-xs">
             {error}
           </div>
         </div>
       )}
 
-      {/* Main Interview Area */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: AI Question, Live Speech & Answer Area (7 Cols) */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* AI Question Card */}
-          <div className="bg-slate-900 rounded-2xl p-6 border border-slate-800 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-400">
-                AI Interviewer Question #{currentQ?.order || currentIndex + 1}
-              </span>
-              <span className="text-xs text-slate-400 capitalize">
-                Round: {currentQ?.question_type}
-              </span>
+      {/* Main Two-Column Studio Workspace */}
+      <div className="relative z-10 flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Primary Focus: Question Prompt & Spoken Response Studio (7 Cols) */}
+        <div className="lg:col-span-7 space-y-5">
+          {/* AI Question Prompt Card */}
+          <motion.div
+            key={currentQ?.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-2xl bg-[#1E213C]/90 border border-white/12 p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                {/* Pulsing AI Voice Orb */}
+                <div className="relative flex items-center justify-center w-8 h-8">
+                  {(isRecording || transcribing || isSpeakingTTS) && (
+                    <span className="absolute inset-0 rounded-full bg-[#38BDF8]/35 animate-ping" />
+                  )}
+                  <span className="relative w-7 h-7 rounded-full bg-ai-gradient flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.45)]">
+                    <BrainCircuit className="w-3.5 h-3.5 text-white" />
+                  </span>
+                </div>
+                <AIBadge tone="dark">Question #{currentQ?.order || currentIndex + 1}</AIBadge>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleReadAloud(currentQ?.question_text)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-[#E8EAF2] transition cursor-pointer"
+                  title="Read question aloud"
+                >
+                  {isSpeakingTTS ? (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5 text-[#F47C88]" /> Stop Audio
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5 text-[#38BDF8]" /> Read Aloud
+                    </>
+                  )}
+                </button>
+                <span className="text-xs text-[#9AA2B2] capitalize">
+                  {currentQ?.question_type}
+                </span>
+              </div>
             </div>
 
-            <h2 className="text-xl font-semibold text-slate-100 leading-snug">
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-white leading-snug">
               {currentQ?.question_text}
             </h2>
 
             {currentQ?.expected_answer_points && currentQ.expected_answer_points.length > 0 && (
-              <details className="text-xs text-slate-400 bg-slate-800/40 p-3 rounded-xl border border-slate-800">
-                <summary className="cursor-pointer font-semibold text-slate-300">
-                  Rubric Focus Key Points (Evaluation Criteria)
+              <details className="text-xs text-[#9AA2B2] bg-[#15172B]/70 p-3.5 rounded-xl border border-white/10">
+                <summary className="cursor-pointer font-semibold text-[#E8EAF2]">
+                  Rubric Focus Key Points
                 </summary>
-                <ul className="list-disc list-inside mt-2 space-y-1 text-slate-400">
+                <ul className="list-disc list-inside mt-2 space-y-1 text-[#9AA2B2]">
                   {currentQ.expected_answer_points.map((pt, i) => (
                     <li key={i}>{pt}</li>
                   ))}
                 </ul>
               </details>
             )}
-          </div>
+          </motion.div>
 
-          {/* Candidate Response & Speech Analytics Area */}
-          <div className="bg-slate-900 rounded-2xl p-6 border border-slate-800 shadow-xl space-y-4">
+          {/* Response & Speech Diagnostics Card */}
+          <div className="rounded-2xl bg-[#1E213C]/90 border border-white/12 p-6 shadow-2xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                Spoken Transcript & Written Notes
+              <label className="text-xs font-bold text-[#E8EAF2] uppercase tracking-wider flex items-center gap-2">
+                <Mic className="w-3.5 h-3.5 text-[#38BDF8]" />
+                Spoken Transcript &amp; Notes
               </label>
 
               <div className="flex items-center gap-3">
-                {/* Real-time Mic Level Meter */}
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <div className="flex items-center gap-1.5 text-[11px] text-[#9AA2B2]">
                   <span>Mic</span>
-                  <div className="w-16 h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div className="w-16 h-1.5 bg-white/10 rounded-full overflow-hidden">
                     <div
                       className={`h-full transition-all duration-100 ${
-                        micLevel > 50 ? 'bg-emerald-400' : micLevel > 15 ? 'bg-blue-400' : 'bg-slate-600'
+                        micLevel > 50 ? 'bg-[#20BFA5]' : micLevel > 15 ? 'bg-[#38BDF8]' : 'bg-white/30'
                       }`}
                       style={{ width: `${micLevel}%` }}
                     />
@@ -741,90 +812,88 @@ export default function InterviewRoom() {
                 </div>
 
                 {isRecording ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/20 px-2.5 py-1 rounded-full font-semibold animate-pulse">
-                    <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                    REC ({elapsedTime}s)
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#F47C88] bg-[#F47C88]/20 border border-[#F47C88]/30 px-2.5 py-0.5 rounded-full font-semibold tabular-nums">
+                    <span className="w-2 h-2 rounded-full bg-[#F47C88] animate-pulse" />
+                    REC {elapsedTime}s
                   </span>
                 ) : (
-                  <span className="text-xs text-slate-500">Click Start Speaking to record</span>
+                  <span className="text-xs text-[#9AA2B2]">Press Start Speaking</span>
                 )}
               </div>
             </div>
 
-            {/* Real-time Browser Caption Preview */}
             {(isRecording || liveTranscript) && (
-              <div className="bg-slate-950/90 border border-blue-500/30 rounded-xl p-3 text-xs space-y-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-blue-400">
-                  Live Speech Captions (Real-Time)
+              <div className="luminous-glass-dark rounded-xl p-3 text-xs space-y-1 border border-[#38BDF8]/30">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#38BDF8]">
+                  Live Captions
                 </div>
-                <p className="text-slate-300 italic">
-                  {liveTranscript || 'Listening to microphone... speak clearly into your mic.'}
+                <p className="text-[#E8EAF2] italic">
+                  {liveTranscript || 'Listening... speak naturally into your microphone.'}
                 </p>
               </div>
             )}
 
             <textarea
-              rows={6}
+              rows={5}
               value={candidateAnswer}
               onChange={(e) => setCandidateAnswer(e.target.value)}
-              placeholder="Your Groq Whisper speech transcript will appear here automatically after speaking, or you can type/refine your response directly..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-slate-600 font-sans"
+              placeholder="Your Groq Whisper speech transcript appears here automatically after recording, or you can type/edit notes directly..."
+              className="w-full bg-[#15172B] border border-white/12 rounded-xl p-4 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#635BEB] placeholder-[#737B91]"
             />
 
-            {/* Live Speech & Filler Word Metrics Card */}
             {transcribing && (
-              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-xs text-blue-300 flex items-center gap-2">
-                <span className="w-3.5 h-3.5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></span>
-                Transcribing via Groq Whisper & analyzing WPM, filler words, grammar, and pronunciation...
+              <div className="p-3 rounded-xl bg-[#635BEB]/20 border border-[#635BEB]/40 text-xs text-[#C7C4FF] flex items-center gap-2">
+                <span className="w-3.5 h-3.5 border-2 border-[#38BDF8] border-t-transparent rounded-full animate-spin" />
+                Transcribing via Groq Whisper &amp; running communication diagnostics...
               </div>
             )}
 
             {speechMetrics && !transcribing && (
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className="p-4 rounded-xl bg-[#15172B]/85 border border-white/10 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                    Speech & Communication Diagnostics
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#20BFA5]">
+                    Communication Diagnostics
                   </span>
-                  <span className="text-xs font-bold text-slate-200">
-                    Communication: {speechMetrics.communication_score}/100
+                  <span className="text-xs font-bold text-white tabular-nums">
+                    Score: {speechMetrics.communication_score}/100
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="bg-slate-900 p-2 rounded-lg border border-slate-800">
-                    <div className="text-[10px] text-slate-400">Speaking Pace</div>
-                    <div className="font-bold text-blue-300">
-                      {speechMetrics.wpm} WPM ({speechMetrics.pace_label})
+                  <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
+                    <div className="text-[10px] text-[#9AA2B2]">Pace</div>
+                    <div className="font-bold text-[#38BDF8] tabular-nums">
+                      {speechMetrics.wpm} WPM
                     </div>
                   </div>
-                  <div className="bg-slate-900 p-2 rounded-lg border border-slate-800">
-                    <div className="text-[10px] text-slate-400">Filler Words</div>
-                    <div className={`font-bold ${speechMetrics.filler_count > 3 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                  <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
+                    <div className="text-[10px] text-[#9AA2B2]">Fillers</div>
+                    <div className={`font-bold tabular-nums ${speechMetrics.filler_count > 3 ? 'text-[#F5B94C]' : 'text-[#20BFA5]'}`}>
                       {speechMetrics.filler_count} ({speechMetrics.filler_rate_pct}%)
                     </div>
                   </div>
-                  <div className="bg-slate-900 p-2 rounded-lg border border-slate-800">
-                    <div className="text-[10px] text-slate-400">Grammar Quality</div>
-                    <div className="font-bold text-slate-200">{speechMetrics.grammar_score}%</div>
+                  <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
+                    <div className="text-[10px] text-[#9AA2B2]">Grammar</div>
+                    <div className="font-bold text-white tabular-nums">{speechMetrics.grammar_score}%</div>
                   </div>
-                  <div className="bg-slate-900 p-2 rounded-lg border border-slate-800">
-                    <div className="text-[10px] text-slate-400">Pronunciation</div>
-                    <div className="font-bold text-slate-200">{speechMetrics.pronunciation_score}%</div>
+                  <div className="bg-white/5 p-2.5 rounded-xl border border-white/10">
+                    <div className="text-[10px] text-[#9AA2B2]">Pronunciation</div>
+                    <div className="font-bold text-white tabular-nums">{speechMetrics.pronunciation_score}%</div>
                   </div>
                 </div>
                 {speechMetrics.filler_words && Object.keys(speechMetrics.filler_words).length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-amber-300">
-                    <span className="text-slate-400">Detected Fillers:</span>
+                  <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-[#F5B94C]">
+                    <span className="text-[#9AA2B2]">Detected Fillers:</span>
                     {Object.entries(speechMetrics.filler_words).map(([word, count]) => (
-                      <span key={word} className="px-2 py-0.5 bg-amber-500/10 border border-amber-500/30 rounded-md">
-                        "{word}" ×{count}
+                      <span key={word} className="px-2 py-0.5 bg-[#F5B94C]/15 border border-[#F5B94C]/30 rounded-md">
+                        &quot;{word}&quot; ×{count}
                       </span>
                     ))}
                   </div>
                 )}
                 {speechMetrics.grammar_issues && speechMetrics.grammar_issues.length > 0 && (
-                  <div className="text-[11px] text-slate-300 bg-slate-900/70 p-2 rounded-lg border border-slate-800 space-y-0.5">
-                    <span className="text-slate-400 font-semibold">Grammar Feedback:</span>
-                    <ul className="list-disc list-inside text-slate-300">
+                  <div className="text-[11px] text-[#E8EAF2] bg-white/5 p-2.5 rounded-lg border border-white/10 space-y-0.5">
+                    <span className="text-[#9AA2B2] font-semibold">Grammar Feedback:</span>
+                    <ul className="list-disc list-inside">
                       {speechMetrics.grammar_issues.map((gi, idx) => (
                         <li key={idx}>{gi}</li>
                       ))}
@@ -832,82 +901,86 @@ export default function InterviewRoom() {
                   </div>
                 )}
                 {speechMetrics.communication_summary && (
-                  <p className="text-[11px] text-slate-400 italic">
-                    {speechMetrics.communication_summary}
-                  </p>
+                  <p className="text-[11px] text-[#9AA2B2] italic">{speechMetrics.communication_summary}</p>
                 )}
               </div>
             )}
 
-            {/* Answer Control Buttons */}
+            {/* Answer Controls with soft glowing primary accent */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <div className="flex items-center gap-2">
+              <div>
                 {!isRecording ? (
-                  <button
+                  <LuminousButton
                     type="button"
-                    onClick={handleStartAnswer}
+                    variant="ai"
+                    icon={Mic}
                     disabled={transcribing || submitting}
-                    className="py-2.5 px-5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow transition cursor-pointer flex items-center gap-2 disabled:opacity-50"
+                    onClick={handleStartAnswer}
+                    className="shadow-[0_0_24px_rgba(56,189,248,0.32)]"
                   >
-                    <span>🎙️</span> Start Speaking
-                  </button>
+                    Start Speaking
+                  </LuminousButton>
                 ) : (
-                  <button
+                  <LuminousButton
                     type="button"
+                    variant="danger"
+                    icon={Square}
                     onClick={handlePauseAndTranscribe}
-                    className="py-2.5 px-5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow transition cursor-pointer flex items-center gap-2"
+                    className="shadow-[0_0_22px_rgba(244,124,136,0.35)]"
                   >
-                    <span>⏹️</span> Stop & Transcribe (Whisper)
-                  </button>
+                    Stop &amp; Transcribe (Whisper)
+                  </LuminousButton>
                 )}
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                <LuminousButton
                   type="button"
-                  onClick={() => handleSubmitAnswer('skipped')}
+                  variant="dark"
+                  icon={SkipForward}
                   disabled={submitting || evaluating}
-                  className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition cursor-pointer"
+                  onClick={() => handleSubmitAnswer('skipped')}
                 >
-                  Skip Question
-                </button>
+                  Skip
+                </LuminousButton>
 
-                <button
+                <LuminousButton
                   type="button"
-                  onClick={() => handleSubmitAnswer('answered')}
+                  variant="primary"
+                  icon={Send}
+                  loading={submitting}
                   disabled={submitting || transcribing || evaluating}
-                  className="py-2.5 px-6 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-500/20 transition cursor-pointer flex items-center gap-2 disabled:opacity-50"
+                  onClick={() => handleSubmitAnswer('answered')}
                 >
                   {submitting
-                    ? 'Saving & Analyzing...'
+                    ? 'Saving...'
                     : currentIndex + 1 === session.total_questions
-                    ? 'Submit & Generate AI Report →'
-                    : 'Save & Next Question →'}
-                </button>
+                    ? 'Submit & Generate Report'
+                    : 'Save & Next'}
+                </LuminousButton>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right: Live Camera + Real-Time AI Vision Telemetry & Question Drawer (5 Cols) */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* Live Video & AI Telemetry Card */}
-          <div className="bg-slate-900 rounded-2xl p-4 border border-slate-800 shadow-xl space-y-3">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+        {/* Secondary Focus: Clean Video Container & AI Observations Overlay (5 Cols) */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="rounded-2xl bg-[#1E213C]/90 border border-white/12 p-4 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#E8EAF2]">
               <span className="flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full ${isRecording ? 'bg-rose-500 animate-ping' : cameraActive ? 'bg-emerald-400' : 'bg-slate-500'}`}></span>
-                Live Vision & Behavior Monitor
+                <Video className="w-4 h-4 text-[#38BDF8]" />
+                Candidate Video Stream
               </span>
               <span
-                className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                className={`text-[11px] px-2.5 py-0.5 rounded-full border ${
                   emotionColors[liveMonitor.emotion] || emotionColors.Neutral
                 }`}
               >
-                Emotion: {liveMonitor.emotion}
+                {liveMonitor.emotion}
               </span>
             </div>
 
-            <div className="relative aspect-video bg-black rounded-xl overflow-hidden border border-slate-800">
+            <div className="relative aspect-video bg-[#0B0D1A] rounded-xl overflow-hidden border border-white/10">
               <video
                 ref={videoRef}
                 autoPlay
@@ -915,79 +988,104 @@ export default function InterviewRoom() {
                 muted
                 className="w-full h-full object-cover -scale-x-100"
               />
+              {/* Delicate Dashed Eye-Level Face Guide Oval */}
+              {cameraActive && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <div
+                    className={`w-[36%] h-[68%] rounded-full border-2 border-dashed transition-colors duration-300 ${
+                      liveMonitor.eye_contact
+                        ? 'border-[#20BFA5]/65 shadow-[0_0_24px_rgba(32,191,165,0.18)]'
+                        : 'border-[#F5B94C]/55'
+                    }`}
+                  />
+                </div>
+              )}
               {isRecording && (
-                <div className="absolute top-3 left-3 bg-rose-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
+                <div className="absolute top-3 left-3 bg-[#F47C88] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                   REC
                 </div>
               )}
               {cameraActive && (
                 <div
-                  className={`absolute bottom-3 left-3 px-2.5 py-1 rounded-lg text-[10px] font-bold backdrop-blur-md border ${
-                    liveMonitor.eye_contact
-                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
-                      : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                  className={`luminous-glass-dark absolute bottom-3 left-3 px-3 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1.5 ${
+                    liveMonitor.eye_contact ? 'text-[#20BFA5]' : 'text-[#F5B94C]'
                   }`}
                 >
+                  <Eye className="w-3.5 h-3.5" />
                   {liveMonitor.face_detected
                     ? liveMonitor.eye_contact
-                      ? '👁️ Eye Contact: Centered'
-                      : '👁️ Eye Contact: Look at Camera'
-                    : '⚠️ Face Not Centered'}
+                      ? 'Eye Contact Centered'
+                      : 'Look Toward Camera'
+                    : 'Center Face in Frame'}
                 </div>
               )}
             </div>
 
-            {/* Live AI Behavioral Gauges */}
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                <div className="text-[10px] text-slate-400">Eye Contact</div>
-                <div className="text-sm font-bold text-emerald-400">{liveMonitor.eyeContactPct}%</div>
+            {/* Secondary AI Observations Strip */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="bg-[#15172B] p-3 rounded-xl border border-white/10">
+                <div className="text-[10px] text-[#9AA2B2] flex items-center gap-1">
+                  <Eye className="w-3 h-3 text-[#20BFA5]" /> Eye Contact
+                </div>
+                <div className="text-sm font-bold text-[#20BFA5] mt-0.5 tabular-nums">
+                  {liveMonitor.eyeContactPct}%
+                </div>
               </div>
-              <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                <div className="text-[10px] text-slate-400">Attention</div>
-                <div className="text-sm font-bold text-blue-400">{liveMonitor.attention}%</div>
+              <div className="bg-[#15172B] p-3 rounded-xl border border-white/10">
+                <div className="text-[10px] text-[#9AA2B2] flex items-center gap-1">
+                  <Activity className="w-3 h-3 text-[#38BDF8]" /> Attention
+                </div>
+                <div className="text-sm font-bold text-[#38BDF8] mt-0.5 tabular-nums">
+                  {liveMonitor.attention}%
+                </div>
               </div>
-              <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                <div className="text-[10px] text-slate-400">Engagement</div>
-                <div className="text-sm font-bold text-indigo-400">{liveMonitor.engagement}%</div>
+              <div className="bg-[#15172B] p-3 rounded-xl border border-white/10">
+                <div className="text-[10px] text-[#9AA2B2] flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-[#7957E8]" /> Engagement
+                </div>
+                <div className="text-sm font-bold text-[#C7C4FF] mt-0.5 tabular-nums">
+                  {liveMonitor.engagement}%
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Question Navigation List */}
-          <div className="bg-slate-900 rounded-2xl p-5 border border-slate-800 shadow-xl space-y-3">
-            <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-              Question Progress ({session.questions.filter((q) => q.status !== 'unanswered').length}/{session.total_questions})
+          {/* Question Stepper */}
+          <div className="rounded-2xl bg-[#1E213C]/90 border border-white/12 p-5 shadow-2xl space-y-3">
+            <h3 className="text-xs font-bold text-[#E8EAF2] uppercase tracking-wider tabular-nums">
+              Session Progress ({session.questions.filter((q) => q.status !== 'unanswered').length}/{session.total_questions})
             </h3>
 
-            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
               {session.questions.map((q, idx) => (
                 <div
                   key={q.id}
                   onClick={() => {
                     setCurrentIndex(idx);
                     setCandidateAnswer(q.candidate_answer || '');
-                    setSpeechMetrics(q.speech_analysis && Object.keys(q.speech_analysis).length > 0 ? q.speech_analysis : null);
+                    setSpeechMetrics(
+                      q.speech_analysis && Object.keys(q.speech_analysis).length > 0 ? q.speech_analysis : null
+                    );
                   }}
                   className={`p-3 rounded-xl border text-xs cursor-pointer transition flex items-center justify-between ${
                     idx === currentIndex
-                      ? 'bg-blue-600/20 border-blue-500 text-blue-300 font-semibold'
+                      ? 'bg-[#635BEB]/25 border-[#635BEB] text-white font-semibold'
                       : q.status === 'answered'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                      ? 'bg-[#20BFA5]/10 border-[#20BFA5]/30 text-[#20BFA5]'
                       : q.status === 'skipped'
-                      ? 'bg-slate-800/40 border-slate-800 text-slate-500'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                      ? 'bg-white/5 border-white/10 text-[#737B91]'
+                      : 'bg-[#15172B] border-white/10 text-[#9AA2B2] hover:border-white/25'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono">Q{q.order}</span>
-                    <span className="truncate max-w-[200px]">{q.question_text}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono tabular-nums">Q{q.order}</span>
+                    <span className="truncate">{q.question_text}</span>
                   </div>
-                  <div>
-                    {q.status === 'answered' && <span className="text-emerald-400">✓</span>}
-                    {q.status === 'skipped' && <span className="text-slate-500">Skipped</span>}
-                    {idx === currentIndex && <span className="text-blue-400 font-bold">Current</span>}
+                  <div className="shrink-0 ml-2">
+                    {q.status === 'answered' && <CheckCircle2 className="w-3.5 h-3.5 text-[#20BFA5]" />}
+                    {q.status === 'skipped' && <span className="text-[11px] text-[#737B91]">Skipped</span>}
+                    {idx === currentIndex && <span className="text-[11px] text-[#38BDF8] font-bold">Active</span>}
                   </div>
                 </div>
               ))}

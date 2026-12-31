@@ -1,5 +1,12 @@
 from django.contrib import admin
-from .models import InterviewSession, InterviewQuestion, InterviewEvaluation
+from .models import InterviewSession, InterviewQuestion, InterviewEvaluation, InterviewTemplate
+
+
+@admin.register(InterviewTemplate)
+class InterviewTemplateAdmin(admin.ModelAdmin):
+    list_display = ('id', 'title', 'target_role', 'interview_type', 'difficulty', 'is_active', 'created_by', 'created_at')
+    list_filter = ('interview_type', 'difficulty', 'is_active')
+    search_fields = ('title', 'target_role', 'created_by__username')
 
 
 class InterviewQuestionInline(admin.TabularInline):

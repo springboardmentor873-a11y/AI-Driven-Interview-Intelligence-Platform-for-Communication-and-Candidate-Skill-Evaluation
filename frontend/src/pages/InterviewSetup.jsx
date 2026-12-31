@@ -1,16 +1,32 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  Code2,
+  Handshake,
+  Brain,
+  Calculator,
+  Zap,
+  Camera,
+  Mic,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+  ArrowRight,
+  VideoOff,
+} from 'lucide-react';
 import api from '../api';
-import Navbar from '../components/Navbar';
+import AppShell from '../components/AppShell';
+import { AIBadge, LuminousButton, PageMotion } from '../components/LuminousUI';
 
 export default function InterviewSetup() {
   const [user, setUser] = useState(null);
   const [resumes, setResumes] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
 
-  // Setup options
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const initialResumeId = searchParams.get('resume_id') || '';
@@ -57,38 +73,42 @@ export default function InterviewSetup() {
       id: 'technical',
       name: 'Technical Interview',
       desc: 'Architecture, algorithms, debugging, framework internals, system design.',
-      icon: '💻',
-      color: 'blue',
+      icon: Code2,
     },
     {
       id: 'hr',
       name: 'HR & Cultural Fit',
       desc: 'Motivation, career path, culture alignment, teamwork, professionalism.',
-      icon: '🤝',
-      color: 'emerald',
+      icon: Handshake,
     },
     {
       id: 'behavioral',
       name: 'Behavioral Round',
       desc: 'STAR method, conflict resolution, leadership, resilience under pressure.',
-      icon: '🧠',
-      color: 'purple',
+      icon: Brain,
     },
     {
       id: 'aptitude',
       name: 'Aptitude & Reasoning',
       desc: 'Problem solving estimation, analytical logic, system deduction.',
-      icon: '📈',
-      color: 'amber',
+      icon: Calculator,
     },
     {
       id: 'mixed',
       name: 'Comprehensive (Mixed)',
       desc: 'Balanced combination of technical depth and behavioral scenarios.',
-      icon: '⚡',
-      color: 'indigo',
+      icon: Zap,
     },
   ];
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+    setMicActive(false);
+  }, []);
 
   useEffect(() => {
     const fetchInit = async () => {
@@ -100,14 +120,17 @@ export default function InterviewSetup() {
         }
         setUser(userRes.data);
 
-        // Fetch candidate resumes
-        const resRes = await api.get('/resumes/');
+        const [resRes, tplRes] = await Promise.all([
+          api.get('/resumes/'),
+          api.get('/interviews/templates/'),
+        ]);
         setResumes(resRes.data);
+        setTemplates(tplRes.data || []);
 
-        if (!selectedResumeId && resRes.data.length > 0) {
+        if (!initialResumeId && resRes.data.length > 0) {
           setSelectedResumeId(resRes.data[0].id);
         }
-      } catch (err) {
+      } catch {
         nav('/login');
       } finally {
         setLoading(false);
@@ -118,7 +141,7 @@ export default function InterviewSetup() {
     return () => {
       stopCamera();
     };
-  }, [nav]);
+  }, [nav, initialResumeId, stopCamera]);
 
   const startCamera = async () => {
     setHardwareError('');
@@ -133,20 +156,11 @@ export default function InterviewSetup() {
       }
       setCameraActive(true);
       setMicActive(true);
-    } catch (err) {
+    } catch {
       setHardwareError('Camera or Microphone access denied. Please allow permissions in your browser.');
       setCameraActive(false);
       setMicActive(false);
     }
-  };
-
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setCameraActive(false);
-    setMicActive(false);
   };
 
   const handleLaunch = async (e) => {
@@ -169,6 +183,7 @@ export default function InterviewSetup() {
         total_questions: Number(totalQuestions),
         time_limit_per_question: Number(timeLimit),
         resume_id: selectedResumeId ? Number(selectedResumeId) : null,
+        template_id: selectedTemplateId ? Number(selectedTemplateId) : null,
       };
 
       const { data } = await api.post('/interviews/sessions/', payload);
@@ -177,8 +192,8 @@ export default function InterviewSetup() {
     } catch (err) {
       setError(
         err.response?.data?.detail ||
-        err.response?.data?.error ||
-        'Failed to generate interview session. Please check your Groq API configuration and try again.'
+          err.response?.data?.error ||
+          'Failed to generate interview session. Please check your Groq API configuration and try again.'
       );
       setCreating(false);
     }
@@ -186,55 +201,94 @@ export default function InterviewSetup() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-slate-600 font-medium">Preparing interview engine...</div>
+      <div className="min-h-screen bg-[#F7F8FC] flex items-center justify-center">
+        <div className="text-sm font-medium text-[#737B91]">Preparing Luminous interview engine...</div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
-
-      <main className="max-w-6xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
-        <div>
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 mb-2">
-            AI Interview Engine (Milestone 2)
-          </span>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+    <AppShell user={user} pageTitle="Mock Interview Studio" tourKey="setup" autoStartTour>
+      <PageMotion className="space-y-7">
+        <div className="space-y-1.5">
+          <AIBadge tone="violet">Dynamic AI Interview Engine</AIBadge>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#20243A] tracking-tight">
             Configure Your Mock Interview
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Powered by Groq LPU inference. Questions are dynamically generated and tailored to your resume, domain, and difficulty level.
+          <p className="text-sm text-[#737B91]">
+            Powered by Groq LPU inference. Questions adapt dynamically to your target role, attached resume, and round type.
           </p>
         </div>
 
         {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-            {error}
+          <div className="flex items-center gap-2 p-4 rounded-xl bg-[#FFF1F3] border border-[#FBC5CC] text-[#C24554] text-xs font-semibold">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleLaunch} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Configuration (2 Cols) */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Target Domain / Role */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-xs font-bold">1</span>
-                Target Job Role & Domain
-              </h2>
+        <form onSubmit={handleLaunch} className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+          {/* Left Configuration Column */}
+          <div className="lg:col-span-8 space-y-6">
+            {templates.length > 0 && (
+              <div className="luminous-ai-card p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#635BEB]">
+                    Optional: Load Recruiter Screening Template
+                  </span>
+                </div>
+                <select
+                  value={selectedTemplateId}
+                  onChange={(e) => {
+                    const tid = e.target.value;
+                    setSelectedTemplateId(tid);
+                    const tpl = templates.find((t) => String(t.id) === tid);
+                    if (tpl) {
+                      if (standardRoles.includes(tpl.target_role)) {
+                        setTargetRole(tpl.target_role);
+                      } else {
+                        setTargetRole('Custom Role');
+                        setCustomRole(tpl.target_role);
+                      }
+                      setInterviewType(tpl.interview_type || 'technical');
+                      setDifficulty(tpl.difficulty || 'medium');
+                      setTotalQuestions(tpl.total_questions || 5);
+                      setTimeLimit(tpl.time_limit_per_question || 120);
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#DCD7FE] rounded-xl text-xs font-medium text-[#20243A]"
+                >
+                  <option value="">Custom Setup (No Template)</option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title} — {t.target_role} ({t.interview_type}, {t.difficulty})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {/* Step 1: Role */}
+            <div data-tour="setup-role" className="luminous-card p-6 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-[#F0EEFF] text-[#635BEB] flex items-center justify-center text-xs font-bold tabular-nums">
+                  1
+                </span>
+                <h2 className="font-display text-base font-bold text-[#20243A]">
+                  Target Job Role &amp; Domain
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {standardRoles.map((role) => (
                   <button
                     key={role}
                     type="button"
                     onClick={() => setTargetRole(role)}
-                    className={`p-3 text-xs font-semibold rounded-xl border text-center transition ${
+                    className={`p-3 text-xs font-semibold rounded-xl border text-center transition cursor-pointer ${
                       targetRole === role
-                        ? 'bg-blue-50 border-blue-600 text-blue-700 shadow-sm'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#F0EEFF] border-[#635BEB] text-[#635BEB] shadow-xs'
+                        : 'bg-white border-[#E8EAF2] text-[#20243A] hover:bg-[#F7F8FC]'
                     }`}
                   >
                     {role}
@@ -243,93 +297,109 @@ export default function InterviewSetup() {
               </div>
 
               {targetRole === 'Custom Role' && (
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Enter custom role title (e.g. Cloud Security Architect)"
-                    value={customRole}
-                    onChange={(e) => setCustomRole(e.target.value)}
-                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  />
-                </div>
+                <input
+                  type="text"
+                  placeholder="Enter custom role title (e.g. Cloud Security Architect)"
+                  value={customRole}
+                  onChange={(e) => setCustomRole(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-[#F7F8FC] border border-[#E8EAF2] rounded-xl text-sm text-[#20243A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#635BEB]/25 focus:border-[#635BEB]"
+                  required
+                />
               )}
             </div>
 
-            {/* Interview Round Type */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-xs font-bold">2</span>
-                Interview Round Type
-              </h2>
+            {/* Step 2: Interview Round Type */}
+            <div data-tour="setup-rounds" className="luminous-card p-6 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-[#F0EEFF] text-[#635BEB] flex items-center justify-center text-xs font-bold tabular-nums">
+                  2
+                </span>
+                <h2 className="font-display text-base font-bold text-[#20243A]">
+                  Interview Round Type
+                </h2>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {roundTypes.map((t) => (
-                  <div
-                    key={t.id}
-                    onClick={() => setInterviewType(t.id)}
-                    className={`p-4 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
-                      interviewType === t.id
-                        ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <span className="text-2xl">{t.icon}</span>
-                    <div>
-                      <div className="text-sm font-bold text-slate-800">{t.name}</div>
-                      <div className="text-xs text-slate-500 mt-0.5">{t.desc}</div>
+                {roundTypes.map((t) => {
+                  const Icon = t.icon;
+                  const active = interviewType === t.id;
+                  return (
+                    <div
+                      key={t.id}
+                      onClick={() => setInterviewType(t.id)}
+                      className={`p-4 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
+                        active
+                          ? 'border-[#635BEB] bg-[#F0EEFF]/60 ring-1 ring-[#635BEB]'
+                          : 'border-[#E8EAF2] hover:border-[#D5D1FF] bg-white'
+                      }`}
+                    >
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          active ? 'bg-brand-gradient text-white' : 'bg-[#F7F8FC] text-[#635BEB]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-[#20243A]">{t.name}</div>
+                        <div className="text-xs text-[#737B91] mt-0.5 leading-relaxed">{t.desc}</div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
-            {/* Difficulty & Parameters */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-xs font-bold">3</span>
-                Difficulty & Session Parameters
-              </h2>
+            {/* Step 3: Difficulty & Parameters */}
+            <div className="luminous-card p-6 space-y-5">
+              <div className="flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-[#F0EEFF] text-[#635BEB] flex items-center justify-center text-xs font-bold tabular-nums">
+                  3
+                </span>
+                <h2 className="font-display text-base font-bold text-[#20243A]">
+                  Difficulty &amp; Session Parameters
+                </h2>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#20243A] mb-1.5">
                     Difficulty Level
                   </label>
                   <select
                     value={difficulty}
                     onChange={(e) => setDifficulty(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="w-full px-3 py-2.5 border border-[#E8EAF2] rounded-xl text-sm bg-[#F7F8FC] text-[#20243A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#635BEB]/25"
                   >
-                    <option value="easy">Easy (Fundamentals / Entry)</option>
-                    <option value="medium">Medium (Mid-Level / Core)</option>
-                    <option value="hard">Hard (Senior / Edge Cases)</option>
+                    <option value="easy">Easy (Fundamentals)</option>
+                    <option value="medium">Medium (Mid-Level)</option>
+                    <option value="hard">Hard (Senior / Deep)</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#20243A] mb-1.5">
                     Number of Questions
                   </label>
                   <select
                     value={totalQuestions}
                     onChange={(e) => setTotalQuestions(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="w-full px-3 py-2.5 border border-[#E8EAF2] rounded-xl text-sm bg-[#F7F8FC] text-[#20243A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#635BEB]/25"
                   >
-                    <option value="3">3 Questions (Quick Test)</option>
+                    <option value="3">3 Questions (Quick)</option>
                     <option value="5">5 Questions (Standard)</option>
-                    <option value="10">10 Questions (Comprehensive)</option>
+                    <option value="10">10 Questions (Extended)</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#20243A] mb-1.5">
                     Time Limit per Question
                   </label>
                   <select
                     value={timeLimit}
                     onChange={(e) => setTimeLimit(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="w-full px-3 py-2.5 border border-[#E8EAF2] rounded-xl text-sm bg-[#F7F8FC] text-[#20243A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#635BEB]/25"
                   >
                     <option value="90">90 Seconds</option>
                     <option value="120">2 Minutes (Default)</option>
@@ -338,22 +408,21 @@ export default function InterviewSetup() {
                 </div>
               </div>
 
-              {/* Resume Selection */}
-              <div className="pt-3 border-t border-slate-100">
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Link Resume for Personalized Questions (Optional)
+              <div className="pt-3 border-t border-[#E8EAF2]">
+                <label className="block text-xs font-semibold text-[#20243A] mb-1.5">
+                  Attach Resume for Personalized Questions (Optional)
                 </label>
                 {resumes.length === 0 ? (
-                  <p className="text-xs text-slate-500">
-                    No uploaded resumes found. The AI will generate industry-standard questions for the chosen role.
+                  <p className="text-xs text-[#737B91]">
+                    No uploaded resumes found. AI will tailor questions directly to the target role.
                   </p>
                 ) : (
                   <select
                     value={selectedResumeId}
                     onChange={(e) => setSelectedResumeId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    className="w-full px-3 py-2.5 border border-[#E8EAF2] rounded-xl text-sm bg-[#F7F8FC] text-[#20243A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#635BEB]/25"
                   >
-                    <option value="">Do not attach resume (generic questions)</option>
+                    <option value="">Do not attach resume (role-based questions)</option>
                     {resumes.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.file_name || `Resume #${r.id}`} ({r.parsing_status === 'completed' ? 'AI Parsed' : 'Uploaded'})
@@ -365,97 +434,92 @@ export default function InterviewSetup() {
             </div>
           </div>
 
-          {/* Hardware Pre-Check & Launch Card (1 Col) */}
-          <div className="space-y-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-              <h2 className="text-base font-bold text-slate-900 flex items-center justify-between">
-                <span>Hardware Pre-Check</span>
-                <span className="text-xs text-slate-400">Webcam & Mic</span>
-              </h2>
+          {/* Right Pre-Check & Launch Column */}
+          <div className="lg:col-span-4 space-y-6">
+            <div data-tour="setup-hardware" className="luminous-card p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-[#20243A] flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-[#635BEB]" />
+                  Hardware Pre-Check
+                </h2>
+                <span className="text-[11px] font-semibold text-[#9AA2B2]">Webcam &amp; Mic</span>
+              </div>
 
-              <p className="text-xs text-slate-500">
-                Ensure your camera and microphone are operational before starting.
+              <p className="text-xs text-[#737B91]">
+                Verify camera alignment and microphone permission before entering the interview room.
               </p>
 
               {hardwareError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+                <div className="p-3 bg-[#FFF1F3] border border-[#FBC5CC] rounded-xl text-xs text-[#C24554]">
                   {hardwareError}
                 </div>
               )}
 
-              {/* Camera Preview Box */}
-              <div className="relative aspect-video bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center border border-slate-800">
+              <div className="relative aspect-video bg-[#15172B] rounded-xl overflow-hidden flex items-center justify-center border border-[#27214D]">
                 <video
                   ref={videoRef}
                   autoPlay
                   playsInline
                   muted
-                  className={`w-full h-full object-cover ${cameraActive ? 'block' : 'hidden'}`}
+                  className={`w-full h-full object-cover -scale-x-100 ${cameraActive ? 'block' : 'hidden'}`}
                 />
                 {!cameraActive && (
-                  <div className="text-center p-4">
-                    <span className="text-3xl">📷</span>
-                    <p className="text-xs text-slate-400 mt-2">Camera is inactive</p>
+                  <div className="text-center p-4 space-y-1.5">
+                    <VideoOff className="w-7 h-7 text-[#9AA2B2] mx-auto" />
+                    <p className="text-xs text-[#9AA2B2]">Camera preview inactive</p>
                   </div>
                 )}
               </div>
 
-              <div className="flex gap-2">
-                {!cameraActive ? (
-                  <button
-                    type="button"
-                    onClick={startCamera}
-                    className="w-full py-2 px-3 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition"
-                  >
-                    Test Camera & Mic
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={stopCamera}
-                    className="w-full py-2 px-3 text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg transition"
-                  >
-                    Turn Off Preview
-                  </button>
-                )}
-              </div>
+              {!cameraActive ? (
+                <LuminousButton type="button" variant="secondary" onClick={startCamera} icon={Camera} className="w-full">
+                  Test Camera &amp; Mic
+                </LuminousButton>
+              ) : (
+                <LuminousButton type="button" variant="danger" onClick={stopCamera} className="w-full">
+                  Stop Preview
+                </LuminousButton>
+              )}
 
-              {cameraActive && (
-                <div className="flex items-center justify-between text-xs text-emerald-600 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                  <span>✓ Camera active</span>
-                  <span>✓ Mic active</span>
+              {(cameraActive || micActive) && (
+                <div className="flex items-center justify-between text-xs text-[#128A76] bg-[#E6FAF6] p-3 rounded-xl border border-[#A7EDE0] font-semibold">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Camera Active
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mic className="w-3.5 h-3.5" /> Mic Ready
+                  </span>
                 </div>
               )}
             </div>
 
-            {/* Launch Action */}
-            <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 rounded-2xl text-white shadow-lg shadow-blue-500/20 space-y-4">
-              <h3 className="text-lg font-bold">Ready to Start?</h3>
-              <p className="text-xs text-blue-100 leading-relaxed">
-                Clicking launch will activate the Groq AI question generation engine and transfer you into the interactive interview room.
-              </p>
+            {/* Midnight Navy + Gradient Launch Card */}
+            <div className="bg-dark-gradient rounded-[20px] p-6 text-white relative overflow-hidden shadow-[0_14px_34px_rgba(21,23,43,0.28)] space-y-4">
+              <div
+                className="absolute -right-10 -top-10 w-36 h-36 rounded-full blur-2xl opacity-45 pointer-events-none"
+                style={{ background: 'radial-gradient(circle, #38BDF8 0%, transparent 70%)' }}
+              />
+              <div className="relative z-10 space-y-2">
+                <AIBadge tone="dark">Ready to Launch</AIBadge>
+                <h3 className="font-display text-lg font-bold">Generate &amp; Enter Room</h3>
+                <p className="text-xs text-[#9AA2B2] leading-relaxed">
+                  Luminous AI will generate tailored questions and activate real-time speech &amp; eye-contact monitoring.
+                </p>
+              </div>
 
-              <button
+              <LuminousButton
                 type="submit"
-                disabled={creating}
-                className="w-full py-3 px-4 bg-white text-blue-700 rounded-xl text-sm font-bold shadow hover:bg-blue-50 disabled:opacity-50 transition cursor-pointer flex items-center justify-center gap-2"
+                variant="ai"
+                loading={creating}
+                icon={creating ? Sparkles : ArrowRight}
+                className="w-full py-3 relative z-10"
               >
-                {creating ? (
-                  <>
-                    <svg className="animate-spin h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Generating with Groq...
-                  </>
-                ) : (
-                  'Launch Interview Room →'
-                )}
-              </button>
+                {creating ? 'Generating Questions...' : 'Launch Interview Room'}
+              </LuminousButton>
             </div>
           </div>
         </form>
-      </main>
-    </div>
+      </PageMotion>
+    </AppShell>
   );
 }
