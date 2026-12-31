@@ -44,10 +44,26 @@ def _get_cascades():
     return _face_cascade, _eye_cascade, _profile_cascade
 
 
+LIMITATIONS_NOTE = (
+    "Observable camera signals (face presence, head orientation, lighting, and framing) "
+    "are approximate practice indicators only — never measures of emotion, personality, or suitability."
+)
+
+
 def analyze_frame(image_bytes: bytes) -> dict:
     """Analyze a single JPEG/PNG webcam frame for observable gaze, head alignment, and lighting."""
     if not vision_available():
-        return {"available": False, "status": "unavailable", "eye_contact_ratio": None, "attention": None, "engagement": None}
+        return {
+            "available": False,
+            "status": "unavailable",
+            "face_present": False,
+            "head_orientation": "unavailable",
+            "confidence": 0.0,
+            "eye_contact_ratio": None,
+            "attention": None,
+            "engagement": None,
+            "limitations": LIMITATIONS_NOTE,
+        }
 
     import cv2
     import numpy as np
@@ -55,7 +71,17 @@ def analyze_frame(image_bytes: bytes) -> dict:
     arr = np.frombuffer(image_bytes, dtype=np.uint8)
     bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if bgr is None:
-        return {"available": True, "status": "invalid_image", "eye_contact_ratio": None, "attention": None, "engagement": None}
+        return {
+            "available": True,
+            "status": "invalid_image",
+            "face_present": False,
+            "head_orientation": "unavailable",
+            "confidence": 0.0,
+            "eye_contact_ratio": None,
+            "attention": None,
+            "engagement": None,
+            "limitations": LIMITATIONS_NOTE,
+        }
 
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     mean_luma = float(gray.mean())
@@ -63,10 +89,14 @@ def analyze_frame(image_bytes: bytes) -> dict:
         return {
             "available": True,
             "status": "poor_lighting",
+            "face_present": False,
+            "head_orientation": "unavailable",
+            "confidence": 0.15,
             "lighting_luma": round(mean_luma, 1),
             "eye_contact_ratio": None,
             "attention": None,
             "engagement": None,
+            "limitations": LIMITATIONS_NOTE,
         }
 
     head_roll_deg = None
@@ -78,10 +108,14 @@ def analyze_frame(image_bytes: bytes) -> dict:
             return {
                 "available": True,
                 "status": "no_face",
+                "face_present": False,
+                "head_orientation": "unavailable",
+                "confidence": 0.25,
                 "lighting_luma": round(mean_luma, 1),
                 "eye_contact_ratio": None,
                 "attention": None,
                 "engagement": None,
+                "limitations": LIMITATIONS_NOTE,
             }
 
         lm = res.multi_face_landmarks[0].landmark
@@ -112,11 +146,15 @@ def analyze_frame(image_bytes: bytes) -> dict:
             return {
                 "available": True,
                 "status": "multiple_faces",
+                "face_present": True,
+                "head_orientation": "unavailable",
+                "confidence": 0.3,
                 "face_count": int(len(faces)),
                 "lighting_luma": round(mean_luma, 1),
                 "eye_contact_ratio": None,
                 "attention": None,
                 "engagement": None,
+                "limitations": LIMITATIONS_NOTE,
             }
         if len(faces) == 0:
             profiles = profile_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(48, 48))
@@ -124,20 +162,28 @@ def analyze_frame(image_bytes: bytes) -> dict:
                 return {
                     "available": True,
                     "status": "head_turned",
+                    "face_present": True,
+                    "head_orientation": "turned",
+                    "confidence": 0.55,
                     "face_count": int(len(profiles)),
                     "lighting_luma": round(mean_luma, 1),
                     "eye_contact_ratio": 0.15,
                     "attention": 0.25,
                     "engagement": 0.35,
+                    "limitations": LIMITATIONS_NOTE,
                 }
             return {
                 "available": True,
                 "status": "no_face",
+                "face_present": False,
+                "head_orientation": "unavailable",
+                "confidence": 0.25,
                 "face_count": 0,
                 "lighting_luma": round(mean_luma, 1),
                 "eye_contact_ratio": None,
                 "attention": None,
                 "engagement": None,
+                "limitations": LIMITATIONS_NOTE,
             }
         x, y, w, h = faces[0]
         img_h, img_w = gray.shape[:2]
@@ -166,12 +212,19 @@ def analyze_frame(image_bytes: bytes) -> dict:
         framing = min(1.0, (w / max(1, img_w)) / 0.24)
         engagement = round(max(0.0, min(1.0, 0.5 * face_centered_y + 0.5 * framing)), 3)
 
+    orientation = "centered" if attention >= 0.7 else ("slightly_turned" if attention >= 0.4 else "turned")
+    conf = round(max(0.35, min(0.95, (0.9 if mesh is not None else 0.72) * (0.85 if mean_luma >= 60 else 0.65))), 2)
     return {
         "available": True,
         "status": "ok",
+        "analyzer": "mediapipe_facemesh" if mesh is not None else "opencv_haar",
+        "face_present": True,
+        "head_orientation": orientation,
+        "confidence": conf,
         "lighting_luma": round(mean_luma, 1),
         "eye_contact_ratio": eye_contact,
         "attention": attention,
         "engagement": engagement,
         "head_roll_deg": head_roll_deg,
+        "limitations": LIMITATIONS_NOTE,
     }

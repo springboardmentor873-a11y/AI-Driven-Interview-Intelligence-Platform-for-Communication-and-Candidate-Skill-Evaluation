@@ -56,8 +56,48 @@ class OllamaLLM(LLM):
         return None
 
 
+class OpenAICompatLLM(LLM):
+    name = "openai_compat"
+
+    def available(self) -> bool:
+        return bool(settings.openai_compat_base_url and settings.openai_compat_api_key)
+
+    def generate(self, prompt: str, system: str = "", json_mode: bool = False, num_predict: int = 450) -> str | None:
+        if not self.available():
+            return None
+        base = settings.openai_compat_base_url.rstrip("/")
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        payload: dict = {
+            "model": settings.openai_compat_model,
+            "messages": messages,
+            "temperature": 0.25 if json_mode else 0.4,
+            "max_tokens": num_predict,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        try:
+            r = httpx.post(
+                f"{base}/chat/completions",
+                headers={"Authorization": f"Bearer {settings.openai_compat_api_key}"},
+                json=payload,
+                timeout=settings.llm_timeout_seconds,
+            )
+            r.raise_for_status()
+            return r.json()["choices"][0]["message"]["content"]
+        except Exception as e:
+            log.warning("OpenAI-compat LLM call failed: %s", e)
+            return None
+
+
 def get_llm() -> LLM:
-    return OllamaLLM() if settings.llm_provider == "ollama" else LLM()
+    if settings.llm_provider == "ollama":
+        return OllamaLLM()
+    if settings.llm_provider == "openai_compat":
+        return OpenAICompatLLM()
+    return LLM()
 
 
 def extract_json(text: str | None):
@@ -129,6 +169,7 @@ def transcribe_file(path: str) -> dict | None:
     speech_dur = 0.0
     timeline: list[dict] = []
     word_probs: list[float] = []
+    word_details: list[dict] = []
     if segs:
         conf = max(0.0, min(1.0, sum(math.exp(s.avg_logprob) for s in segs) / len(segs)))
         for idx, s in enumerate(segs):
@@ -145,7 +186,15 @@ def transcribe_file(path: str) -> dict | None:
             })
             for w in getattr(s, "words", None) or []:
                 if getattr(w, "probability", None) is not None:
-                    word_probs.append(float(w.probability))
+                    wp = float(w.probability)
+                    word_probs.append(wp)
+                    if len(word_details) < 120:
+                        word_details.append({
+                            "word": getattr(w, "word", ""),
+                            "start": round(float(getattr(w, "start", 0.0) or 0.0), 2),
+                            "end": round(float(getattr(w, "end", 0.0) or 0.0), 2),
+                            "probability": round(wp, 3),
+                        })
 
     total_dur = float(info.duration or 0.0)
     if acoustic and total_dur > 0:
@@ -160,6 +209,7 @@ def transcribe_file(path: str) -> dict | None:
         "asr_confidence": round(conf, 3) if conf is not None else None,
         "articulation_wpm": articulation_wpm,
         "word_prob_mean": round(sum(word_probs) / len(word_probs), 3) if word_probs else None,
+        "word_details": word_details,
         "acoustic": acoustic,
         "segments": timeline[:50],
         "language": info.language,

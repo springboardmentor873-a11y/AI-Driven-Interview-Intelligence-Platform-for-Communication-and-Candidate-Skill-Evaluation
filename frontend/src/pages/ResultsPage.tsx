@@ -26,7 +26,7 @@ import {
   Eye,
   ListChecks,
 } from "lucide-react";
-import { api, ApiError, downloadPdf, getToken, Interview } from "../lib/api";
+import { api, ApiError, apiUrl, downloadPdf, getToken, Interview } from "../lib/api";
 
 const BEHAVIORAL_KEYS = [
   "eye_contact_consistency",
@@ -79,7 +79,7 @@ export default function ResultsPage() {
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     setMediaUrl(null);
     const tok = getToken();
-    const res = await fetch(`/api/interviews/${id}/media?kind=video`, {
+    const res = await fetch(apiUrl(`/api/interviews/${id}/media?kind=video`), {
       headers: tok ? { Authorization: `Bearer ${tok}` } : {},
     });
     if (!res.ok) {
@@ -529,6 +529,98 @@ export default function ResultsPage() {
                           </ul>
                         ) : (
                           <p className="text-xs text-[#172033]/55">No weak areas flagged below threshold.</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Pronunciation & Grammar Insights */}
+                    <div className="grid lg:grid-cols-2 gap-4">
+                      {selected.evaluation.feedback.pronunciation_summary && (
+                        <div className="rounded-xl bg-[#FFFDF5] border border-[#172033]/12 p-4 space-y-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="font-semibold uppercase tracking-wider text-[#3454D1]">
+                              Pronunciation &amp; Fluency
+                            </h4>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-[#172033]/12 text-[10px] text-[#172033]/70">
+                              {selected.evaluation.feedback.pronunciation_summary.status === "measured"
+                                ? selected.evaluation.feedback.pronunciation_summary.method
+                                : "Unmeasured"}
+                            </span>
+                          </div>
+                          {selected.evaluation.feedback.pronunciation_summary.status === "measured" ? (
+                            <>
+                              <div className="grid grid-cols-3 gap-2">
+                                <div className="rounded-lg bg-white border border-[#172033]/10 p-2">
+                                  <div className="text-[10px] text-[#172033]/55">Pronunciation</div>
+                                  <div className="font-bold text-[#172033] text-sm">
+                                    {selected.evaluation.feedback.pronunciation_summary.pronunciation_score}/100
+                                  </div>
+                                </div>
+                                <div className="rounded-lg bg-white border border-[#172033]/10 p-2">
+                                  <div className="text-[10px] text-[#172033]/55">Articulation</div>
+                                  <div className="font-bold text-[#172033] text-sm">
+                                    {selected.evaluation.feedback.pronunciation_summary.articulation_score}/100
+                                  </div>
+                                </div>
+                                <div className="rounded-lg bg-white border border-[#172033]/10 p-2">
+                                  <div className="text-[10px] text-[#172033]/55">ASR Conf (Proxy)</div>
+                                  <div className="font-bold text-[#3454D1] text-sm">
+                                    {selected.evaluation.feedback.pronunciation_summary.asr_confidence != null
+                                      ? `${Math.round(selected.evaluation.feedback.pronunciation_summary.asr_confidence * 100)}%`
+                                      : "n/a"}
+                                  </div>
+                                </div>
+                              </div>
+                              {(selected.evaluation.feedback.pronunciation_summary.problematic_words?.length ?? 0) > 0 && (
+                                <div className="space-y-1.5">
+                                  <div className="font-medium text-[#172033]/75">Flagged Words &amp; Practice</div>
+                                  {(selected.evaluation.feedback.pronunciation_summary.problematic_words || []).map((pw: any, i: number) => (
+                                    <div key={i} className="rounded-lg bg-white border border-[#172033]/10 p-2">
+                                      <span className="font-semibold text-[#3454D1]">{pw.word}</span>: {pw.explanation}{" "}
+                                      <span className="text-[#172033]/65 italic">{pw.practice_tip}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {selected.evaluation.feedback.pronunciation_summary.accent_fairness_note && (
+                                <p className="text-[11px] text-[#172033]/60">
+                                  {selected.evaluation.feedback.pronunciation_summary.accent_fairness_note}
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-[#172033]/65">
+                              {selected.evaluation.feedback.pronunciation_summary.uncertainty_note ||
+                                "Unmeasured — spoken audio evidence required."}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="rounded-xl bg-[#FFFDF5] border border-[#172033]/12 p-4 space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-semibold uppercase tracking-wider text-[#3454D1]">
+                            Grammar &amp; Expression
+                          </h4>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#172033]/12 text-[10px] text-[#172033]/70">
+                            {selected.evaluation.feedback.grammar_method || "structural_nlp_fallback"}
+                          </span>
+                        </div>
+                        {selected.evaluation.feedback.grammar_details?.length ? (
+                          <div className="space-y-2 max-h-56 overflow-y-auto">
+                            {selected.evaluation.feedback.grammar_details.map((gd: any, i: number) => (
+                              <div key={i} className="rounded-lg bg-white border border-[#172033]/10 p-2.5 space-y-1">
+                                <div className="font-semibold text-[#B45309]">{gd.label}</div>
+                                <div className="text-[#172033]/75">
+                                  Original: <span className="line-through decoration-rose-400">{gd.original_sentence}</span>
+                                </div>
+                                <div className="text-emerald-800">Suggested: {gd.corrected_sentence}</div>
+                                <div className="text-[11px] text-[#172033]/60">{gd.explanation}</div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[#172033]/65">No grammar or structural issues flagged in this session.</p>
                         )}
                       </div>
                     </div>

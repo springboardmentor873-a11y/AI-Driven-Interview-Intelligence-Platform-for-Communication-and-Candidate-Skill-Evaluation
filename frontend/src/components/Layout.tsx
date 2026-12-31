@@ -19,6 +19,7 @@ import { tourStorageKey, useAuth } from "../lib/auth";
 import BrandLogo from "./BrandLogo";
 import GuidedTour from "./GuidedTour";
 import ReturningWelcome from "./ReturningWelcome";
+import { disableBrowserPushNotifications, enableBrowserPushNotifications } from "../lib/fcm";
 
 interface NotificationItem {
   id: number;
@@ -37,6 +38,8 @@ export default function Layout() {
   const [showNotifs, setShowNotifs] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [verifyMsg, setVerifyMsg] = useState<string | null>(null);
+  const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [pushActive, setPushActive] = useState(() => Boolean(typeof window !== "undefined" && localStorage.getItem("smarthire_fcm_token")));
   const [tourOpen, setTourOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
 
@@ -212,6 +215,29 @@ export default function Layout() {
                       Close
                     </button>
                   </div>
+                  <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl bg-[#FFFDF5] border border-[#172033]/10 text-[11px]">
+                    <span className="font-medium text-[#172033]/75">Browser Push Alerts</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (pushActive) {
+                          await disableBrowserPushNotifications();
+                          setPushActive(false);
+                          setPushMsg("Push notifications disabled for this device.");
+                        } else {
+                          const res = await enableBrowserPushNotifications();
+                          setPushActive(res.ok);
+                          setPushMsg(res.message);
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded-lg font-semibold ${
+                        pushActive ? "bg-emerald-50 text-emerald-700" : "bg-[#3454D1] text-white"
+                      }`}
+                    >
+                      {pushActive ? "Enabled (Opt-out)" : "Enable Push"}
+                    </button>
+                  </div>
+                  {pushMsg && <p className="text-[11px] text-[#172033]/65 px-1">{pushMsg}</p>}
                   {notifs.length === 0 ? (
                     <p className="text-sm text-[#172033]/60 py-4 text-center">No notifications yet.</p>
                   ) : (

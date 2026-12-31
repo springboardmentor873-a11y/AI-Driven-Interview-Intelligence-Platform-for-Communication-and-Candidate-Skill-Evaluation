@@ -23,3 +23,15 @@ PENDING: External cloud provisioning (deferred until user selects target cloud/V
 - Heuristic thresholds (filler/pace/hesitation) are unvalidated; need calibration against labelled data before any accuracy claims (PDF section 8).
 - Redis container exists but is not used; token revocation is DB-backed. No rate limiting yet.
 - Resume parsing is keyword/regex based; scanned PDFs rejected (no OCR).
+
+## Final Technical Enhancements (Local Project)
+- **Pronunciation & Fluency Engine (`backend/app/pronunciation.py`):** Word-level Faster-Whisper acoustic clarity + reference-text alignment + optional CPU Wav2Vec2 GOP (`PRONUNCIATION_PROVIDER=wav2vec2`); keeps `asr_confidence` separate and marks insufficient audio as `Unmeasured`.
+- **Advanced Grammar Engine (`backend/app/grammar_engine.py`):** Self-hosted LanguageTool HTTP (`LANGUATOOL_URL`, optional `--profile languagetool`) with 7-category deterministic Python fallback (`structural_nlp`) returning original sentences, highlighted spans, corrections, and explanations.
+- **Firebase Cloud Messaging (`backend/app/fcm.py`, `frontend/public/firebase-messaging-sw.js`, `frontend/src/lib/fcm.ts`):** Opt-in Web Push with `device_tokens` table (Alembic `0005`), `push_enabled` preference, deduplication, and non-sensitive payloads (awaiting Firebase project keys for live delivery).
+- **Bounded Concurrency & Locust Suite (`backend/app/concurrency.py`, `backend/tests/load/locustfile.py`):** Verified `1`–`50` user load tests and `AI_ACCURACY_REPORT.md` / `PERFORMANCE_REPORT.md`.
+
+## Final QA Status Summary
+- **Completed:** Observable webcam signals (`vision.py` with `face_present`, `head_orientation`, `confidence`, `limitations`), pronunciation assessment (`pronunciation.py` with silence & unsupported-language guards), LanguageTool HTTP + 7-category fallback (`grammar_engine.py` with deduplication), S3-ready media storage & retention (`storage.py`, `POST /api/admin/media/cleanup`), bounded AI concurrency (`concurrency.py`), AI accuracy & Locust benchmarks, and full backend (`54 passed`), frontend (`2 passed`), and Playwright E2E (`1 passed`) suites.
+- **Partially Completed / External Setup Required:**
+  - **Firebase Cloud Messaging live push delivery:** Implemented backend (`fcm.py`, `device_tokens`, ADC + Service Account support), service worker, and opt-in UI; live delivery awaits `gcloud` ADC login and `FIREBASE_API_KEY` / `FIREBASE_MESSAGING_SENDER_ID` / `FIREBASE_APP_ID` / `FIREBASE_VAPID_KEY` in `.env`.
+  - **Wav2Vec2 phoneme GOP & LanguageTool container:** Implemented behind `PRONUNCIATION_PROVIDER=wav2vec2` and `docker compose --profile languagetool`, disabled by default on the 16 GB CPU laptop.

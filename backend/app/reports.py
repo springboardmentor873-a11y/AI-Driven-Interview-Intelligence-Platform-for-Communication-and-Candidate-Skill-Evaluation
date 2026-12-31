@@ -110,6 +110,30 @@ def interview_pdf(user, iv, ev) -> bytes:
                 S.append(Paragraph(f"Improved Example: {_esc(qe['improved_answer_example'])}", st["Normal"]))
             S.append(Spacer(1, 6))
 
+    pron = fb.get("pronunciation_summary") or {}
+    if pron:
+        S.append(Paragraph("Pronunciation & Articulation Insights", st["Heading3"]))
+        if pron.get("status") == "measured":
+            S.append(Paragraph(
+                f"Pronunciation: <b>{pron.get('pronunciation_score')}/100</b> | Articulation: {pron.get('articulation_score')}/100 | Fluency: {pron.get('fluency_score')}/100 | Method: {_esc(pron.get('method', ''))} | ASR Confidence (separate): {pron.get('asr_confidence', 'n/a')}",
+                st["Normal"],
+            ))
+            for pw in pron.get("problematic_words") or []:
+                S.append(Paragraph(f"- <b>{_esc(pw.get('word', ''))}:</b> {_esc(pw.get('explanation', ''))} <i>Tip: {_esc(pw.get('practice_tip', ''))}</i>", st["Normal"]))
+            for sg in pron.get("suggestions") or []:
+                S.append(Paragraph(f"- {_esc(sg)}", st["Normal"]))
+        else:
+            S.append(Paragraph(_esc(pron.get("uncertainty_note", "Unmeasured (no spoken audio evidence).")), st["Italic"]))
+
+    g_det = fb.get("grammar_details") or []
+    if g_det:
+        S.append(Paragraph(f"Grammar & Expression Insights ({_esc(fb.get('grammar_method', 'structural_nlp_fallback'))})", st["Heading3"]))
+        for gd in g_det[:6]:
+            S.append(Paragraph(
+                f"- <b>{_esc(gd.get('label', ''))}:</b> \"{_esc(gd.get('highlighted_span', ''))}\" -> <b>{_esc(gd.get('corrected_sentence', ''))}</b> ({_esc(gd.get('explanation', ''))})",
+                st["Normal"],
+            ))
+
     S += [Spacer(1, 10), Paragraph(f"Limitations: {_esc(fb.get('limitations', ''))}", st["Italic"])]
     doc.build(S, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
     return buf.getvalue()

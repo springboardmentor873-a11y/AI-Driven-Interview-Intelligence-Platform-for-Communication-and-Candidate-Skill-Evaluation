@@ -49,11 +49,18 @@ class AnswerIn(BaseModel):
     input_mode: Literal["typed", "spoken"] = "typed"
     pause_count: int | None = Field(default=None, ge=0, le=500)
     asr_confidence: float | None = Field(default=None, ge=0, le=1)
+    speech_duration_seconds: float | None = Field(default=None, ge=0, le=1800)
+    word_details: list[dict] | None = None
+    acoustic: dict | None = None
+    reference_text: str | None = Field(default=None, max_length=2000)
+    pronunciation: dict | None = None
     signals: Signals | None = None
 
 
 def media_path(iid: int) -> str: return os.path.join(settings.media_dir, str(iid))
-def purge_media(iid: int): shutil.rmtree(media_path(iid), ignore_errors=True)
+def purge_media(iid: int):
+    from ..storage import get_media_storage
+    get_media_storage().delete_interview_media(iid)
 
 
 def own(db: Session, iid: int, u: User) -> Interview:
@@ -216,11 +223,24 @@ def answer(iid: int, body: AnswerIn, u: User = Depends(require_roles("candidate"
     iv = own(db, iid, u)
     if iv.status != "in_progress": raise HTTPException(409, "Interview is not in progress")
     q = iv.questions[iv.current_index]
+    from .. import pronunciation
     m = nlp.text_metrics(body.transcript, body.duration_seconds, input_mode=body.input_mode, pause_count=body.pause_count)
     if body.input_mode == "spoken" and body.asr_confidence is not None:
         m["asr_confidence"] = body.asr_confidence
-    g = providers.grammar_issues(body.transcript) if body.transcript.strip() else None
-    if g is not None and m["words"]: m["grammar_score"] = nlp.clamp(100 - g / m["words"] * 500)
+    if body.pronunciation:
+        m["pronunciation"] = body.pronunciation
+    else:
+        m["pronunciation"] = pronunciation.assess_pronunciation(
+            transcript=body.transcript,
+            duration_s=body.duration_seconds,
+            input_mode=body.input_mode,
+            speech_duration_s=body.speech_duration_seconds,
+            pause_count=body.pause_count,
+            asr_confidence=body.asr_confidence,
+            word_details=body.word_details,
+            acoustic=body.acoustic,
+            reference_text=body.reference_text,
+        )
     sig = body.signals.model_dump(exclude_none=True) if (body.signals and iv.consent_behavioral) else {}
     db.add(Turn(interview_id=iv.id, idx=iv.current_index, question=q["text"], question_source=q["source"], keywords=q.get("keywords", []),
                 transcript=body.transcript, duration_seconds=body.duration_seconds, signals=sig, metrics=m))
@@ -245,7 +265,15 @@ def answer(iid: int, body: AnswerIn, u: User = Depends(require_roles("candidate"
 
 
 @router.post("/{iid}/transcribe")
-async def transcribe(iid: int, file: UploadFile = File(...), u: User = Depends(require_roles("candidate")), db: Session = Depends(get_db)):
+async def transcribe(
+    iid: int,
+    file: UploadFile = File(...),
+    reference_text: str | None = None,
+    u: User = Depends(require_roles("candidate")),
+    db: Session = Depends(get_db),
+):
+    from .. import pronunciation
+    from ..concurrency import ai_slot
     iv = own(db, iid, u)
     if iv.status != "in_progress": raise HTTPException(409, "Interview is not in progress")
     if not providers.stt_available(): raise HTTPException(503, "Speech-to-text unavailable; use text input or browser speech recognition")
@@ -253,7 +281,23 @@ async def transcribe(iid: int, file: UploadFile = File(...), u: User = Depends(r
     if len(data) > settings.max_upload_mb * 1024 * 1024: raise HTTPException(413, "Chunk too large")
     import tempfile
     with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f: f.write(data); p = f.name
-    try: res = providers.transcribe_file(p)
+    try:
+        with ai_slot():
+            res = providers.transcribe_file(p)
+        if res is not None:
+            res["pronunciation"] = pronunciation.assess_pronunciation(
+                transcript=res.get("text", ""),
+                duration_s=res.get("duration") or 0.0,
+                input_mode="spoken",
+                speech_duration_s=res.get("speech_duration"),
+                pause_count=res.get("pause_count"),
+                asr_confidence=res.get("asr_confidence"),
+                word_details=res.get("word_details"),
+                acoustic=res.get("acoustic"),
+                reference_text=reference_text,
+                audio_path=p,
+                language=res.get("language"),
+            )
     finally: os.unlink(p)
     return res
 
@@ -317,22 +361,27 @@ async def ws_transcribe(websocket: WebSocket, iid: int):
 
 @router.post("/{iid}/recording", status_code=201)
 async def recording(iid: int, kind: Literal["audio", "video"], file: UploadFile = File(...), u: User = Depends(require_roles("candidate")), db: Session = Depends(get_db)):
+    from ..storage import ALLOWED_RECORDING_TYPES, get_media_storage
     iv = own(db, iid, u)
     if not iv.consent_recording: raise HTTPException(403, "Recording consent not given")
+    ctype = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
+    if ctype not in ALLOWED_RECORDING_TYPES:
+        raise HTTPException(415, "Unsupported recording media type")
     data = await file.read()
     if len(data) > 200 * 1024 * 1024: raise HTTPException(413, "Recording too large")
-    os.makedirs(media_path(iid), exist_ok=True)
-    with open(os.path.join(media_path(iid), f"{kind}.webm"), "wb") as f: f.write(data)
+    get_media_storage().save_recording(iid, kind, data)
     return {"stored": kind, "bytes": len(data)}
 
 
 @router.post("/{iid}/complete")
 def complete(iid: int, u: User = Depends(require_roles("candidate")), db: Session = Depends(get_db)):
+    from ..concurrency import ai_slot
     iv = own(db, iid, u)
     if iv.status == "completed": return view(iv, True)
     if iv.status not in ("in_progress", "paused") or not iv.turns: raise HTTPException(409, "Answer at least one question before completing")
     iv.status, iv.completed_at = "completed", datetime.now(timezone.utc)
-    r = evaluation.evaluate(iv, iv.turns)
+    with ai_slot():
+        r = evaluation.evaluate(iv, iv.turns)
     db.add(Evaluation(interview_id=iv.id, categories=r["categories"], overall=r["overall"], rating=r["rating"], coverage=r["coverage"], complete=r["complete"], rubric_version="1.0", feedback=r["feedback"]))
     notify(db, u, "report_ready", "Your interview report is ready", f"Overall: {r['overall']} ({r['rating']}){'' if r['complete'] else ' - provisional, some rubric inputs were unavailable'}")
     audit(db, u.id, "interview_completed", str(iid)); db.commit(); db.refresh(iv)
@@ -342,15 +391,21 @@ def complete(iid: int, u: User = Depends(require_roles("candidate")), db: Sessio
 
 @router.get("/{iid}/media")
 def get_media(iid: int, kind: Literal["video", "audio"] = "video", u: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..storage import get_media_storage
     iv = db.get(Interview, iid)
     if not iv or not iv.consent_recording:
         raise HTTPException(404, "Recording not available")
     if not (iv.user_id == u.id or (u.role == "recruiter" and iv.shared_with_recruiters) or u.role == "admin"):
         raise HTTPException(404, "Recording not available")
-    path = os.path.join(media_path(iid), f"{kind}.webm")
-    if not os.path.exists(path):
-        raise HTTPException(404, "Recording file not found")
-    return FileResponse(path, media_type="video/webm" if kind == "video" else "audio/webm")
+    storage = get_media_storage()
+    media_type = "video/webm" if kind == "video" else "audio/webm"
+    path = storage.get_recording_path(iid, kind)
+    if path:
+        return FileResponse(path, media_type=media_type)
+    raw = storage.get_recording_bytes(iid, kind)
+    if raw:
+        return Response(raw, media_type=media_type)
+    raise HTTPException(404, "Recording file not found")
 
 
 @router.get("/{iid}/report.pdf")

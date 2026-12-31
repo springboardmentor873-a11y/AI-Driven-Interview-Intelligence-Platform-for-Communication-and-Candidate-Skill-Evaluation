@@ -18,6 +18,7 @@ from ..models import (
     aware,
     AuditLog,
     CandidateGoal,
+    DeviceToken,
     Evaluation,
     Interview,
     InterviewTemplate,
@@ -105,6 +106,17 @@ def candidate_analytics(
         except ValueError:
             pass
 
+    def _as_dict(val):
+        if isinstance(val, dict):
+            return val
+        if isinstance(val, str):
+            try:
+                parsed = json.loads(val)
+                return parsed if isinstance(parsed, dict) else {}
+            except Exception:
+                return {}
+        return {}
+
     trend = [
         {
             "interview_id": i.id,
@@ -116,7 +128,7 @@ def candidate_analytics(
             "rating": i.evaluation.rating,
             "complete": i.evaluation.complete,
             "rubric_version": getattr(i.evaluation, "rubric_version", "1.0"),
-            **{c: v["score"] for c, v in i.evaluation.categories.items()},
+            **{c: v.get("score") for c, v in _as_dict(i.evaluation.categories).items() if isinstance(v, dict)},
         }
         for i in ivs
     ]
@@ -125,11 +137,13 @@ def candidate_analytics(
     strength_counter: Counter[str] = Counter()
     weakness_counter: Counter[str] = Counter()
     for i in ivs:
-        for c in i.evaluation.categories.values():
-            for p, v in c["params"].items():
+        for c in _as_dict(i.evaluation.categories).values():
+            if not isinstance(c, dict):
+                continue
+            for p, v in (c.get("params") or {}).items():
                 if v is not None:
                     skills.setdefault(p, []).append(float(v))
-        fb = i.evaluation.feedback or {}
+        fb = _as_dict(i.evaluation.feedback)
         for s in fb.get("strengths") or []:
             strength_counter[s.split(" (")[0]] += 1
         for w in fb.get("weaknesses") or []:
@@ -652,6 +666,7 @@ class PrefsIn(BaseModel):
     email_reports: bool = True
     email_assignments: bool = True
     practice_reminders: bool = True
+    push_enabled: bool = True
     timezone: str = Field(default="UTC", max_length=64)
 
 
@@ -659,8 +674,8 @@ class PrefsIn(BaseModel):
 def get_notif_prefs(u: User = Depends(current_user), db: Session = Depends(get_db)):
     p = db.scalar(select(NotificationPreference).where(NotificationPreference.user_id == u.id))
     if not p:
-        return {"email_reminders": True, "email_reports": True, "email_assignments": True, "practice_reminders": True, "timezone": "UTC"}
-    return {"email_reminders": p.email_reminders, "email_reports": p.email_reports, "email_assignments": p.email_assignments, "practice_reminders": p.practice_reminders, "timezone": p.timezone}
+        return {"email_reminders": True, "email_reports": True, "email_assignments": True, "practice_reminders": True, "push_enabled": True, "timezone": "UTC"}
+    return {"email_reminders": p.email_reminders, "email_reports": p.email_reports, "email_assignments": p.email_assignments, "practice_reminders": p.practice_reminders, "push_enabled": p.push_enabled, "timezone": p.timezone}
 
 
 @router.put("/notifications/preferences")
@@ -671,6 +686,40 @@ def put_notif_prefs(b: PrefsIn, u: User = Depends(current_user), db: Session = D
     db.add(p)
     db.commit()
     return b.model_dump()
+
+
+class DeviceTokenIn(BaseModel):
+    token: str = Field(min_length=20, max_length=512)
+    platform: str = Field(default="web", max_length=32)
+
+
+@router.get("/notifications/fcm-config")
+def get_fcm_config():
+    from ..fcm import fcm_public_config
+    return fcm_public_config()
+
+
+@router.post("/notifications/device-token", status_code=201)
+def register_device_token(b: DeviceTokenIn, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    now_dt = datetime.now(timezone.utc)
+    existing = db.scalar(select(DeviceToken).where(DeviceToken.token == b.token))
+    if existing:
+        existing.user_id = u.id
+        existing.platform = b.platform
+        existing.is_active = True
+        existing.last_seen_at = now_dt
+    else:
+        db.add(DeviceToken(user_id=u.id, token=b.token, platform=b.platform, is_active=True, last_seen_at=now_dt))
+    db.commit()
+    return {"registered": True}
+
+
+@router.delete("/notifications/device-token", status_code=204)
+def unregister_device_token(token: str = Query(..., min_length=10, max_length=512), u: User = Depends(current_user), db: Session = Depends(get_db)):
+    dt = db.scalar(select(DeviceToken).where(DeviceToken.token == token, DeviceToken.user_id == u.id))
+    if dt:
+        dt.is_active = False
+        db.commit()
 
 
 def process_reminders(db: Session, window_minutes: int = 30) -> int:
@@ -840,6 +889,15 @@ def put_setting(key: Literal["platform", "ai", "notifications"], b: SettingIn, u
 def get_setting(key: Literal["platform", "ai", "notifications"], u: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     s = db.get(PlatformSetting, key)
     return {"key": key, "value": s.value if s else {}}
+
+
+@router.post("/admin/media/cleanup")
+def admin_media_cleanup(retention_days: int | None = None, u: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    from ..storage import get_media_storage
+    removed = get_media_storage().cleanup_expired(retention_days)
+    audit(db, u.id, "admin_media_cleanup", f"removed={removed}")
+    db.commit()
+    return {"removed_directories": removed}
 
 
 @router.post("/admin/reminders/run")

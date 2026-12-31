@@ -30,7 +30,20 @@ services:
       MEDIA_DIR: /data/media
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
-    volumes: [media:/data/media]
+      LANGUATOOL_URL: ${LANGUATOOL_URL:-}
+      PRONUNCIATION_PROVIDER: ${PRONUNCIATION_PROVIDER:-whisper}
+      FIREBASE_USE_ADC: ${FIREBASE_USE_ADC:-false}
+      CLOUDSDK_CONFIG: /run/gcloud
+      FIREBASE_API_KEY: ${FIREBASE_API_KEY:-}
+      FIREBASE_AUTH_DOMAIN: ${FIREBASE_AUTH_DOMAIN:-}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      FIREBASE_STORAGE_BUCKET: ${FIREBASE_STORAGE_BUCKET:-}
+      FIREBASE_MESSAGING_SENDER_ID: ${FIREBASE_MESSAGING_SENDER_ID:-}
+      FIREBASE_APP_ID: ${FIREBASE_APP_ID:-}
+      FIREBASE_VAPID_KEY: ${FIREBASE_VAPID_KEY:-}
+    volumes:
+      - media:/data/media
+      - ${APPDATA:-~/.config}/gcloud:/run/gcloud:ro
     depends_on: { db: { condition: service_healthy } }
     ports: ["8000:8000"]
   frontend:
@@ -41,4 +54,11 @@ services:
     image: ollama/ollama
     profiles: [ai]
     volumes: [ollama:/root/.ollama]
+  languagetool:  # optional self-hosted grammar engine (`docker compose --profile languagetool up -d`)
+    image: erikvl87/languagetool
+    profiles: [languagetool]
+    environment:
+      Java_Xms: 256m
+      Java_Xmx: 512m
+    ports: ["127.0.0.1:8010:8010"]
 volumes: { pgdata: {}, media: {}, ollama: {} }

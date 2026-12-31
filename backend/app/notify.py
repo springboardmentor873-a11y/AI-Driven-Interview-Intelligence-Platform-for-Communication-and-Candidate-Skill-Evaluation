@@ -37,6 +37,7 @@ def _branded_html(subject: str, body: str) -> str:
 
 
 def notify(db: Session, user, kind: str, title: str, body: str = ""):
+    from .fcm import send_push_to_user
     from .models import NotificationPreference
     db.add(Notification(user_id=user.id, kind=kind, title=title, body=body))
     pref = db.query(NotificationPreference).filter(NotificationPreference.user_id == user.id).first()
@@ -52,6 +53,7 @@ def notify(db: Session, user, kind: str, title: str, body: str = ""):
             should_email = False
     if should_email:
         send_email(user.email, title, body)
+    send_push_to_user(db, user.id, kind, title)
 
 
 def send_email(to: str, subject: str, body: str) -> bool:

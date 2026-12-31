@@ -13,3 +13,4 @@ pymupdf>=1.24
 pytesseract>=0.3.10
 reportlab>=4.1
 redis>=5.0
+firebase-admin>=6.5

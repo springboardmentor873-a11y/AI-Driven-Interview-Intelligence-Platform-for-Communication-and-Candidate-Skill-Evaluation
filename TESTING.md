@@ -26,3 +26,13 @@ Naive vs timezone-aware datetime mix (SQLite) crashed evaluation; fixed with `mo
 - Live interactive browser sign-in through Google & GitHub OAuth consent screens (requires manual user account login).
 - `grammar_quality` returns `Unmeasured` when LanguageTool/Java is not installed in the slim container; `pronunciation` has no phoneme scorer (`asr_confidence` is used as a clarity proxy only).
 - Concurrency/load testing under high multi-user traffic has not been run.
+
+## Latest Verification (Final Technical Enhancements)
+| Check | Command | Result |
+|---|---|---|
+| Backend Regression + Enhancements (`49` tests) | `cd backend && pytest -q` | **49 passed** in `73.47s` (includes `test_enhancements.py`: pronunciation unmeasured/spontaneous/reference, 7-category grammar, FCM token & dedup) |
+| AI Accuracy Benchmark Suite | `cd backend && python benchmarks/run_benchmarks.py` | Resume F1 `1.000`, Grammar F1 `1.000` (12 samples), Pronunciation modes & honest flags verified |
+| Locust Load Test (`1`–`50` users) | `locust -f tests/load/locustfile.py ...` | `91.10 req/s` at 50 users (`P50 9ms`, `P95 200ms`); auth rate-limiter `429` verified |
+| Final QA Backend Regression (`54` tests) | `cd backend && pytest -q` | **54 passed** in `81.75s` (adds vision, storage lifecycle, LanguageTool mock, silence/non-English pronunciation, ADC FCM tests) |
+| Final QA Frontend Unit + E2E | `cd frontend && npm test && npm run test:e2e` | **2 passed** (`323ms`) + **1 passed** (`2.4m`) against live Docker Compose stack |
+| Docker Stack Locust (`25` & `50` users) | `locust -f tests/load/locustfile.py --host http://127.0.0.1:8000` | `53.15 req/s` (`P50 44ms`, `P95 300ms`) at 25 users; `76.66 req/s` (`P50 35ms`, `P95 560ms`) at 50 users |

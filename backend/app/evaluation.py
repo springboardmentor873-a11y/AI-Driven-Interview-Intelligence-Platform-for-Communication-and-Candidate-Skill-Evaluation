@@ -259,6 +259,57 @@ def feedback(cats, llm, interview, turns, turn_evals: list[dict]) -> dict:
     )
     action_plan = recs[:3] if recs else ["Continue practising timed mock interviews at a higher difficulty level."]
 
+    all_grammar_details = []
+    pron_turns = []
+    for t in turns:
+        tm = t.metrics or {}
+        for gd in tm.get("grammar_details") or []:
+            if len(all_grammar_details) < 12:
+                all_grammar_details.append({**gd, "question_idx": t.idx})
+        pr = tm.get("pronunciation")
+        if isinstance(pr, dict) and pr.get("status") == "measured":
+            pron_turns.append(pr)
+
+    pron_summary = None
+    if pron_turns:
+        prob_words = []
+        seen_pw = set()
+        for pt in pron_turns:
+            for pw in pt.get("problematic_words") or []:
+                w = pw.get("word")
+                if w and w not in seen_pw:
+                    seen_pw.add(w)
+                    prob_words.append(pw)
+        sugs = []
+        for pt in pron_turns:
+            for sg in pt.get("suggestions") or []:
+                if sg not in sugs:
+                    sugs.append(sg)
+        pron_summary = {
+            "status": "measured",
+            "mode": pron_turns[0].get("mode", "spontaneous_interview"),
+            "method": pron_turns[0].get("method", "whisper_word_acoustic"),
+            "phoneme_alignment_available": any(pt.get("phoneme_alignment_available") for pt in pron_turns),
+            "pronunciation_score": round(_avg([pt.get("pronunciation_score") for pt in pron_turns]) or 0.0, 1),
+            "articulation_score": round(_avg([pt.get("articulation_score") for pt in pron_turns]) or 0.0, 1),
+            "fluency_score": round(_avg([pt.get("fluency_score") for pt in pron_turns]) or 0.0, 1),
+            "asr_confidence": round(_avg([pt.get("asr_confidence") for pt in pron_turns]), 3) if any(pt.get("asr_confidence") is not None for pt in pron_turns) else None,
+            "problematic_words": prob_words[:8],
+            "suggestions": sugs[:5],
+            "accent_fairness_note": pron_turns[0].get("accent_fairness_note", ""),
+            "uncertainty_note": next((pt.get("uncertainty_note") for pt in pron_turns if pt.get("uncertainty_note")), None),
+        }
+    else:
+        pron_summary = {
+            "status": "unmeasured",
+            "method": "unmeasured",
+            "phoneme_alignment_available": False,
+            "pronunciation_score": None,
+            "problematic_words": [],
+            "suggestions": [],
+            "uncertainty_note": "No spoken audio evidence available for pronunciation assessment.",
+        }
+
     fb = {
         "overall_summary": "",
         "strengths": strengths,
@@ -268,6 +319,9 @@ def feedback(cats, llm, interview, turns, turn_evals: list[dict]) -> dict:
         "action_plan": action_plan,
         "learning_resources": res,
         "question_evaluations": turn_evals,
+        "grammar_details": all_grammar_details,
+        "grammar_method": next(((t.metrics or {}).get("grammar_method") for t in turns if (t.metrics or {}).get("grammar_method")), "structural_nlp_fallback"),
+        "pronunciation_summary": pron_summary,
         "not_measured": missing,
         "narrative": None,
         "limitations": (

@@ -18,66 +18,10 @@ def clamp(x: float, lo=0.0, hi=100.0) -> float:
     return max(lo, min(hi, x))
 
 
-def analyze_grammar(transcript: str) -> dict:
-    """Lightweight deterministic grammar & sentence-structure analyzer (CPU/zero-Java)."""
-    text = (transcript or "").strip()
-    words = re.findall(r"[A-Za-z']+", text)
-    n = len(words)
-    if n < 5:
-        return {
-            "grammar_score": None,
-            "grammar_issue_count": 0,
-            "grammar_issues": [],
-            "grammar_method": "insufficient_evidence",
-        }
-
-    issues: list[str] = []
-    low = text.lower()
-
-    # 1. Repeated consecutive words ("the the", "is is")
-    for m in re.finditer(r"\b([a-z]{2,})\s+\1\b", low):
-        issues.append(f"Repeated word: '{m.group(1)}'")
-
-    # 2. Article mismatches ("a apple", "an book") with standard phonetic exceptions
-    a_exc = ("user", "unit", "unique", "universal", "university", "one", "once", "use", "useful", "usage")
-    for m in re.finditer(r"\ba\s+([aeiou][a-z]{2,})\b", low):
-        if not m.group(1).startswith(a_exc):
-            issues.append(f"Article mismatch: 'a {m.group(1)}'")
-
-    an_exc = ("hour", "honest", "honor", "heir", "html", "http", "https", "sql", "ml", "nlp", "llm", "hr")
-    for m in re.finditer(r"\ban\s+([bcdfghjklmnpqrstvwxyz][a-z]{1,})\b", low):
-        if not m.group(1).startswith(an_exc):
-            issues.append(f"Article mismatch: 'an {m.group(1)}'")
-
-    # 3. Common subject-verb agreement errors
-    sv_patterns = [
-        (r"\b(he|she|it)\s+(don't|were|are|have)\b", "Subject-verb agreement"),
-        (r"\b(they|we)\s+(is|was|has)\b", "Subject-verb agreement"),
-        (r"\bi\s+(is|are|has)\b", "Subject-verb agreement"),
-        (r"\bthere\s+is\s+(many|several|multiple|lots)\b", "Plural agreement"),
-    ]
-    for pat, label in sv_patterns:
-        for m in re.finditer(pat, low):
-            issues.append(f"{label}: '{m.group(0)}'")
-
-    # 4. Sentence structure: run-on (>50 words without terminal punctuation) or missing capitalization
-    sentences = [s.strip() for s in re.split(r"[.!?]+", text) if s.strip()]
-    for s in sentences:
-        sw = re.findall(r"[A-Za-z']+", s)
-        if len(sw) > 55:
-            issues.append("Run-on sentence (>55 words without terminal punctuation)")
-        elif len(sw) >= 5 and s[0].islower() and len(sentences) > 1:
-            issues.append(f"Lowercase sentence start: '{sw[0]}'")
-
-    issue_count = len(issues)
-    # Normalize against max(12, n) so short 10-word answers aren't over-penalized by 1 minor slip
-    score = round(clamp(100.0 - (issue_count / max(12, n)) * 400.0), 1)
-    return {
-        "grammar_score": score,
-        "grammar_issue_count": issue_count,
-        "grammar_issues": issues[:8],
-        "grammar_method": "structural_nlp",
-    }
+def analyze_grammar(transcript: str, input_mode: str = "typed") -> dict:
+    """Delegate grammar analysis to the LanguageTool + structural fallback engine."""
+    from .grammar_engine import analyze_grammar_detailed
+    return analyze_grammar_detailed(transcript, input_mode=input_mode)
 
 
 def text_metrics(
@@ -90,7 +34,7 @@ def text_metrics(
     n = len(words)
     is_spoken = input_mode == "spoken"
     fillers = _count(transcript, FILLERS) if is_spoken else None
-    gram = analyze_grammar(transcript)
+    gram = analyze_grammar(transcript, input_mode=input_mode)
     return {
         "input_mode": input_mode,
         "words": n,
@@ -102,6 +46,7 @@ def text_metrics(
         "grammar_score": gram["grammar_score"],
         "grammar_issue_count": gram["grammar_issue_count"],
         "grammar_issues": gram["grammar_issues"],
+        "grammar_details": gram.get("grammar_details", []),
         "grammar_method": gram["grammar_method"],
     }
 

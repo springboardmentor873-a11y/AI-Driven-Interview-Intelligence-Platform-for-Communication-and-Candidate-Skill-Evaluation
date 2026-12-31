@@ -14,7 +14,7 @@ def _get_client():
     if _client is None:
         try:
             import redis
-            _client = redis.Redis.from_url(settings.redis_url, decode_responses=True, socket_connect_timeout=1.0, socket_timeout=1.0)
+            _client = redis.Redis.from_url(settings.redis_url, decode_responses=True, socket_connect_timeout=2.0, socket_timeout=2.0)
         except Exception as e:
             log.debug("Redis unavailable: %s", e)
             return None

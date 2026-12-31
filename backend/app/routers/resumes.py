@@ -221,6 +221,12 @@ async def upload(file: UploadFile = File(...), u: User = Depends(require_roles("
     r = Resume(user_id=u.id, filename=(file.filename or "resume.pdf")[:255], text=text, parsed=parsed)
     db.add(r)
     db.commit()
+    if settings.storage_backend == "supabase":
+        try:
+            from ..storage import get_media_storage
+            get_media_storage().save_resume_file(r.id, r.filename, raw)
+        except Exception:
+            pass
     return out(r)
 
 

@@ -116,6 +116,22 @@ export interface Evaluation {
     learning_resources?: Array<{ topic: string; suggestion: string; url?: string }>;
     criterion_status?: Record<string, string>;
     question_evaluations?: QuestionEval[];
+    grammar_details?: Array<{ category: string; label: string; original_sentence: string; highlighted_span: string; corrected_sentence: string; explanation: string }>;
+    grammar_method?: string;
+    pronunciation_summary?: {
+      status: string;
+      mode?: string;
+      method?: string;
+      phoneme_alignment_available?: boolean;
+      pronunciation_score?: number | null;
+      articulation_score?: number | null;
+      fluency_score?: number | null;
+      asr_confidence?: number | null;
+      problematic_words?: Array<{ word: string; issue: string; explanation: string; practice_tip: string }>;
+      suggestions?: string[];
+      accent_fairness_note?: string;
+      uncertainty_note?: string | null;
+    };
     not_measured?: string[];
     narrative?: string | null;
     limitations?: string;
@@ -151,6 +167,13 @@ export interface Interview {
 
 const TOKEN_KEY = "smarthire_token";
 const REFRESH_KEY = "smarthire_refresh_token";
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
+export const API_BASE = RAW_API_BASE.replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return API_BASE ? `${API_BASE}${path.startsWith("/") ? path : `/${path}`}` : path;
+}
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -176,7 +199,7 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   const rt = getRefreshToken();
   if (!rt) return null;
   if (!refreshInFlight) {
-    refreshInFlight = fetch("/api/auth/refresh", {
+    refreshInFlight = fetch(apiUrl("/api/auth/refresh"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: rt }),
@@ -227,7 +250,7 @@ export async function api<T = unknown>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   if (
     res.status === 401 &&
     !_retried &&
@@ -259,7 +282,7 @@ export async function api<T = unknown>(
 
 export async function downloadPdf(path: string, filename: string) {
   const token = getToken();
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
