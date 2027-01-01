@@ -171,6 +171,15 @@ class AdminUserListView(APIView):
             target=f"user:{recruiter.id}",
             details=f"username={recruiter.username}, role={recruiter.role}",
         )
+        try:
+            from apps.interviews.notification_service import notify_admin_event
+
+            notify_admin_event(
+                title=f"New recruiter account created: {recruiter.username}",
+                message=f"Admin {request.user.username} created recruiter account '{recruiter.username}'.",
+            )
+        except Exception:
+            pass
         return Response(
             {
                 "id": recruiter.id,

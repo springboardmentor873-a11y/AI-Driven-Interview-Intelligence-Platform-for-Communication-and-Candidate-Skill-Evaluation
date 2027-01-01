@@ -1,0 +1,9 @@
+Hello {{ recipient_name }},
+
+{{ title }}
+
+{{ message }}
+{% if target_role %}
+Interview Role: {{ target_role }}
+{% endif %}
+— SmartHire AI

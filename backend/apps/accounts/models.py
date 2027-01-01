@@ -20,6 +20,7 @@ class User(AbstractUser):
         choices=Role.choices,
         default=Role.CANDIDATE,
     )
+    email_reminders_enabled = models.BooleanField(default=True)
 
     REQUIRED_FIELDS = ["email"]
 

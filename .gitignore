@@ -24,6 +24,12 @@ db.sqlite3-journal
 
 # Logs and coverage
 *.log
+*.out
+*.pid
+*.tmp
+*.bak
+celerybeat-schedule*
+.pytest_cache/
 .coverage
 htmlcov/
 

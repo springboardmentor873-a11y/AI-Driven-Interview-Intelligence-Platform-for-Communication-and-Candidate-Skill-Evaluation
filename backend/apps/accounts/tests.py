@@ -863,3 +863,165 @@ class Phase1SecurityHardeningTests(TestCase):
         self.assertEqual(scrubbed["request"]["data"]["target_role"], "Backend")
 
 
+class GoogleOAuthViewTests(TestCase):
+    """Deterministic unit tests for GoogleOAuthView with mocked Google tokeninfo."""
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def _mock_tokeninfo_response(self, payload):
+        from unittest.mock import Mock
+
+        resp = Mock()
+        resp.raise_for_status = Mock()
+        resp.json.return_value = payload
+        return resp
+
+    def test_get_google_oauth_config_and_unconfigured_post(self):
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID=""):
+            get_res = self.client.get("/api/auth/oauth/google/")
+            self.assertEqual(get_res.status_code, 200)
+            self.assertEqual(get_res.json(), {"configured": False, "client_id": ""})
+
+            post_res = self.client.post(
+                "/api/auth/oauth/google/",
+                {"id_token": "any-token"},
+                format="json",
+            )
+            self.assertEqual(post_res.status_code, 501)
+
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id"):
+            get_res = self.client.get("/api/auth/oauth/google/")
+            self.assertEqual(get_res.status_code, 200)
+            self.assertEqual(
+                get_res.json(),
+                {"configured": True, "client_id": "test-google-client-id"},
+            )
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id")
+    @patch("apps.accounts.views.httpx.get")
+    def test_successful_google_oauth_authentication_and_user_linking(self, mock_get):
+        mock_get.return_value = self._mock_tokeninfo_response(
+            {
+                "aud": "test-google-client-id",
+                "email": "Candidate.OAuth@example.com",
+                "email_verified": True,
+                "given_name": "Ada",
+                "family_name": "Lovelace",
+            }
+        )
+
+        res = self.client.post(
+            "/api/auth/oauth/google/",
+            {"id_token": "valid-mock-id-token"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("access", res.data)
+        self.assertIn("refresh", res.data)
+        self.assertTrue(res.data["access"])
+        self.assertTrue(res.data["refresh"])
+        mock_get.assert_called_once_with(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": "valid-mock-id-token"},
+            timeout=10,
+        )
+
+        user = User.objects.get(email="candidate.oauth@example.com")
+        self.assertEqual(user.role, User.Role.CANDIDATE)
+        self.assertEqual(user.first_name, "Ada")
+        self.assertEqual(user.last_name, "Lovelace")
+
+        # Subsequent login reuses the same user without creating duplicates.
+        res_again = self.client.post(
+            "/api/auth/oauth/google/",
+            {"id_token": "valid-mock-id-token-2"},
+            format="json",
+        )
+        self.assertEqual(res_again.status_code, 200)
+        self.assertEqual(
+            User.objects.filter(email="candidate.oauth@example.com").count(),
+            1,
+        )
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id")
+    @patch("apps.accounts.views.httpx.get")
+    def test_missing_google_token_returns_400_without_external_call(self, mock_get):
+        for payload in ({}, {"id_token": "   "}):
+            res = self.client.post("/api/auth/oauth/google/", payload, format="json")
+            self.assertEqual(res.status_code, 400)
+            self.assertEqual(res.data["id_token"], "Google id_token is required.")
+        mock_get.assert_not_called()
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id")
+    @patch("apps.accounts.views.httpx.get")
+    def test_invalid_and_expired_google_token_return_400(self, mock_get):
+        from unittest.mock import Mock
+        import httpx
+
+        for label in ("invalid_token", "expired_token"):
+            resp = Mock()
+            resp.raise_for_status.side_effect = httpx.HTTPStatusError(
+                f"400 Bad Request ({label})",
+                request=Mock(),
+                response=Mock(status_code=400),
+            )
+            mock_get.return_value = resp
+
+            res = self.client.post(
+                "/api/auth/oauth/google/",
+                {"id_token": label},
+                format="json",
+            )
+            self.assertEqual(res.status_code, 400)
+            self.assertIn("Could not verify Google token", str(res.data["id_token"]))
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id")
+    @patch("apps.accounts.views.httpx.get")
+    def test_invalid_audience_and_unverified_email_return_400(self, mock_get):
+        mock_get.return_value = self._mock_tokeninfo_response(
+            {
+                "aud": "wrong-client-id.apps.googleusercontent.com",
+                "email": "user@example.com",
+                "email_verified": True,
+            }
+        )
+        aud_res = self.client.post(
+            "/api/auth/oauth/google/",
+            {"id_token": "wrong-aud-token"},
+            format="json",
+        )
+        self.assertEqual(aud_res.status_code, 400)
+        self.assertEqual(aud_res.data["id_token"], "Google token audience mismatch.")
+
+        mock_get.return_value = self._mock_tokeninfo_response(
+            {
+                "aud": "test-google-client-id",
+                "email": "user@example.com",
+                "email_verified": False,
+            }
+        )
+        email_res = self.client.post(
+            "/api/auth/oauth/google/",
+            {"id_token": "unverified-email-token"},
+            format="json",
+        )
+        self.assertEqual(email_res.status_code, 400)
+        self.assertEqual(email_res.data["id_token"], "Verified Google email is required.")
+
+    @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id")
+    @patch("apps.accounts.views.httpx.get")
+    def test_google_auth_service_failure_returns_400(self, mock_get):
+        import httpx
+
+        mock_get.side_effect = httpx.ConnectError("Google OAuth endpoint unreachable")
+        res = self.client.post(
+            "/api/auth/oauth/google/",
+            {"id_token": "any-token"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Could not verify Google token", str(res.data["id_token"]))
+
+
+

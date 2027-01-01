@@ -2,6 +2,7 @@ import logging
 import os
 
 from celery import Celery
+from celery.schedules import crontab
 from celery.signals import task_failure, task_prerun, task_retry, task_success
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
@@ -9,6 +10,16 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 app = Celery("smarthire")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
+app.conf.beat_schedule = {
+    "send-upcoming-interview-reminders": {
+        "task": "apps.interviews.tasks.send_upcoming_interview_reminders",
+        "schedule": crontab(minute="*/15"),
+    },
+    "send-pending-assessment-reminders": {
+        "task": "apps.interviews.tasks.send_pending_assessment_reminders",
+        "schedule": crontab(minute="*/30"),
+    },
+}
 
 logger = logging.getLogger("celery.lifecycle")
 

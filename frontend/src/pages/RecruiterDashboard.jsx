@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
+import {
+  NotificationBell,
+  NotificationHistoryView,
+  useNotifications,
+} from "../components/NotificationCentre";
 import { Badge, SkillChip } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { DEFAULT_TEMPLATES, requestJson } from "../services/api";
+import { DEFAULT_TEMPLATES, downloadInterviewReport, requestJson } from "../services/api";
 
 function sessionStatusVariant(status) {
   if (status === "COMPLETED") return "success";
@@ -15,10 +20,12 @@ const RECRUITER_NAV_ITEMS = [
   ["recruiter-compare", "Candidate Comparison", "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"],
   ["recruiter-templates", "Interview Templates", "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"],
   ["recruiter-sessions", "Session Monitor", "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"],
+  ["notifications", "Notifications", "M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"],
 ];
 
 export default function RecruiterDashboard() {
   const { accessToken, profile, logout } = useAuth();
+  const notificationState = useNotifications(accessToken);
   const [activeNav, setActiveNav] = useState("recruiter-overview");
   const [recruiterCandidates, setRecruiterCandidates] = useState([]);
   const [recruiterSessions, setRecruiterSessions] = useState([]);
@@ -33,6 +40,7 @@ export default function RecruiterDashboard() {
   const [sessionSearch, setSessionSearch] = useState("");
   const [sessionStatusFilter, setSessionStatusFilter] = useState("ALL");
   const [errorMessage, setErrorMessage] = useState("");
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -61,6 +69,18 @@ export default function RecruiterDashboard() {
       setActiveNav("recruiter-sessions");
     } catch (error) {
       setErrorMessage(error.message);
+    }
+  }
+
+  async function handleDownloadPdfReport(interviewId) {
+    setErrorMessage("");
+    setDownloadingPdf(true);
+    try {
+      await downloadInterviewReport(interviewId, "pdf");
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setDownloadingPdf(false);
     }
   }
 
@@ -185,6 +205,20 @@ export default function RecruiterDashboard() {
         <header className="topbar">
           <span className="breadcrumb">Recruiter portal / {activeNav.replace("recruiter-", "")}</span>
           <div className="topbar-actions">
+            <NotificationBell
+              notifications={notificationState.notifications}
+              unreadCount={notificationState.unreadCount}
+              loading={notificationState.loading}
+              error={notificationState.error}
+              markingAll={notificationState.markingAll}
+              busyIds={notificationState.busyIds}
+              onOpenRefresh={notificationState.refreshNotifications}
+              onMarkRead={notificationState.handleMarkRead}
+              onMarkAllRead={notificationState.handleMarkAllRead}
+              onDismiss={notificationState.handleDismiss}
+              onViewAll={() => setActiveNav("notifications")}
+              activeNav={activeNav}
+            />
             <div className="user-chip">
               <span className="avatar">{initials}</span>
               <span>{displayName}</span>
@@ -559,7 +593,14 @@ export default function RecruiterDashboard() {
                           <tr key={`rsess-${sess.id}`}>
                             <td>{sess.candidate_name || sess.candidate_username}</td>
                             <td>
-                              {sess.target_role} · {sess.interview_type}
+                              <div>
+                                {sess.target_role} · {sess.interview_type}
+                              </div>
+                              {sess.scheduled_at && (
+                                <small className="muted">
+                                  Scheduled: {new Date(sess.scheduled_at).toLocaleString()}
+                                </small>
+                              )}
                             </td>
                             <td>
                               <Badge variant={sessionStatusVariant(sess.status)} dot>
@@ -594,12 +635,27 @@ export default function RecruiterDashboard() {
             )}
             {selectedInterview ? (
               <div>
-                <h3>
-                  {selectedInterview.target_role} ({selectedInterview.status})
-                </h3>
-                <p className="muted">
-                  {selectedInterview.interview_type} · {selectedInterview.difficulty}
-                </p>
+                <div className="panel-heading">
+                  <div>
+                    <h3>
+                      {selectedInterview.target_role} ({selectedInterview.status})
+                    </h3>
+                    <p className="muted">
+                      {selectedInterview.interview_type} · {selectedInterview.difficulty}
+                      {selectedInterview.scheduled_at
+                        ? ` · Scheduled: ${new Date(selectedInterview.scheduled_at).toLocaleString()}`
+                        : ""}
+                    </p>
+                  </div>
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={downloadingPdf}
+                    onClick={() => handleDownloadPdfReport(selectedInterview.id)}
+                  >
+                    {downloadingPdf ? "Downloading PDF..." : "Download PDF"}
+                  </button>
+                </div>
                 {recruiterInspectAssessment && (
                   <div className="metric-grid" style={{ marginTop: 12, marginBottom: 12 }}>
                     <article className="metric-card">
@@ -646,6 +702,26 @@ export default function RecruiterDashboard() {
               <p className="muted">Select a session above or from Recruiter Overview to inspect details.</p>
             )}
           </section>
+        )}
+
+        {activeNav === "notifications" && (
+          <NotificationHistoryView
+            notifications={notificationState.notifications}
+            unreadCount={notificationState.unreadCount}
+            loading={notificationState.loading}
+            error={notificationState.error}
+            feedback={notificationState.feedback}
+            markingAll={notificationState.markingAll}
+            busyIds={notificationState.busyIds}
+            emailRemindersEnabled={notificationState.emailRemindersEnabled}
+            savingPreferences={notificationState.savingPreferences}
+            onToggleEmailReminders={notificationState.handleToggleEmailReminders}
+            onRefresh={notificationState.refreshNotifications}
+            onMarkRead={notificationState.handleMarkRead}
+            onMarkAllRead={notificationState.handleMarkAllRead}
+            onDismiss={notificationState.handleDismiss}
+            onBack={() => setActiveNav("recruiter-overview")}
+          />
         )}
 
         <footer className="page-footer">

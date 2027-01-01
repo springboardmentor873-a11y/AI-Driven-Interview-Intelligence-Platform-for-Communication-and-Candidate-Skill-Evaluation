@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import {
+  NotificationBell,
+  NotificationHistoryView,
+  useNotifications,
+} from "../components/NotificationCentre";
 import { Badge, ConfirmModal } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { requestJson } from "../services/api";
@@ -16,10 +21,12 @@ const ADMIN_NAV_ITEMS = [
   ["admin-overview", "Platform Overview", "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"],
   ["admin-users", "Users & Recruiters", "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"],
   ["admin-config", "AI & System Config", "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"],
+  ["notifications", "Notifications", "M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"],
 ];
 
 export default function AdminDashboard() {
   const { accessToken, profile, logout } = useAuth();
+  const notificationState = useNotifications(accessToken);
   const [activeNav, setActiveNav] = useState("admin-overview");
   const [adminUsers, setAdminUsers] = useState([]);
   const [adminOverview, setAdminOverview] = useState(null);
@@ -172,6 +179,20 @@ export default function AdminDashboard() {
         <header className="topbar">
           <span className="breadcrumb">Admin portal / {activeNav.replace("admin-", "")}</span>
           <div className="topbar-actions">
+            <NotificationBell
+              notifications={notificationState.notifications}
+              unreadCount={notificationState.unreadCount}
+              loading={notificationState.loading}
+              error={notificationState.error}
+              markingAll={notificationState.markingAll}
+              busyIds={notificationState.busyIds}
+              onOpenRefresh={notificationState.refreshNotifications}
+              onMarkRead={notificationState.handleMarkRead}
+              onMarkAllRead={notificationState.handleMarkAllRead}
+              onDismiss={notificationState.handleDismiss}
+              onViewAll={() => setActiveNav("notifications")}
+              activeNav={activeNav}
+            />
             <div className="user-chip">
               <span className="avatar">{initials}</span>
               <span>{displayName}</span>
@@ -522,6 +543,26 @@ export default function AdminDashboard() {
             }
           }}
         />
+
+        {activeNav === "notifications" && (
+          <NotificationHistoryView
+            notifications={notificationState.notifications}
+            unreadCount={notificationState.unreadCount}
+            loading={notificationState.loading}
+            error={notificationState.error}
+            feedback={notificationState.feedback}
+            markingAll={notificationState.markingAll}
+            busyIds={notificationState.busyIds}
+            emailRemindersEnabled={notificationState.emailRemindersEnabled}
+            savingPreferences={notificationState.savingPreferences}
+            onToggleEmailReminders={notificationState.handleToggleEmailReminders}
+            onRefresh={notificationState.refreshNotifications}
+            onMarkRead={notificationState.handleMarkRead}
+            onMarkAllRead={notificationState.handleMarkAllRead}
+            onDismiss={notificationState.handleDismiss}
+            onBack={() => setActiveNav("admin-overview")}
+          />
+        )}
 
         <footer className="page-footer">
           <span>SmartHire AI</span>

@@ -28,6 +28,9 @@ from .views import (
     InterviewReportDownloadView,
     NotificationListView,
     NotificationReadView,
+    NotificationUnreadCountView,
+    NotificationDetailView,
+    NotificationPreferencesView,
     AdminPlatformOverviewView,
     AdminPlatformSettingsView,
     AdminActivityLogView,
@@ -49,6 +52,21 @@ urlpatterns = [
         "notifications/read/",
         NotificationReadView.as_view(),
         name="notifications-read",
+    ),
+    path(
+        "notifications/unread-count/",
+        NotificationUnreadCountView.as_view(),
+        name="notifications-unread-count",
+    ),
+    path(
+        "notifications/<int:pk>/",
+        NotificationDetailView.as_view(),
+        name="notifications-detail",
+    ),
+    path(
+        "notifications/preferences/",
+        NotificationPreferencesView.as_view(),
+        name="notifications-preferences",
     ),
     path(
         "admin/overview/",

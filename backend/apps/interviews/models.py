@@ -87,6 +87,12 @@ class Interview(models.Model):
         blank=True,
     )
 
+    scheduled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Optional scheduled UTC start time for upcoming interview reminders.",
+    )
+
     elapsed_seconds = models.PositiveIntegerField(default=0)
 
     recording = models.FileField(

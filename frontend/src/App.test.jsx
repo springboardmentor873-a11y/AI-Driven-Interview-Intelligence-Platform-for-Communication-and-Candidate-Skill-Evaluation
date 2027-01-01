@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -1569,5 +1570,294 @@ describe("candidate milestone two workflow", () => {
       await screen.findByRole("button", { name: "Start interview" }),
     ).toBeInTheDocument();
     expect(apiState.generatePayload.total_questions).toBe(1);
+  });
+
+  it("downloads candidate assessment PDF report with loading and error states", async () => {
+    const user = userEvent.setup();
+    apiState.interviews = [
+      {
+        id: 55,
+        target_role: "Backend Engineer",
+        interview_type: "TECHNICAL",
+        difficulty: "MEDIUM",
+        status: "COMPLETED",
+        total_questions: 1,
+        current_question: 1,
+        generation_source: "fallback",
+        questions: [
+          {
+            id: 551,
+            order: 1,
+            question_text: "Explain Django migrations.",
+            category: "Backend",
+            topic: "Django",
+            difficulty: "MEDIUM",
+            question_type: "TECHNICAL",
+            expected_criteria: ["Schema versioning"],
+            answer: { id: 5511, answer_text: "Migrations track schema changes.", evaluation: null },
+          },
+        ],
+      },
+    ];
+
+    const prevFetch = globalThis.fetch;
+    let resolvePdf;
+    let pdfFailNext = false;
+    const pdfCalls = [];
+    globalThis.fetch = vi.fn((url, options = {}) => {
+      const target = String(url);
+      if (target.endsWith("/interviews/55/")) {
+        return Promise.resolve(jsonResponse(apiState.interviews[0]));
+      }
+      if (target.endsWith("/interviews/55/questions/")) {
+        return Promise.resolve(jsonResponse(apiState.interviews[0].questions));
+      }
+      if (target.endsWith("/interviews/55/assessment/")) {
+        return Promise.resolve(
+          jsonResponse({
+            assessment: { overall_score: 85, communication_score: 84, confidence_score: 82, technical_score: 86, professionalism_score: 88, rating: "Good" },
+            feedback: { strengths: ["Clear structure"], weaknesses: [], practice_recommendations: [], is_preliminary: false },
+          }),
+        );
+      }
+      if (target.endsWith("/interviews/55/status/")) {
+        return Promise.resolve(jsonResponse({ overall_status: "COMPLETED", steps: {} }));
+      }
+      if (target.endsWith("/interviews/55/transcript/") || target.endsWith("/interviews/55/behavioral/")) {
+        return Promise.resolve(jsonResponse({ status: "UNAVAILABLE" }));
+      }
+      if (target.includes("/interviews/55/report/?format=pdf")) {
+        pdfCalls.push({ url: String(url), headers: options.headers || {} });
+        if (pdfFailNext) {
+          return Promise.resolve(new Response("Server error", { status: 500 }));
+        }
+        return new Promise((resolve) => {
+          resolvePdf = resolve;
+        });
+      }
+      return prevFetch(url, options);
+    });
+
+    try {
+      await signIn(user);
+      await user.click(screen.getByRole("link", { name: "Practice interviews" }));
+      await user.click(await screen.findByRole("tab", { name: /Your sessions/i }));
+      await user.click(await screen.findByRole("button", { name: "Review" }));
+
+      const pdfBtn = await screen.findByRole("button", { name: "Download PDF" });
+      await user.click(pdfBtn);
+
+      expect(await screen.findByRole("button", { name: "Downloading PDF..." })).toBeDisabled();
+      expect(pdfCalls).toHaveLength(1);
+      expect(pdfCalls[0].url).toContain("/api/interviews/55/report/?format=pdf");
+      expect(pdfCalls[0].headers.Authorization).toMatch(/^Bearer /);
+
+      resolvePdf(
+        new Response("%PDF-1.4\n", {
+          status: 200,
+          headers: { "Content-Type": "application/pdf" },
+        }),
+      );
+
+      expect(await screen.findByRole("button", { name: "Download PDF" })).toBeEnabled();
+
+      pdfFailNext = true;
+      await user.click(screen.getByRole("button", { name: "Download PDF" }));
+      expect(
+        await screen.findByText("PDF report download failed with status 500."),
+      ).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  it("downloads recruiter interview PDF report from session monitor and handles errors", async () => {
+    const user = userEvent.setup();
+    apiState.profile = {
+      id: 303,
+      username: "recruiter_pdf",
+      email: "recruiter.pdf@example.test",
+      first_name: "Riley",
+      last_name: "Recruiter",
+      role: "RECRUITER",
+    };
+
+    const prevFetch = globalThis.fetch;
+    let pdfFailNext = false;
+    const pdfCalls = [];
+    globalThis.fetch = vi.fn((url, options = {}) => {
+      const target = String(url);
+      if (target.endsWith("/interviews/recruiter/sessions/")) {
+        return Promise.resolve(
+          jsonResponse([
+            {
+              id: 88,
+              candidate_username: "candidate",
+              target_role: "Backend Engineer",
+              interview_type: "TECHNICAL",
+              difficulty: "MEDIUM",
+              status: "COMPLETED",
+              overall_score: 84.5,
+            },
+          ]),
+        );
+      }
+      if (target.endsWith("/interviews/recruiter/interviews/88/")) {
+        return Promise.resolve(
+          jsonResponse({
+            interview: {
+              id: 88,
+              target_role: "Backend Engineer",
+              interview_type: "TECHNICAL",
+              difficulty: "MEDIUM",
+              status: "COMPLETED",
+            },
+            questions: [],
+            assessment: { overall_score: 84.5, communication_score: 82, technical_score: 86, rating: "Good" },
+            feedback: null,
+          }),
+        );
+      }
+      if (target.includes("/interviews/88/report/?format=pdf")) {
+        pdfCalls.push({ url: target, headers: options.headers || {} });
+        if (pdfFailNext) {
+          return Promise.resolve(new Response("Forbidden", { status: 403 }));
+        }
+        return Promise.resolve(
+          new Response("%PDF-1.4\n", {
+            status: 200,
+            headers: { "Content-Type": "application/pdf" },
+          }),
+        );
+      }
+      return prevFetch(url, options);
+    });
+
+    try {
+      render(<App />);
+      await user.click(screen.getByRole("button", { name: /Recruiter/i }));
+      await user.type(screen.getByLabelText("Username"), "recruiter_pdf");
+      await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+      await user.click(await screen.findByRole("link", { name: "Session Monitor" }));
+      await user.click(await screen.findByRole("button", { name: "Inspect" }));
+
+      const pdfBtn = await screen.findByRole("button", { name: "Download PDF" });
+      await user.click(pdfBtn);
+
+      await waitFor(() => expect(pdfCalls).toHaveLength(1));
+      expect(pdfCalls[0].url).toContain("/api/interviews/88/report/?format=pdf");
+      expect(pdfCalls[0].headers.Authorization).toMatch(/^Bearer /);
+
+      pdfFailNext = true;
+      await user.click(screen.getByRole("button", { name: "Download PDF" }));
+      expect(
+        await screen.findByText("PDF report download failed with status 403."),
+      ).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  it("candidate can schedule an interview, sees past-date validation, and sees scheduled time", async () => {
+    const user = userEvent.setup();
+    const generatePayloads = [];
+    const createdInterview = {
+      id: 901,
+      target_role: "Platform Engineer",
+      interview_type: "TECHNICAL",
+      difficulty: "MEDIUM",
+      status: "CREATED",
+      current_question: 0,
+      total_questions: 3,
+      scheduled_at: "2099-06-15T14:30:00.000Z",
+      generation_source: "local-fallback",
+    };
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn((url, options = {}) => {
+      const target = String(url);
+      if (target.endsWith("/auth/login/")) {
+        return Promise.resolve(
+          jsonResponse({
+            access: "cand-access",
+            refresh: "cand-refresh",
+            user: {
+              id: 21,
+              username: "cand_sched",
+              email: "cand_sched@example.com",
+              role: "CANDIDATE",
+            },
+          }),
+        );
+      }
+      if (target.endsWith("/auth/me/")) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 21,
+            username: "cand_sched",
+            email: "cand_sched@example.com",
+            role: "CANDIDATE",
+          }),
+        );
+      }
+      if (target.endsWith("/auth/resumes/")) {
+        return Promise.resolve(
+          jsonResponse([
+            { id: 1, original_filename: "resume.pdf", parsed_skills: ["Python"] },
+          ]),
+        );
+      }
+      if (target.endsWith("/interviews/")) {
+        return Promise.resolve(jsonResponse([]));
+      }
+      if (target.endsWith("/interviews/generate/")) {
+        generatePayloads.push(JSON.parse(options.body));
+        return Promise.resolve(jsonResponse(createdInterview, 201));
+      }
+      if (target.endsWith("/interviews/901/")) {
+        return Promise.resolve(jsonResponse(createdInterview));
+      }
+      if (target.endsWith("/interviews/901/questions/")) {
+        return Promise.resolve(
+          jsonResponse([
+            { id: 1, order: 1, question_text: "Explain queues.", topic: "Systems" },
+          ]),
+        );
+      }
+      return prevFetch(url, options);
+    });
+
+    try {
+      render(<App />);
+      await user.type(screen.getByLabelText("Username"), "cand_sched");
+      await user.type(screen.getByLabelText("Password"), "StrongPass123!");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+      await user.click(await screen.findByRole("link", { name: "Practice interviews" }));
+      const scheduleInput = await screen.findByLabelText("Schedule for later (optional)");
+      const generateBtn = screen.getByRole("button", { name: "Generate interview" });
+      await waitFor(() => expect(generateBtn).toBeEnabled());
+      await user.selectOptions(screen.getByLabelText("Resume"), "1");
+
+      fireEvent.change(scheduleInput, { target: { value: "2020-01-01T10:00" } });
+      await user.click(generateBtn);
+      expect(
+        await screen.findByText("Scheduled date and time must be in the future."),
+      ).toBeInTheDocument();
+      expect(generatePayloads).toHaveLength(0);
+
+      fireEvent.change(scheduleInput, { target: { value: "2099-06-15T14:30" } });
+      await user.click(screen.getByRole("button", { name: "Generate interview" }));
+
+      await waitFor(() => expect(generatePayloads).toHaveLength(1));
+      expect(generatePayloads[0].scheduled_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      expect(await screen.findByText(/Scheduled:/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("tab", { name: /Your sessions/i }));
+      expect(await screen.findByText(/Scheduled:/)).toBeInTheDocument();
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
   });
 });

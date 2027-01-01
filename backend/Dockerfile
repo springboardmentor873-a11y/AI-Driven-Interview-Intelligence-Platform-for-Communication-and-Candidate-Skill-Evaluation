@@ -9,9 +9,13 @@ WORKDIR /app
 # Runtime libraries required by OpenCV, PyAV, MediaPipe, and healthcheck
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    libegl1 \
     libgl1 \
+    libgles2 \
     libglib2.0-0 \
     libgomp1 \
+    libice6 \
+    libsm6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt /app/requirements.txt

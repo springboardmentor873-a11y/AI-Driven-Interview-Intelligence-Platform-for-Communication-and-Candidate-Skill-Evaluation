@@ -1,3 +1,6 @@
+from datetime import timezone as dt_timezone
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.accounts.models import Resume
@@ -51,6 +54,7 @@ class InterviewSerializer(serializers.ModelSerializer):
             "paused_at",
             "elapsed_seconds",
             "time_limit_seconds",
+            "scheduled_at",
             "recording",
             "overall_score",
             "rating",
@@ -71,6 +75,7 @@ class InterviewSerializer(serializers.ModelSerializer):
             "paused_at",
             "elapsed_seconds",
             "time_limit_seconds",
+            "scheduled_at",
             "recording",
             "overall_score",
             "rating",
@@ -102,6 +107,15 @@ class InterviewGenerationSerializer(serializers.Serializer):
         max_value=7200,
         default=None,
     )
+    scheduled_at = serializers.DateTimeField(
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+
+    def validate_scheduled_at(self, value):
+        return _normalize_future_scheduled_at(value)
+
     interview_type = serializers.ChoiceField(
         choices=Interview.InterviewType.choices,
     )
@@ -122,6 +136,24 @@ class InterviewGenerationSerializer(serializers.Serializer):
             self.fields["resume"].queryset = Resume.objects.filter(
                 owner=request.user
             )
+
+
+def _normalize_future_scheduled_at(value):
+    if value is None:
+        return None
+    if timezone.is_naive(value):
+        value = timezone.make_aware(value, timezone.get_current_timezone())
+    value = value.astimezone(dt_timezone.utc)
+    if value <= timezone.now():
+        raise serializers.ValidationError("Scheduled time must be in the future.")
+    return value
+
+
+class InterviewRescheduleSerializer(serializers.Serializer):
+    scheduled_at = serializers.DateTimeField(required=True, allow_null=True)
+
+    def validate_scheduled_at(self, value):
+        return _normalize_future_scheduled_at(value)
 
 
 class AnswerSerializer(serializers.ModelSerializer):

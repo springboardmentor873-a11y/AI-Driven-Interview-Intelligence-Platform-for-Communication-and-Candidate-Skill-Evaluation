@@ -1,0 +1,278 @@
+name: Deploy to AWS EC2
+
+on:
+  push:
+    branches:
+      - SivaDP
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: production-ec2-deploy
+  cancel-in-progress: false
+
+jobs:
+  validate-backend:
+    name: Validate Backend Checks & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install system libraries for OpenCV/PyAV
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 libegl1 libgles2 libice6 libsm6
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Run Django system checks
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-only-secret-key-not-for-production
+          DEBUG: "False"
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+        run: python manage.py check --settings=config.test_settings
+
+      - name: Run Django test suite
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-only-secret-key-not-for-production
+          DEBUG: "False"
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+          AI_DETERMINISTIC_FALLBACK: "True"
+          SPEECH_TRANSCRIPTION_PROVIDER: local
+        run: python manage.py test --settings=config.test_settings
+
+  validate-frontend:
+    name: Validate Frontend Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: npm test -- --run
+
+      - name: Build frontend production bundle
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: /api
+        run: npm run build
+
+  validate-postgres-concurrency:
+    name: Validate PostgreSQL Concurrency Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: smarthire_ci
+          POSTGRES_USER: smarthire_ci_user
+          POSTGRES_PASSWORD: ci_only_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U smarthire_ci_user -d smarthire_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install system libraries for OpenCV/PyAV
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 libegl1 libgles2 libice6 libsm6
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Run PostgreSQL migrations & concurrency tests
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-only-secret-key-not-for-production
+          DEBUG: "False"
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+          DB_NAME: smarthire_ci
+          DB_USER: smarthire_ci_user
+          DB_PASSWORD: ci_only_password
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          CELERY_BROKER_URL: redis://127.0.0.1:6379/0
+          CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/1
+          AI_DETERMINISTIC_FALLBACK: "True"
+          SPEECH_TRANSCRIPTION_PROVIDER: local
+        run: |
+          python -c "import redis; assert redis.Redis(host='127.0.0.1', port=6379).ping() is True"
+          python manage.py migrate --noinput
+          python manage.py test apps.interviews.tests.NotificationPostgresConcurrencyTests --verbosity=2
+
+  deploy:
+    name: Deploy SmartHire AI to EC2
+    needs: [validate-backend, validate-frontend, validate-postgres-concurrency]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN || 'arn:aws:iam::050213130776:role/SmartHireGitHubActionsDeployRole' }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID || 'i-0b36f4a7d1acee242' }}
+
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Build SSM command payload
+        run: |
+          python3 - <<'PY'
+          import json
+
+          remote_script = r"""
+          set -euo pipefail
+
+          REPO_DIR="/home/ec2-user/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation"
+
+          if [ -d "$REPO_DIR/smarthire-caddy" ]; then
+              chown -R ec2-user:ec2-user \
+                  "$REPO_DIR/smarthire-caddy"
+          fi
+
+          sudo -u ec2-user -H bash -s <<'EC2_EOF'
+          set -euo pipefail
+
+          REPO_DIR="/home/ec2-user/AI-Driven-Interview-Intelligence-Platform-for-Communication-and-Candidate-Skill-Evaluation"
+          FORK_URL="https://github.com/SIVADP18/SmartHire-AI.git"
+          BRANCH="SivaDP"
+
+          cd "$REPO_DIR"
+
+          if git remote get-url myfork >/dev/null 2>&1; then
+            git remote set-url myfork "$FORK_URL"
+          else
+            git remote add myfork "$FORK_URL"
+          fi
+
+          git fetch myfork "$BRANCH"
+
+          if [ -n "$(git status --porcelain)" ]; then
+            git stash push --include-untracked -m "pre-deploy-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          fi
+
+          git checkout -B "$BRANCH" "myfork/$BRANCH"
+
+          docker compose --env-file .env.prod up -d --build
+          docker compose --env-file .env.prod ps
+          EC2_EOF
+          """.strip()
+
+          with open("ssm-params.json", "w", encoding="utf-8") as fh:
+              json.dump({"commands": [remote_script]}, fh)
+          PY
+
+      - name: Send deployment command via AWS SSM
+        id: ssm_send
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --comment "Deploy SmartHire AI SivaDP (${{ github.sha }})" \
+            --timeout-seconds 1200 \
+            --parameters file://ssm-params.json \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
+          echo "Dispatched SSM command: $COMMAND_ID"
+
+      - name: Wait for SSM deployment and print output
+        run: |
+          COMMAND_ID="${{ steps.ssm_send.outputs.command_id }}"
+          MAX_ATTEMPTS=120
+          SLEEP_SECONDS=10
+          STATUS="Pending"
+
+          for ((i=1; i<=MAX_ATTEMPTS; i++)); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Attempt $i/$MAX_ATTEMPTS - SSM status: $STATUS"
+
+            case "$STATUS" in
+              Success|Failed|Cancelled|TimedOut|Cancelling)
+                break
+                ;;
+              *)
+                sleep "$SLEEP_SECONDS"
+                ;;
+            esac
+          done
+
+          echo "=== SSM StandardOutput ==="
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$EC2_INSTANCE_ID" \
+            --query "StandardOutputContent" \
+            --output text || true
+
+          echo "=== SSM StandardError ==="
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$EC2_INSTANCE_ID" \
+            --query "StandardErrorContent" \
+            --output text || true
+
+          if [ "$STATUS" != "Success" ]; then
+            echo "Deployment failed or timed out with SSM status: $STATUS"
+            exit 1
+          fi
+
+          echo "Deployment succeeded."

@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import AnswerInputPanel from "../components/AnswerInputPanel";
 import LiveMonitoringPanel from "../components/LiveMonitoringPanel";
 import {
+  NotificationBell,
+  NotificationHistoryView,
+  useNotifications,
+} from "../components/NotificationCentre";
+import {
   classifyIrisGaze,
   createBrowserFaceLandmarker,
   createLiveIrisStats,
@@ -19,6 +24,7 @@ import {
   aiSourceLabel,
   authenticatedFetch,
   categorizeTechnologies,
+  downloadInterviewReport,
   requestJson,
   uploadJsonWithProgress,
 } from "../services/api";
@@ -192,6 +198,7 @@ export default function CandidateDashboard() {
   const [totalQuestions, setTotalQuestions] = useState(5);
   const [selectedDomain, setSelectedDomain] = useState("");
   const [timeLimitSeconds, setTimeLimitSeconds] = useState("");
+  const [scheduledAt, setScheduledAt] = useState("");
   const [mediaRecordingEnabled, setMediaRecordingEnabled] = useState(false);
   const [cameraFramingOptIn, setCameraFramingOptIn] = useState(false);
   const cameraFramingOptInRef = useRef(false);
@@ -206,6 +213,7 @@ export default function CandidateDashboard() {
   const [roomQuestionIndex, setRoomQuestionIndex] = useState(0);
   const [assessmentData, setAssessmentData] = useState(null);
   const [assessmentError, setAssessmentError] = useState("");
+  const [reportDownloadingFormat, setReportDownloadingFormat] = useState("");
   const [isRequestingTranscript, setIsRequestingTranscript] = useState(false);
   const [isAnalyzingVideo, setIsAnalyzingVideo] = useState(false);
   const [activeNav, setActiveNav] = useState("overview");
@@ -227,7 +235,8 @@ export default function CandidateDashboard() {
   const [trackingActive, setTrackingActive] = useState(false);
   const [liveMetrics, setLiveMetrics] = useState(DEFAULT_LIVE_METRICS);
   const [analyticsData, setAnalyticsData] = useState(null);
-  const [notifications, setNotifications] = useState([]);
+  const notificationState = useNotifications(accessToken);
+  const { notifications, handleMarkAllRead: handleMarkNotificationsRead } = notificationState;
   const [editedTranscriptText, setEditedTranscriptText] = useState("");
   const [transcriptSaveMessage, setTranscriptSaveMessage] = useState("");
   const [assessmentSubmissionBanner, setAssessmentSubmissionBanner] = useState("");
@@ -243,9 +252,6 @@ export default function CandidateDashboard() {
       .catch(() => {});
     requestJson("/interviews/analytics/", { token: accessToken })
       .then((data) => data && typeof data === "object" && setAnalyticsData(data))
-      .catch(() => {});
-    requestJson("/interviews/notifications/", { token: accessToken })
-      .then((data) => Array.isArray(data) && setNotifications(data))
       .catch(() => {});
   }, [accessToken, profile?.role]);
 
@@ -513,6 +519,7 @@ export default function CandidateDashboard() {
     setSelectedTemplateId("");
     setSelectedDomain("");
     setTimeLimitSeconds("");
+    setScheduledAt("");
     setDashboardError("");
     setResumeUploadMessage("");
     setInterviewError("");
@@ -1327,6 +1334,7 @@ export default function CandidateDashboard() {
     try {
       const domainVal = String(form.get("domain") || "").trim();
       const timeLimitVal = form.get("time_limit_seconds");
+      const scheduledAtVal = String(form.get("scheduled_at") || scheduledAt || "").trim();
       const requestPayload = {
         resume: Number(resumeId),
         target_role: String(form.get("target_role") || "").trim(),
@@ -1344,12 +1352,25 @@ export default function CandidateDashboard() {
       if (timeLimitVal && !isNaN(Number(timeLimitVal))) {
         requestPayload.time_limit_seconds = Number(timeLimitVal);
       }
+      if (scheduledAtVal) {
+        const parsedScheduled = new Date(scheduledAtVal);
+        if (Number.isNaN(parsedScheduled.getTime())) {
+          setInterviewError("Enter a valid scheduled date and time.");
+          return;
+        }
+        if (parsedScheduled.getTime() <= Date.now()) {
+          setInterviewError("Scheduled date and time must be in the future.");
+          return;
+        }
+        requestPayload.scheduled_at = parsedScheduled.toISOString();
+      }
 
       const interview = await requestJson("/interviews/generate/", {
         method: "POST",
         token: accessToken,
         body: JSON.stringify(requestPayload),
       });
+      setScheduledAt("");
       setInterviews((current) => [interview, ...current]);
       await loadInterview(interview.id);
       setPracticeTab("room");
@@ -1537,40 +1558,15 @@ export default function CandidateDashboard() {
     }
   }
 
-  async function handleReportDownload(interviewId) {
+  async function handleReportDownload(interviewId, format = "html") {
     setAssessmentError("");
+    setReportDownloadingFormat(format);
     try {
-      const response = await authenticatedFetch(
-        `/interviews/${interviewId}/report/`,
-        {},
-      );
-      if (!response.ok) {
-        throw new Error(`Report download failed with status ${response.status}.`);
-      }
-      const blob = await response.blob();
-      const fileUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = fileUrl;
-      link.download = `smarthire-report-${interviewId}.html`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(fileUrl), 30000);
+      await downloadInterviewReport(interviewId, format);
     } catch (error) {
       setAssessmentError(error.message);
-    }
-  }
-
-  async function handleMarkNotificationsRead() {
-    try {
-      await requestJson("/interviews/notifications/read/", {
-        method: "POST",
-        token: accessToken,
-        body: JSON.stringify({}),
-      });
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    } catch {
-      // Ignore notification mark-read errors silently.
+    } finally {
+      setReportDownloadingFormat("");
     }
   }
 
@@ -1755,6 +1751,30 @@ export default function CandidateDashboard() {
               <span>{label}</span>
             </a>
           ))}
+          <a
+            href="#notifications"
+            className={`nav-link${activeNav === "notifications" ? " active" : ""}`}
+            onClick={(event) => {
+              event.preventDefault();
+              setActiveNav("notifications");
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              className="nav-icon"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>Notifications</span>
+          </a>
         </nav>
         <div className="sidebar-note">
           <span className="status-dot" />
@@ -1773,6 +1793,20 @@ export default function CandidateDashboard() {
             {activeNav.replace("recruiter-", "").replace("admin-", "").replace("-", " ")}
           </span>
           <div className="topbar-actions">
+            <NotificationBell
+              notifications={notificationState.notifications}
+              unreadCount={notificationState.unreadCount}
+              loading={notificationState.loading}
+              error={notificationState.error}
+              markingAll={notificationState.markingAll}
+              busyIds={notificationState.busyIds}
+              onOpenRefresh={notificationState.refreshNotifications}
+              onMarkRead={notificationState.handleMarkRead}
+              onMarkAllRead={notificationState.handleMarkAllRead}
+              onDismiss={notificationState.handleDismiss}
+              onViewAll={() => setActiveNav("notifications")}
+              activeNav={activeNav}
+            />
             <div className="user-chip">
               <span className="avatar">{initials}</span>
               <span>{displayName}</span>
@@ -2812,6 +2846,15 @@ export default function CandidateDashboard() {
                       <option value="2700">45 minutes</option>
                     </select>
                   </label>
+                  <label>
+                    Schedule for later (optional)
+                    <input
+                      type="datetime-local"
+                      name="scheduled_at"
+                      value={scheduledAt}
+                      onChange={(event) => setScheduledAt(event.target.value)}
+                    />
+                  </label>
                 </div>
               </div>
             </div>
@@ -2958,6 +3001,11 @@ export default function CandidateDashboard() {
                         <p className="muted" style={{ margin: "4px 0" }}>
                           {interview.interview_type} · {interview.difficulty} · {interview.status.replaceAll("_", " ")}
                         </p>
+                        {interview.scheduled_at && (
+                          <p className="muted" style={{ margin: "4px 0", fontSize: "0.82rem" }}>
+                            Scheduled: {new Date(interview.scheduled_at).toLocaleString()}
+                          </p>
+                        )}
                         {interview.generation_source && (
                           <span className="source-badge">
                             {aiSourceLabel(interview.generation_source)}
@@ -3022,6 +3070,11 @@ export default function CandidateDashboard() {
                   {selectedInterview.domain && ` · ${selectedInterview.domain.replace("_", " ")}`}
                   {" · "}{selectedInterview.status.replaceAll("_", " ")}
                 </p>
+                {selectedInterview.scheduled_at && (
+                  <p className="muted">
+                    Scheduled: {new Date(selectedInterview.scheduled_at).toLocaleString()}
+                  </p>
+                )}
                 <div className="room-timer-container">
                   <p className={`room-timer ${selectedInterview.time_limit_seconds && (selectedInterview.time_limit_seconds - roomSeconds) <= 120 ? "timer--critical" : selectedInterview.time_limit_seconds && (selectedInterview.time_limit_seconds - roomSeconds) <= 300 ? "timer--warning" : ""}`}>
                     Session time: {formatRoomTime(roomSeconds)}
@@ -3312,6 +3365,12 @@ export default function CandidateDashboard() {
                         <span>Difficulty</span>
                         <strong>{selectedInterview.difficulty}</strong>
                       </div>
+                      {selectedInterview.scheduled_at && (
+                        <div className="session-overview-row">
+                          <span>Scheduled</span>
+                          <strong>{new Date(selectedInterview.scheduled_at).toLocaleString()}</strong>
+                        </div>
+                      )}
                       <div className="session-overview-row">
                         <span>Questions Answered</span>
                         <strong>{selectedInterview.current_question}</strong>
@@ -3523,9 +3582,18 @@ export default function CandidateDashboard() {
                         <button
                           className="secondary-button"
                           type="button"
-                          onClick={() => handleReportDownload(selectedInterview.id)}
+                          disabled={Boolean(reportDownloadingFormat)}
+                          onClick={() => handleReportDownload(selectedInterview.id, "html")}
                         >
-                          Download report
+                          {reportDownloadingFormat === "html" ? "Downloading HTML..." : "Download report"}
+                        </button>
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={Boolean(reportDownloadingFormat)}
+                          onClick={() => handleReportDownload(selectedInterview.id, "pdf")}
+                        >
+                          {reportDownloadingFormat === "pdf" ? "Downloading PDF..." : "Download PDF"}
                         </button>
                       </div>
                     </div>
@@ -4073,6 +4141,26 @@ export default function CandidateDashboard() {
             </section>
           )}
         </section>
+        )}
+
+        {activeNav === "notifications" && (
+          <NotificationHistoryView
+            notifications={notificationState.notifications}
+            unreadCount={notificationState.unreadCount}
+            loading={notificationState.loading}
+            error={notificationState.error}
+            feedback={notificationState.feedback}
+            markingAll={notificationState.markingAll}
+            busyIds={notificationState.busyIds}
+            emailRemindersEnabled={notificationState.emailRemindersEnabled}
+            savingPreferences={notificationState.savingPreferences}
+            onToggleEmailReminders={notificationState.handleToggleEmailReminders}
+            onRefresh={notificationState.refreshNotifications}
+            onMarkRead={notificationState.handleMarkRead}
+            onMarkAllRead={notificationState.handleMarkAllRead}
+            onDismiss={notificationState.handleDismiss}
+            onBack={() => setActiveNav("overview")}
+          />
         )}
 
         <footer className="page-footer">

@@ -245,3 +245,62 @@ export async function uploadJsonWithProgress(path, { token, body, onProgress }) 
   }
   return result.data;
 }
+
+export async function downloadInterviewReport(interviewId, format = "html") {
+  const isPdf = format === "pdf";
+  const path = isPdf
+    ? `/interviews/${interviewId}/report/?format=pdf`
+    : `/interviews/${interviewId}/report/`;
+  const response = await authenticatedFetch(path, {});
+  if (!response.ok) {
+    throw new Error(
+      `${isPdf ? "PDF report" : "Report"} download failed with status ${response.status}.`,
+    );
+  }
+  const blob = await response.blob();
+  const fileUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = fileUrl;
+  link.download = `smarthire-report-${interviewId}.${isPdf ? "pdf" : "html"}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 30000);
+}
+
+export function fetchNotifications(token) {
+  return requestJson("/interviews/notifications/", { token });
+}
+
+export function fetchUnreadNotificationCount(token) {
+  return requestJson("/interviews/notifications/unread-count/", { token });
+}
+
+export function markNotificationRead(notificationId, token) {
+  return requestJson("/interviews/notifications/read/", {
+    method: "POST",
+    token,
+    body: JSON.stringify(
+      notificationId != null ? { notification_id: notificationId } : {},
+    ),
+  });
+}
+
+export function dismissNotification(notificationId, token) {
+  return requestJson(`/interviews/notifications/${notificationId}/`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export function fetchNotificationPreferences(token) {
+  return requestJson("/interviews/notifications/preferences/", { token });
+}
+
+export function updateNotificationPreferences(emailRemindersEnabled, token) {
+  return requestJson("/interviews/notifications/preferences/", {
+    method: "PATCH",
+    token,
+    body: JSON.stringify({ email_reminders_enabled: Boolean(emailRemindersEnabled) }),
+  });
+}

@@ -7,7 +7,6 @@ import logging
 
 from django.conf import settings
 from django.core.files import File
-from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -44,6 +43,14 @@ from .models import (
     PlatformSettings,
     Question,
 )
+from .notification_service import (
+    create_notification,
+    notify_admin_event,
+    notify_interview_cancelled,
+    notify_interview_completed,
+    notify_interview_rescheduled,
+    notify_interview_scheduled,
+)
 from .serializers import (
     AnswerSerializer,
     BehavioralMetricsSerializer,
@@ -51,6 +58,7 @@ from .serializers import (
     InterviewAssessmentSerializer,
     InterviewTranscriptSerializer,
     InterviewGenerationSerializer,
+    InterviewRescheduleSerializer,
     InterviewSerializer,
     QuestionSerializer,
 )
@@ -220,6 +228,7 @@ class GenerateInterviewView(APIView):
                 target_role=data["target_role"],
                 domain=domain,
                 time_limit_seconds=time_limit_seconds,
+                scheduled_at=data.get("scheduled_at"),
                 interview_type=data["interview_type"],
                 difficulty=data["difficulty"],
                 total_questions=data["total_questions"],
@@ -247,6 +256,11 @@ class GenerateInterviewView(APIView):
                     )
                 ]
             )
+        if interview.scheduled_at is not None:
+            try:
+                notify_interview_scheduled(interview)
+            except Exception:
+                logger.exception("Failed to send scheduled notification for interview %s", interview.pk)
         return Response(
             InterviewSerializer(interview).data,
             status=201,
@@ -261,6 +275,26 @@ class InterviewDetailView(generics.RetrieveDestroyAPIView):
         return Interview.objects.filter(
             candidate=self.request.user
         )
+
+    def patch(self, request, *args, **kwargs):
+        interview = self.get_object()
+        if interview.status in (
+            Interview.Status.COMPLETED,
+            Interview.Status.ABANDONED,
+        ):
+            raise ValidationError("Completed or cancelled interviews cannot be rescheduled.")
+        serializer = InterviewRescheduleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_scheduled_at = serializer.validated_data["scheduled_at"]
+        old_scheduled_at = interview.scheduled_at
+        interview.scheduled_at = new_scheduled_at
+        interview.save(update_fields=["scheduled_at"])
+        if new_scheduled_at is not None and new_scheduled_at != old_scheduled_at:
+            try:
+                notify_interview_rescheduled(interview)
+            except Exception:
+                logger.exception("Failed to send reschedule notification for interview %s", interview.pk)
+        return Response(InterviewSerializer(interview).data)
 
 
 class StartInterviewView(APIView):
@@ -376,6 +410,10 @@ class AbandonInterviewView(APIView):
         interview.save(
             update_fields=["status", "completed_at", "elapsed_seconds"]
         )
+        try:
+            notify_interview_cancelled(interview)
+        except Exception:
+            logger.exception("Failed to send cancellation notification for interview %s", interview.pk)
         return Response(InterviewSerializer(interview).data)
 
 
@@ -865,13 +903,13 @@ class AnswerCreateView(generics.CreateAPIView):
                 from .pipeline_service import enqueue_assessment_pipeline
 
                 enqueue_assessment_pipeline(interview, ai_consent=ai_consent)
-            create_notification(
-                recipient=interview.candidate,
-                title=f"Interview completed: {interview.target_role}",
-                message="Your mock interview is complete. Your recording and assessment pipeline are processing automatically.",
-                category=Notification.Category.INTERVIEW,
-                interview=interview,
-            )
+            try:
+                notify_interview_completed(interview)
+            except Exception:
+                logger.exception(
+                    "Failed to send interview completion notifications for interview %s",
+                    interview.pk,
+                )
 
         return Response(AnswerSerializer(answer).data, status=201)
 
@@ -1590,6 +1628,7 @@ class RecruiterSessionListView(APIView):
                 "current_question": s.current_question,
                 "total_questions": s.total_questions,
                 "overall_score": s.assessment.overall_score if getattr(s, "assessment", None) else None,
+                "scheduled_at": s.scheduled_at,
                 "created_at": s.created_at,
             }
             for s in sessions
@@ -1626,28 +1665,6 @@ class RecruiterInterviewDetailView(APIView):
                 "practice_recommendations": feedback.practice_recommendations if feedback else [],
             },
         })
-
-
-def create_notification(*, recipient, title, message, category=Notification.Category.INTERVIEW, interview=None):
-    note = Notification.objects.create(
-        recipient=recipient,
-        interview=interview,
-        title=title[:160],
-        message=message,
-        category=category,
-    )
-    if getattr(settings, "EMAIL_HOST", "") and getattr(recipient, "email", ""):
-        try:
-            send_mail(
-                subject=f"[SmartHire AI] {title}",
-                message=message,
-                from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@smarthire.local"),
-                recipient_list=[recipient.email],
-                fail_silently=True,
-            )
-        except Exception:
-            logger.warning("Optional SMTP email notification failed for user %s", recipient.pk)
-    return note
 
 
 class CandidateAnalyticsView(APIView):
@@ -1738,6 +1755,12 @@ class CandidateAnalyticsView(APIView):
 
 class InterviewReportDownloadView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def perform_content_negotiation(self, request, force=False):
+        if request.query_params.get("format") == "pdf":
+            renderer = self.get_renderers()[0]
+            return (renderer, renderer.media_type)
+        return super().perform_content_negotiation(request, force=force)
 
     def get(self, request, pk):
         interview = get_object_or_404(Interview, pk=pk)
@@ -1972,11 +1995,59 @@ class NotificationReadView(APIView):
 
     def post(self, request):
         note_id = request.data.get("notification_id")
-        qs = Notification.objects.filter(recipient=request.user, is_read=False)
         if note_id is not None:
-            qs = qs.filter(pk=note_id)
+            note = get_object_or_404(Notification, pk=note_id, recipient=request.user)
+            updated = 0
+            if not note.is_read:
+                note.is_read = True
+                note.save(update_fields=["is_read"])
+                updated = 1
+            return Response({"marked_read": updated})
+        qs = Notification.objects.filter(recipient=request.user, is_read=False)
         updated = qs.update(is_read=True)
         return Response({"marked_read": updated})
+
+
+class NotificationUnreadCountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        unread_count = Notification.objects.filter(
+            recipient=request.user,
+            is_read=False,
+        ).count()
+        return Response({"unread_count": unread_count})
+
+
+class NotificationDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        note = get_object_or_404(Notification, pk=pk, recipient=request.user)
+        note.delete()
+        return Response({"deleted": True, "id": pk})
+
+
+class NotificationPreferencesView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(
+            {"email_reminders_enabled": bool(request.user.email_reminders_enabled)}
+        )
+
+    def patch(self, request):
+        if "email_reminders_enabled" not in request.data:
+            raise ValidationError(
+                {"email_reminders_enabled": "This boolean field is required."}
+            )
+        request.user.email_reminders_enabled = bool(
+            request.data["email_reminders_enabled"]
+        )
+        request.user.save(update_fields=["email_reminders_enabled"])
+        return Response(
+            {"email_reminders_enabled": bool(request.user.email_reminders_enabled)}
+        )
 
 
 class AdminPlatformOverviewView(APIView):
@@ -2052,6 +2123,13 @@ class AdminPlatformSettingsView(APIView):
             target="platform_settings:1",
             details=f"ai_provider={obj.ai_provider}, model={obj.gemini_model}",
         )
+        try:
+            notify_admin_event(
+                title="Platform settings updated",
+                message=f"{request.user.username} updated platform settings (ai_provider={obj.ai_provider}, model={obj.gemini_model}).",
+            )
+        except Exception:
+            logger.exception("Failed to send admin settings update notification")
         return Response(self._serialize(obj))
 
 

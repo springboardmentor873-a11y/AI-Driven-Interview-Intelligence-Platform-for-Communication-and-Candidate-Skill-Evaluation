@@ -499,4 +499,13 @@ def recompute_assessment(interview, ai_consent=False):
             "disclaimer": feedback_data["disclaimer"],
         },
     )
+
+    if interview.status == interview.Status.COMPLETED and not has_pending_tasks:
+        try:
+            from .notification_service import notify_assessment_ready
+
+            notify_assessment_ready(interview, assessment)
+        except Exception:
+            pass
+
     return assessment
